@@ -1,0 +1,13 @@
+dat Cell[a]{
+    x: a;
+    def Cell(x: a){ this.x = x; }
+    def put(v: a){ this.x = v; }
+    def get(): a{ return this.x; }
+}
+def main(): ℝ{
+    n := Cell(2);
+    b := Cell(false);
+    n.put(4);
+    b.x = true;
+    return if b.get() { n.get() } else { 0 };
+}

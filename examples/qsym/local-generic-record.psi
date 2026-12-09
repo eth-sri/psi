@@ -1,0 +1,12 @@
+def main(): ℝ{
+    offset := if flip(1/2) { 4 } else { 7 };
+    dat Box[a]{
+        x: a;
+        y: ℝ;
+        def Box(x:a){ this.x=x; this.y=offset; }
+    }
+    first := Box(2);
+    offset = 11;
+    second := Box(true);
+    return first.y+second.y+first.x;
+}

@@ -1,0 +1,18 @@
+def make(seed: ℝ) {
+    dat Cell {
+        n: ℝ;
+        def Cell() { n = 0; }
+        def read(): ℝ { return seed + n; }
+        def bump() { n += seed; }
+    }
+    return Cell();
+}
+
+def main(): ℝ {
+    a := make(2);
+    b := make(3);
+    snapshot := a.read;
+    b.bump();
+    a.bump();
+    return 100*snapshot() + 10*b.read() + a.read();
+}

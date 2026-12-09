@@ -1,0 +1,15 @@
+dat Cell {
+    n: ℝ;
+    def Cell() { this.n = 0; }
+    def add(k: ℝ): ℝ { this.n += k; return this.n; }
+}
+
+def main(): ℝ {
+    a := [Cell(), Cell()];
+    a[flip(1/2)].add(3);
+    c := Cell();
+    c.add(c.add(1));
+    steps := 0;
+    while c.add(1) < 4 { steps += 1; }
+    return 100*c.n + 10*steps + a[0].n - a[1].n;
+}

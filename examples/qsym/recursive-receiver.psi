@@ -1,0 +1,8 @@
+dat Counter{
+    n: ℝ;
+    def Counter(n:ℝ){ this.n = n; }
+    def run(recurse:𝔹):ℝ {
+        return if recurse { Counter(n+1).run(false) } else { n };
+    }
+}
+def main():ℝ { return Counter(2).run(true); }

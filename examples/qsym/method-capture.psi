@@ -1,0 +1,16 @@
+dat Reading {
+    x: ℝ;
+    y: ℝ;
+    def Reading(value: ℝ) {
+        this.x = value;
+        this.y = this.x + 1;
+    }
+    def read(): ℝ { return y; }
+}
+
+def main(): ℝ {
+    r := Reading(flip(1/2));
+    saved := r.read;
+    r.y = 9;
+    return saved();
+}

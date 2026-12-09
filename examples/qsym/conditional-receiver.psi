@@ -1,0 +1,7 @@
+dat Counter{
+   n:ℝ;
+   def Counter(n:ℝ){this.n=n;}
+   def set(v:ℝ){this.n=v;}
+   def test(b:𝔹){ (if b {this} else {Counter(1)}).set(9); }
+}
+def main():ℝ { c:=Counter(3); c.test(flip(1/2)); return c.n; }

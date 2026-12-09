@@ -1,0 +1,26 @@
+dat Outer {
+    x: ℝ;
+    dat Inner {
+        def Inner() {}
+        dat Deep {
+            def Deep() {}
+            def read(): ℝ { return x; }
+        }
+        def read(): ℝ { return x; }
+    }
+    first: Inner;
+    def Outer(x: ℝ) {
+        this.x = x;
+        first = Inner();
+    }
+    def advance(): Inner {
+        x += 1;
+        return Inner();
+    }
+}
+
+def main(): ℝ {
+    a := Outer(2);
+    next := a.advance();
+    return 100*a.first.read() + 10*next.Deep().read() + a.x;
+}

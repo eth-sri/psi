@@ -1,0 +1,12 @@
+dat Pair {
+    x: ℝ, y: ℝ;
+    def Pair(x: ℝ, y: ℝ) { (this.x, this.y) = (x, y); }
+}
+
+def main(): ℝ {
+    b := flip(1/2);
+    (first,) ~ tail := (b, 2, 3);
+    p := Pair(tail[0], tail[1]);
+    (p.y, p.x) = (p.x, p.y);
+    return 10*p.x + p.y + first;
+}

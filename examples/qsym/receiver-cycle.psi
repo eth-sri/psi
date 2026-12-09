@@ -1,0 +1,11 @@
+dat Counter{
+    x:ℝ;
+    def Counter(x:ℝ){ this.x=x; }
+    def up(){ this.down(); }
+    def down(){ if false { this.up(); } this.x+=1; }
+}
+def main():ℝ{
+    c:=Counter(3);
+    c.up();
+    return c.x;
+}

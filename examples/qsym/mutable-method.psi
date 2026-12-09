@@ -1,0 +1,17 @@
+dat Counter {
+    n: ℝ;
+    def Counter() { this.n = 0; }
+    def bump(k: ℝ): ℝ { this.n += k; return this.n; }
+    def maybe(): ℝ {
+        if flip(1/2) { this.n += 3; }
+        return this.n;
+    }
+}
+
+def main(): ℝ {
+    c := Counter();
+    saved := c.bump;
+    sum := c.bump(1) + c.bump(2);
+    v := c.maybe();
+    return 100*sum + 10*v + c.n + saved(1) + saved(1);
+}
