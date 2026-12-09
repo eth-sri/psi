@@ -1,0 +1,9 @@
+def inspect(xs:ℝ[]):ℝ {
+    if xs.length==0 { return 0; }
+    p := errorPr(infer(() {
+        if flip(1/2) { return 0; }
+        return inspect(xs[1..xs.length]);
+    }));
+    if p==0 { assert(false); }
+    return 0;
+}

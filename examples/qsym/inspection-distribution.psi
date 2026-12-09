@@ -1,0 +1,10 @@
+def inspect(d:Distribution[ℝ]):Distribution[ℝ] {
+    p := errorPr(infer(() {
+        if flip(1/2) { return d; }
+        return inspect(d);
+    }));
+    if flip(1/4) { assert(false); }
+    if p==0 { observe(false); }
+    return d;
+}
+def main():ℝ => sample(inspect(Dirac(7:ℝ)));

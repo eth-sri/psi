@@ -1,0 +1,8 @@
+def main():ℝ {
+    observe(0<errorPr(infer(() {
+        if flip(1/3) { return main(); }
+        return 0;
+    })));
+    assert(false);
+    return 7;
+}

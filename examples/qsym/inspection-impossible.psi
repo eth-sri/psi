@@ -1,0 +1,8 @@
+def main():ℝ {
+    p := errorPr(infer(() {
+        if flip(1/2) { return 0; }
+        return main();
+    }));
+    if p==0 { assert(false); }
+    return 0;
+}

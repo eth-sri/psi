@@ -1,0 +1,12 @@
+def inspect(n:ℕ,k:ℕ):ℝ {
+    if k<n {
+        p := errorPr(infer(() {
+            if flip(1/2) { return 0; }
+            return inspect(k,k);
+        }));
+        if p==0 { assert(false); }
+    }
+    return 0;
+}
+
+def main():ℝ => inspect(1,0);

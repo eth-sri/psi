@@ -1,0 +1,10 @@
+def inspect(f:ℝ→ℝ,x:ℝ):ℝ {
+    p := errorPr(infer(() {
+        if flip(1/2) { return x; }
+        return inspect(f,x);
+    }));
+    if flip(1/4) { assert(false); }
+    if p==0 { return -1/2; }
+    return x;
+}
+def main():ℝ => inspect((v:ℝ) => v+1,5);

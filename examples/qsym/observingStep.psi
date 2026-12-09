@@ -1,0 +1,11 @@
+// The fresh success path keeps the normalizing mass positive.
+// With a surely successful callback this step fails; with a surely failing
+// callback it succeeds. Its result can only be sure success or sure failure.
+def step(f: 𝟙 → ℝ): ℝ {
+    p := errorPr(infer(() {
+        if flip(1/2) { return 0; }
+        return f();
+    }));
+    if p == 0 { assert(false); }
+    return 0;
+}

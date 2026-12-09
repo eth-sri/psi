@@ -1,0 +1,3 @@
+import observingStep;
+
+def main(): ℝ => step(() { assert(false); return 0; });

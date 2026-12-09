@@ -1,0 +1,4 @@
+def main(): ℝ {
+    while flip(1/2) {}
+    return 3;
+}

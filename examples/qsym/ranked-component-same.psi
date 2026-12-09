@@ -1,0 +1,12 @@
+def inspect(value:ℝ,n:ℕ):ℝ {
+    if n==0 { return value; }
+    p := errorPr(infer(() {
+        if flip(1/2) { return 0; }
+        if flip(1/2) { return inspect(value+1,n sub 1); }
+        return inspect(value+1,n);
+    }));
+    if p==0 { assert(false); }
+    return value;
+}
+
+def main():ℝ => inspect(7,2);

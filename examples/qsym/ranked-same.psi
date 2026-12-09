@@ -1,0 +1,10 @@
+def probe(n: ℕ): ℝ {
+    if n == 0 { return 0; }
+    p := errorPr(infer(() {
+        if flip(1/2) { return 0; }
+        return probe(n sub 0);
+    }));
+    if p == 0 { assert(false); }
+    return 0;
+}
+def main(): ℝ => probe(3);

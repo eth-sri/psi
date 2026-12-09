@@ -1,0 +1,12 @@
+def inspect(xs:ℝ[],k:ℕ):ℝ {
+    if k>0 && k<=xs.length {
+        p := errorPr(infer(() {
+            if flip(1/2) { return 0; }
+            return inspect(xs[k..xs.length],k);
+        }));
+        if p==0 { assert(false); }
+    }
+    return 0;
+}
+
+def main():ℝ => inspect(array(2,3:ℝ),2);
