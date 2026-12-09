@@ -1,0 +1,4 @@
+def main(): ℝ {
+    if flip(1/2) { return 7; }
+    return main();
+}

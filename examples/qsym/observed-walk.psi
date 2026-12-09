@@ -1,0 +1,8 @@
+def walk(n: ℝ): ℝ {
+    if n == 0 { observe(false); return 7; }
+    if n == 3 { return 7; }
+    if flip(1/2) { return walk(n+1); }
+    return walk(n-1);
+}
+
+def main(): ℝ => walk(1);

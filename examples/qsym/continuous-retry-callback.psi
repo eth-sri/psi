@@ -1,0 +1,5 @@
+def retry(f:ℝ→ℝ,a:ℝ,b:ℝ):ℝ {
+    if flip(2/3) { return retry(f,a,b); }
+    return f(uniform(a,b));
+}
+def main():ℝ => retry((x:ℝ) => x,2,4);

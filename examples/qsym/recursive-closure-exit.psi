@@ -1,0 +1,15 @@
+def main(): ℝ {
+    offset := flip(1/2);
+    def walk(i: ℝ): ℝ→ℝ {
+        if i == 3 { return (x:ℝ) => x + offset; }
+        if i == 0 {
+            if flip(1/2) { return walk(3); }
+            return walk(1);
+        }
+        if flip(1/2) { return walk(1); }
+        return walk(2);
+    }
+    f := walk(0);
+    offset = 1 - offset;
+    return f(5 + 2 * offset);
+}

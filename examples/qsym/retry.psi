@@ -1,0 +1,6 @@
+def retry(): ℝ {
+    if flip(1/2) { return 7; }
+    return retry();
+}
+
+def main(): ℝ => retry();

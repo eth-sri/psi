@@ -1,0 +1,9 @@
+def bad():ℝ {
+    if flip(1/2) { assert(false); }
+    return uniform(0,1);
+}
+def retry():ℝ {
+    if flip(1/3) { return bad(); }
+    return retry();
+}
+def main():ℝ => retry();

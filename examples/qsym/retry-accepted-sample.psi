@@ -1,0 +1,7 @@
+def draw(a:ℝ):ℝ {
+    if flip(1/4) { return draw(a); }
+    x := uniform(0,1);
+    observe(x<a);
+    return x;
+}
+def main():ℝ => draw(1/2);

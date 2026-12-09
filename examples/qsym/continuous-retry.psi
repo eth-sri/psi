@@ -1,0 +1,5 @@
+def sampleUntil():ℝ {
+    if flip(1/2) { return uniform(0,1); }
+    return sampleUntil();
+}
+def main():ℝ => sampleUntil();

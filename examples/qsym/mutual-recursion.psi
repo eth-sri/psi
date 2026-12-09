@@ -1,0 +1,11 @@
+def evenStep(n: ℝ): ℝ {
+    if n <= 0 { return 1; }
+    return oddStep(n - 1);
+}
+
+def oddStep(n: ℝ): ℝ {
+    if n <= 0 { return 0; }
+    return evenStep(n - 1);
+}
+
+def main(): ℝ => evenStep(3 + flip(1/2));

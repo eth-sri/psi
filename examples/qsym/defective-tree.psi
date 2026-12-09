@@ -1,0 +1,8 @@
+def tree(): ℝ {
+    if flip(1/2) { observe(false); return 7; }
+    if flip(1/2) { return 7; }
+    left := tree();
+    right := tree();
+    return 7;
+}
+def main(): ℝ => tree();

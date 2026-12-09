@@ -1,0 +1,11 @@
+def walk(i: ℝ): ℝ {
+    if i == 3 { return 7; }
+    if i == 0 {
+        if flip(1/2) { return walk(3); }
+        return walk(1);
+    }
+    if flip(1/2) { return walk(1); }
+    return walk(2);
+}
+
+def main(): ℝ => walk(0);

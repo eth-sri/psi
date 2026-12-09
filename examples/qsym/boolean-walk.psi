@@ -1,0 +1,7 @@
+def walk(x: ℝ, b: 𝔹): 𝔹 {
+    if x == 0 { return b; }
+    if x == 3 { return !b; }
+    if flip(1/2) { return walk(x+1, b); }
+    return walk(x-1, b);
+}
+def main(): 𝔹 => walk(1,false);

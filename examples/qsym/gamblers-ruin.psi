@@ -1,0 +1,8 @@
+def ruin(i: ℝ): ℝ {
+    if i == 0 { return 0; }
+    if i == 3 { return 1; }
+    if flip(1/2) { return ruin(i + 1); }
+    return ruin(i - 1);
+}
+
+def main(): ℝ => ruin(1);

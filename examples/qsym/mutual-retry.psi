@@ -1,0 +1,9 @@
+def even(): ℝ {
+    if flip(1/2) { return 0; }
+    return odd();
+}
+def odd(): ℝ {
+    if flip(1/2) { return 1; }
+    return even();
+}
+def main(): ℝ => even();
