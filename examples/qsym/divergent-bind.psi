@@ -1,0 +1,9 @@
+def spin(n: ℕ): ℝ {
+    x := spin(n + 1);
+    return x + 1;
+}
+
+def main(): ℝ {
+    if flip(1/2) { return 4; }
+    return spin(0);
+}

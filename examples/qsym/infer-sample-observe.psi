@@ -1,0 +1,7 @@
+def main(): ℝ {
+    d := infer(() {
+        observe(flip(1/2));
+        return 9;
+    });
+    return sample(d);
+}

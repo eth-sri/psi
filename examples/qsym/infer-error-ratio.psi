@@ -1,0 +1,7 @@
+def main(): ℝ {
+    return errorPr(infer(() {
+        if flip(1/4) { assert(false); }
+        observe(flip(1/3));
+        return 5;
+    }));
+}

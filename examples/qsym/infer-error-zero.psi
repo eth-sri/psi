@@ -1,0 +1,6 @@
+def main(): ℝ {
+    return errorPr(infer(() {
+        observe(false);
+        return 5;
+    }));
+}

@@ -1,0 +1,7 @@
+def main(): ℝ {
+    d := infer(() {
+        if flip(1/2) { assert(false); }
+        return 3;
+    });
+    return sample(d);
+}

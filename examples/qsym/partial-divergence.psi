@@ -1,0 +1,8 @@
+def spin(): ℝ {
+    return spin();
+}
+
+def main(): ℝ {
+    if flip(1/2) { return 3; }
+    return spin();
+}
