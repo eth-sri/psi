@@ -1,0 +1,5 @@
+def main(): ℝ {
+    x := flip(1/2);
+    d := Marginal(x);
+    return sample(d) == x;
+}

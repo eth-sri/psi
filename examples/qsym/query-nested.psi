@@ -1,0 +1,9 @@
+def main(): ℝ {
+    x := 0:ℝ;
+    repeat 1 {
+        repeat 1 {
+            x = Expectation(flip(1/2));
+        }
+    }
+    return x;
+}

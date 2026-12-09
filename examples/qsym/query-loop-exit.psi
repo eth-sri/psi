@@ -1,0 +1,11 @@
+def main(): ℝ {
+    x := flip(1/2);
+    i := 0:ℕ;
+    p := 0:ℝ;
+    repeat 2 {
+        if i == 1 && !x { return p; }
+        p = Expectation(x);
+        i += 1;
+    }
+    return p;
+}
