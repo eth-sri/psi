@@ -1,0 +1,6 @@
+def total(xs:ℝ[]):ℝ {
+    s:=0:ℝ;
+    for i in [0..xs.length) { s+=xs[i]; }
+    return s;
+}
+def main():ℝ { return total([2,3]); }

@@ -1,0 +1,9 @@
+def main():ℝ{
+    xs := [2,3]:ℝ[];
+    s:=0:ℝ;
+    for i in [0..xs.length) {
+        xs=[]:ℝ[];
+        s+=xs[i];
+    }
+    return s;
+}

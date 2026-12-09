@@ -1,0 +1,6 @@
+def main():ℝ {
+    xs := array(2,0);
+    xs[0] = 1;
+    xs[flip(1/2)] += 2;
+    return xs[0]+10*xs[1];
+}

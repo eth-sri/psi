@@ -1,0 +1,12 @@
+def first(xs:ℝ[], i:ℕ):ℝ { return xs[i]; }
+def length(xs:ℝ[], i:ℕ, j:ℕ):ℕ { return xs[i..j].length; }
+
+def main():ℝ {
+    xs := array(3,7:ℝ);
+    i := flip(1/2);
+    if i {
+        pair := (true, (v:ℝ)=>v);
+        return first(xs[i..xs.length],0) + first(pair[0..1],0);
+    }
+    return length(xs,0,4);
+}

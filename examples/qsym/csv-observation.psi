@@ -1,0 +1,6 @@
+def main():ℝ {
+    row := readCSV("csv-observation.csv");
+    rows := readCSV("csv-observation.csv"):ℝ[][];
+    if flip(1/2) { return row[1]; }
+    return rows[1][1];
+}
