@@ -1,0 +1,4 @@
+def main(): ℝ {
+    b := flip(1/2);
+    return ~b;
+}

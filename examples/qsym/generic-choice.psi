@@ -1,0 +1,8 @@
+def first[a](x:a,y:a):a { return x; }
+def second[a](x:a,y:a):a { return y; }
+def main():ℝ {
+    k := if flip(1/2) { first } else { second };
+    x := k[ℝ](3,7);
+    b := k[𝔹](true,false);
+    return if b { x } else { x+10 };
+}

@@ -1,0 +1,10 @@
+def adder(offset: ℝ): ℝ → ℝ {
+    return (x: ℝ) => x + offset;
+}
+
+def main(): ℝ {
+    draw := flip(1/2);
+    f := adder(draw);
+    draw = 1 - draw;
+    return f(draw);
+}

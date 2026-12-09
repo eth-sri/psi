@@ -1,0 +1,6 @@
+def readY(): ℝ { return ?y; }
+def main(): ℝ {
+    y := 100;
+    assert(?z >= 0);
+    return y + 2*readY() - ?y + 3*?z;
+}

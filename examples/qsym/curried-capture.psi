@@ -1,0 +1,16 @@
+def maker(x: ℝ) {
+    def middle(y: ℝ) {
+        z := x + y;
+        def inner(t: ℝ) => z + t;
+        z = 100;
+        return inner;
+    }
+    return middle;
+}
+
+def main(): ℝ {
+    draw := flip(1/2);
+    k := maker(draw)(2);
+    draw = 1 - draw;
+    return k(draw);
+}
