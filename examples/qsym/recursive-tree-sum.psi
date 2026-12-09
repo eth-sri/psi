@@ -1,0 +1,15 @@
+dat Tree{
+    value:ℝ;
+    children:Tree[];
+    def Tree(value:ℝ, children:Tree[]){ this.value=value; this.children=children; }
+    def sum():ℝ{
+        s := value;
+        for i in [0..children.length) { s += children[i].sum(); }
+        return s;
+    }
+}
+def main():ℝ{
+    empty := []:Tree[];
+    root := Tree(4,[Tree(3,empty),Tree(5,empty)]);
+    return root.sum();
+}

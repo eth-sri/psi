@@ -1,0 +1,14 @@
+dat T{
+    value:ℝ; children:T[];
+    def T(value:ℝ,children:T[]){this.value=value;this.children=children;}
+    def terminal(): ℝ{
+        if children.length==0 { return value; }
+        return if flip(1/2) {value} else {children[0].terminal()};
+    }
+}
+def main():ℝ{
+    leaf:=T(7,[]:T[]);
+    branch:=T(2,[leaf]);
+    root:=T(1,[branch,leaf]);
+    return root.terminal();
+}

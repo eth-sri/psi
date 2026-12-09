@@ -1,0 +1,13 @@
+dat Node{
+    n:ℝ; left:Node[]; right:Node[];
+    def Node(n:ℝ,left:Node[],right:Node[]){
+        this.n=n; this.left=left; this.right=right;
+    }
+}
+def main():ℝ{
+    empty := []:Node[];
+    a := Node(3,empty,empty);
+    b := Node(8,empty,empty);
+    root := Node(0,[a],[b]);
+    return 10*root.left[0].n+root.right[0].n;
+}

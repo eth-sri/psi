@@ -1,0 +1,13 @@
+dat A{
+    n:ℝ; bs:B[];
+    def A(n:ℝ,bs:B[]){this.n=n; this.bs=bs;}
+}
+dat B{
+    as_:A[];
+    def B(as_:A[]){this.as_=as_;}
+}
+def main():ℝ{
+    leaf := A(7,[]:B[]);
+    a := A(2,[B([]:A[]),B([leaf])]);
+    return a.bs[0].as_.length+a.bs[1].as_[0].n;
+}

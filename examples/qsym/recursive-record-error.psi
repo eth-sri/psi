@@ -1,0 +1,8 @@
+dat Node{
+    c: Node[];
+    def Node(c:Node[]){this.c=c;}
+}
+def main():ℝ {
+    leaf := Node([]:Node[]);
+    return leaf.c[0].c.length;
+}

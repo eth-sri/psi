@@ -1,0 +1,12 @@
+dat Tree{
+    n: ℝ;
+    children: Tree[];
+    def Tree(n:ℝ, children:Tree[]){ this.n=n; this.children=children; }
+}
+def main():ℝ{
+    left := Tree(3,[]:Tree[]);
+    right := Tree(8,[left]);
+    node := Tree(5,[left,right]);
+    if flip(1/2) { return node.children[1].children[0].n; }
+    return node.children[1].n+node.children[0].children.length;
+}
