@@ -10,110 +10,72 @@ The PSI solver is described in the following research papers (see also http://ps
 - [CAV 2016: "PSI: Exact Symbolic Inference for Probabilistic Programs"](https://www.sri.inf.ethz.ch/publications/gehr2016psi) (original publication)
 - [PLDI 2020: "λPSI: Exact Inference for Higher-order Probabilistic Programs"](https://www.sri.inf.ethz.ch/publications/gehr2020lpsi) (extension to higher-order inference)
 
-## Compatibility Disclaimer
+## Building the qsym branch
 
-PSI does not currently try to make any guarantees on backwards compatibility.
-If your project depends on PSI, write down the exact commit hash to ensure others can reproduce your results.
-The commit of HEAD at build time is displayed when running `./psi --help`.
+This branch translates typed PSI programs into qsym expressions. The default
+output is the simplified expression. A nullary `main` returns a distribution
+and a function with arguments translates to a probability kernel.
 
-## Build Instructions
+From a checkout of this branch, install GNU Make 4.3 or later and LDC 1.42,
+then run
 
-### GNU/Linux
-
-#### Quick build
-
-1. Run `dependencies-release.sh` to download the LDC D compiler and extract the archive.
-
-2. Run `build-release.sh` to build PSI.
-
-```
-$ ./dependencies-release.sh && ./build-release.sh
+```sh
+git submodule update --init
+make
+./psi examples/qsym/retry.psi
 ```
 
-##### Additional information
+On Linux, `./dependencies-release.sh && ./build-release.sh` downloads the
+compiler and builds an optimized executable. For an existing compiler at a
+different location use `make DC=/absolute/path/to/ldc2`.
 
-PSI is written in the D programming language. D compilers are available at http://dlang.org/download.html.
+## Inspecting a translation
 
-`./build.sh` will use DMD inside the PSI directory if it exists, otherwise it will attempt to use DMD from your path.
-
-`./build.sh` creates a debug build.
-`./build-release` creates a release build.
-
-### Using Docker
-
-Build with `docker build . -t psi`, then launch the container with `docker run -it psi`.
-
-You can share folders between your file system and the container using the `-v` option: `docker run -it psi -v host/path:container/path`.
-
-### Using Homebrew on macOS
-
-You can also install psi using homebrew. See the below link for more information:
-https://github.com/bvoq/homebrew-bvoq/
-
-### Other platforms
-
-The build instructions given here are for GNU/Linux. PSI also works on other platforms.
-Feel free to write a pull request with working build scripts for your favourite platform.
-
-## Running the tests
-
-```
-cd test
-./runtests
+```sh
+./psi --emit-qsym examples/qsym/retry.psi
+./psi --lean Retry.lean examples/qsym/retry.psi
+./psi --help
 ```
 
-## Using PSI on your own models
+`--emit-qsym` type-checks and prints the generated term, including its fixed
+points. `--lean` also exports the qsym simplification certificate. The theorem
+relates the emitted qsym expression to its simplified result. Its imports
+come from the Lean project at `qsym/lean`.
 
-Run `./psi example.psi`, where `example.psi` is a file containing the source code for the model.
-The next section ("Quick language guide") briefly introduces the most important language features.
+For a nullary entry, `--success` projects a distribution on successful values
+and `--error-mass` computes the mass on explicit failures. Both views support
+`--emit-qsym` and `--lean`. The default exposes tagged outcomes when the
+program may fail an assertion. Diverging executions and failed observations
+contribute zero mass. A failed assertion contributes an error outcome.
 
-### Additional command-line options
+The capitalized source queries `Expectation(x)` and `Marginal(x)` inspect
+the distribution at the query's program point. For example,
+`x := flip(1/2); return Expectation(x);` returns the value 1/2 on both paths.
+In a loop, each query ranges over paths that reach the same visit. The
+[translation notes](docs/qsym-translation.md#decreasing-recursive-calls-and-nested-queries)
+explain how nested and sibling loops affect these visits.
 
-Run `./psi --help` to display information about supported command-line options.
+A joint `sampleFrom` literal names its output coordinates before the semicolon.
+For example, `(y,x;p) => ((1-p)*delta(0)[x]+p*delta(1)[x])*delta(x)[y]`
+draws one Bernoulli value and returns two copies in the indicated tuple order.
+Coordinate sources must be acyclic and explicit, e.g. `lambda[x]` for Lebesgue.
+The resulting qsym distribution supports projections and integration over tuple
+outputs. Pointwise Lebesgue density and disintegration queries in qsym currently
+use real output axes.
 
+Use `--stages` to inspect finite unfoldings of a recursive program. For
+example, `./psi --stages --emit-qsym --error-mass examples/qsym/step-recursive.psi`
+returns a function of the unfolding depth. Its first four values are
+0, 1, 0 and 1. The [translation notes](docs/qsym-translation.md) explain
+the kernel rules and the limits of finite observations.
 
-### Examples
+Run `make test` with Python 3 to build the qsym command-line tool and check the
+regression programs against their expected masses and moments.
 
-```
-$ cat example.psi
-def main(){
-    a := gauss(0,1);
-    b := gauss(0,1);
-    return if a > b { a } else { b };
-}
+## PSI source language
 
-$ psi example.psi
-p(r) = (d/dx)⁻¹[e^(-x²)](r·⅟√̅2)·⅟e^(1/2·r²)·⅟π·√̅2
-
-$ psi example.psi --mathematica --cdf
-p[r1_] := 1/Pi*Sqrt[Pi]*(Erf[1/2^(1/2)*r1]+1)/2^2
-
-$ cat coin_bias_small.psi
-def main(){
-    p := uniform(0,1);
-    x1 := flip(p);
-    observe(x1==1);
-    x2 := flip(p);
-    observe(x2==0);
-    x3 := flip(p);
-    observe(x3==1);
-    return p;
-}
-
-$ psi coin_bias_small.psi --plot
-p(p) = (-12·p³+12·p²)·[-1+p≤0]·[-p≤0]
-plotting... (PDF)
-command: 
-set pointsize 20
-set xlabel "p"
-set ylabel "density"
-set samples 500, 500
-set isosample 200
-unset key
-plot [-10:10] (-1+x<=0)*(-30*x+30)*(-x<=0)*x**4
-```
-
-## Quick language guide
+The guide below describes the language on the `lebesgue` branch. The programs
+in `examples/qsym` exercise the current qsym translation.
 
 PSI operates on files with the *.psi extension.
 
@@ -137,12 +99,11 @@ Function bodies consist of a sequence of statements, possibly referencing the va
 
 - `if expression { statements } else { statements }` is a conditional. `else { statements }` is optional
 
-- `repeat expression { statements }` repeats the given statements a number of times given by the expression. The expression should be an integer constant.
-
-- `for variable in [start..end){ statement }` is a for-loop over a range. Start and end should be integer constants.
-  If the exact number of iterations is not known ahead of time, an if statement can be nested within the for loop in order to cut off some of the iterations.
-
-- `while expression { statement }` is a while-loop. Currently, while loops are only supported with the --dp switch and they must have bounded running time.
+- `repeat count { statements }` evaluates the count once and repeats the body.
+- `for i in [start..end) { statements }` iterates over a range.
+- `while condition { statements }` reevaluates the condition before each iteration.
+  The qsym backend uses least fixed points for loops. An execution that never
+  exits contributes zero mass. Qsym checks continuity of the recursive term.
 
 - `observe(expression);` conditions the joint probability distribution of the program variables on the event that the expression is not equal to zero
   *Note:* The probability that the expression is not equal to zero should be positive (enforced by PSI during normalization).
@@ -158,8 +119,9 @@ Function bodies consist of a sequence of statements, possibly referencing the va
 
 ### Special statements
 
-- `a := readCSV(filename);` where filename is a string literal (such as "data.csv"), reads the given file containing a comma-separated list of values
-  into a read-only array `a`. Indexing into such arrays requires deterministic integer indices.
+- `a := readCSV("data.csv");` reads the first row as an array of exact decimal numbers.
+  Use `a := readCSV("data.csv"):ℝ[][];` to read every row as an array.
+  Relative paths resolve against the PSI source file. Translation embeds the data in the generated qsym term.
 
 
 ### Expressions
@@ -175,7 +137,6 @@ Function bodies consist of a sequence of statements, possibly referencing the va
 (`div` is integer division. `a div b` is the same as `floor(a/b)`. `⊕` is bitwise xor. The non-unicode syntax is `a xorb b`.)
 
 - There are logical operators `!`, `&&` and `||`, also with standard C operator precedence.
-  (Warning: with the `--dp` switch, `&&` and `||` do not currently use short-circuit evaluation.)
 
 - Conditional expressions are supported: `if expression { expression } else { expression }`. Only one branch is evaluated.
 
@@ -431,85 +392,16 @@ def main(){
 }
 ```
 
-## Source Code Guide
+## Source code
 
-This section gives a quick overview of the source code.
-
-psi.d:
-  
-  Contains the program entry point, interprets the command line arguments and calls the other components.
-
-expression.d, type.d, declaration.d:
-  
-  Contains the declaration of source language AST nodes.
-
-lexer.d, parser.d:
-  
-  Lexer and parser for the source language.
-  (*Note:* Contains some cruft as it was quickly adapted from a parser for the D programming language.)
-
-semantic_.d:
-  
-  Semantic analyzer, performs type checking and annotates the AST generated by the parser.
-
-backend.d:
-  
-  Defines the backend interface.
-
-symbolic.d:
-  
-  Symbolic backend. Translates the annotated AST to distribution expressions.
-
-distrib.d:
-  
-  Contains the declaration of generalized probability density functions for the primitive distributions supported by PSI.
-  Furthermore, this file contains the class Distribution which encapsulates a probability distribution over program variables with an additional error state.
-
-dexpr.d:
-  
-  Contains the implementation of the intermediate language of distribution expressions and most of the simplification code.
-
-dparse.d:
-  
-  Parser for distribution expressions.
-  (Used for debugging and the sampleFrom primitive, aims to invert the default toString method for distribution expressions, while also allowing different notations).
-
-differentiation.d:
-  
-  Symbolic differentiation engine.
-
-integration.d:
-  
-  Symbolic integration engine.
-
-summation.d:
-  
-  Symbolically evaluates sum expressions.
-
-limits.d, asymptotics.d:
-  
-  Limit evaluation engine.
-
-terminal.d:
-  
-  Simple colored terminal output.
-
-hashtable.d:
-  
-  Hash table implementation with optimization for small tables.
-
-help.d:
-  
-  Implements the `--help` option and a few other options.
-
-util.d:
-  
-  Utility functions not available in the standard library (not everything in this file is used by PSI).
-
-## Adding new tests
-
-Add a `*.psi` file into the `test` directory.
-
+* `psi.d` loads and checks PSI modules and selects the entry function.
+* `ast/` contains the lexer, parser, type checker and scope analysis. For
+  `sampleFrom`, the checker calls `astopt.sampleFromArity` to check the binders.
+* `translate/` contains the PSI translator. Start with `qsymtranslate.d` for
+  entry points and types, `qsymexpr.d` for expressions and `qsymstatements.d`
+  for assignments, branching and loops.
+* `qsym/` provides the target language, simplifier and Lean proof exporter.
+* `examples/qsym/` and `test/qsym.py` contain executable regression cases.
 
 ## Citing this Work
 

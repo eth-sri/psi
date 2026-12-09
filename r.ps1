@@ -1,2 +1,2 @@
-$files = Resolve-Path *.d
-dmd -gc -debug -ofpsi "-J." $files
+make DC=dmd "DFLAGS=-g -debug"
+if ($LASTEXITCODE -eq 0) { ./psi @args }

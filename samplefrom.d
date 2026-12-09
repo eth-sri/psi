@@ -20,6 +20,9 @@ enum Token{
 	categoricalPrecondition,
 	categorical,
 	binomial,
+	geometric,
+	poisson,
+	negBinomial,
 	gauss,
 	uniform,
 	laplace,
@@ -85,12 +88,16 @@ private Token computeToken(string s){
 			return gamma;
 		case "(x;l)=>[0≤x]·l·e^(-x·l)·λ[x]":
 			return exponential;
+		case "(x;p)=>∑_i[0≤i]·(1-p)^i·p·δ(i)[x]":
+			return geometric;
+		case "(x;l)=>(∑_ξ₁[-ξ₁≤0]·δ(ξ₁)[x]·l^ξ₁·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^ξ₁·⅟e^ξ₂·λ[ξ₂]))·⅟e^l":
+			return poisson;
+		case "(x;r,p)=>∑_ξ₁(-p+1)^ξ₁·(∫dξ₂[-ξ₂≤0]·ξ₂^(-1+r+ξ₁)·⅟e^ξ₂·λ[ξ₂])·[-ξ₁≤0]·p^r·δ(ξ₁)[x]·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^(-1+r)·⅟e^ξ₂·λ[ξ₂])·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^ξ₁·⅟e^ξ₂·λ[ξ₂])":
+			return negBinomial;
 		default:
 			return Token.none;
 	}	
 }
 Token getToken(string s){
-	static Token[const(char)*] tokens;
-	if(auto t=s.ptr in tokens) return *t;
-	return tokens[s.ptr]=computeToken(s);
+	return computeToken(s);
 }

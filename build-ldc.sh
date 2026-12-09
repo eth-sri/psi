@@ -14,9 +14,4 @@ else
     LDMD="ldmd2"
 fi
 
-$LDMD -J. -Jlibrary *.d ast/*.d sym/*.d util/*.d -ofpsi
-
-
-if [ ! -f "test/runtests" ]; then
-    $LDMD test/runtests.d -oftest/runtests
-fi
+./build-core.sh "$LDMD"
