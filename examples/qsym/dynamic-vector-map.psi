@@ -1,0 +1,10 @@
+def sum[n:ℕ](v:ℝ^n): ℝ {
+    a := [x+flip(1/2) for x in v];
+    if a.length==0 { return 8; }
+    return a[0]+a[1];
+}
+def main():ℝ {
+    n := if flip(1/2) { 0:ℕ } else { 2:ℕ };
+    v := vector(n,2:ℝ);
+    return sum(v);
+}

@@ -1,0 +1,9 @@
+def sum[n:ℕ](xs: ℝ^n): ℝ {
+    if n==0 { return 0; }
+    return xs[0]+sum(xs[1..n]);
+}
+def main(): ℝ {
+    n := if flip(1/2) { 1:ℕ } else { 2:ℕ };
+    xs := (2,3);
+    return sum(xs[0..n]);
+}

@@ -1,0 +1,6 @@
+def main(): ℝ {
+    n := if flip(1/2) { 0:ℕ } else { 1:ℕ };
+    v := vector(n,4:ℝ);
+    v[0] += 2;
+    return v[0];
+}

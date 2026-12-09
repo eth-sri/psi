@@ -1,0 +1,4 @@
+def main():ℝ {
+    ignored := vector(0,1/0);
+    return 42;
+}

@@ -1,0 +1,6 @@
+def main():ℝ {
+    common := flip(1/2);
+    values := [common+flip(1/2) for i in [0..2)];
+    mapped := [2*v for v in values];
+    return mapped[0]+mapped[1];
+}

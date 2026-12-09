@@ -1,0 +1,8 @@
+def fill[n:ℕ](value: ℝ): ℝ^n {
+    return vector(n,value);
+}
+def main(): ℝ {
+    n := if flip(1/2) { 0:ℕ } else { 2:ℕ };
+    xs := fill[n](flip(1/2));
+    return if xs.length==0 { 7 } else { xs[0]+xs[1] };
+}

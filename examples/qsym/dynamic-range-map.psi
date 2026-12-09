@@ -1,0 +1,6 @@
+def main():ℝ {
+    n := if flip(1/2) { 0:ℕ } else { 2:ℕ };
+    a := [j+flip(1/2) for j in [0..n)];
+    if a.length==0 { return 8; }
+    return a[0]+a[1];
+}

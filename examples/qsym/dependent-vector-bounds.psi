@@ -1,0 +1,5 @@
+def replace[n:ℕ](x: ℝ^n, k: ℕ): ℝ {
+    x[k] = 5;
+    return x[0];
+}
+def main(): ℝ { return replace((1,3), if flip(1/2) { 0 } else { 2 }); }

@@ -1,0 +1,10 @@
+def fill[n:ℕ](seed: ℝ^n, bit: ℕ): ℝ^n {
+    v := vector(n, seed[0]);
+    v[bit] = seed[1];
+    return v;
+}
+def outer[n:ℕ](seed: ℝ^n): ℝ {
+    v := fill(seed, flip(1/2));
+    return 2*v[0]+v[1];
+}
+def main(): ℝ { return outer((1,3)); }

@@ -1,0 +1,6 @@
+def failed(x:ℕ): ℝ { assert(false); return x; }
+def main():ℝ {
+    n := if flip(1/2) { 0:ℕ } else { 2:ℕ };
+    a := [failed(i) for i in [0..n)];
+    return a.length;
+}

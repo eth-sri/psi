@@ -1,0 +1,8 @@
+def retry[n:ℕ](xs:ℝ^n): ℝ {
+    if flip(1/2) { return xs[0]; }
+    return retry(xs);
+}
+def main(): ℝ {
+    n := if flip(1/2) { 1:ℕ } else { 2:ℕ };
+    return retry((4,9)[0..n]);
+}

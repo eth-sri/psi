@@ -1,0 +1,6 @@
+def main():ℝ {
+    n := if flip(1/2) { 2:ℕ } else { 5:ℕ };
+    down := [i for i in [n..-2..0)];
+    up := [i for i in [0..2..n)];
+    return 10*down.length+up[up.length-1]+down[down.length-1];
+}

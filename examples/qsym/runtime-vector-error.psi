@@ -1,0 +1,6 @@
+def draw(): ℝ{ assert(false); return 4; }
+def main(): ℝ{
+    n := if flip(1/2) { 0:ℤ } else { -1:ℤ };
+    v := vector(n coerce ℕ,draw());
+    return v.length;
+}

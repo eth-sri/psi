@@ -1,0 +1,9 @@
+def grow[n:ℕ](x: ℝ): ℝ^n {
+    if flip(1/2) { return vector(n,x); }
+    return grow[n](x);
+}
+def main(): ℝ {
+    n := if flip(1/2) { 1:ℕ } else { 2:ℕ };
+    xs := grow[n](3);
+    return xs[0];
+}

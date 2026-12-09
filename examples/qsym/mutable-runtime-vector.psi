@@ -1,0 +1,9 @@
+def main(): ℝ {
+    n := if flip(1/2) { 0:ℕ } else { 3:ℕ };
+    v := vector(n,4:ℝ);
+    old := v;
+    for i in [0..2) {
+        if i<v.length { v[i] = 7+i; }
+    }
+    return if v.length==0 { 2 } else { old[0]+v[0]+v[1] };
+}

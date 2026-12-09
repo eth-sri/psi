@@ -1,0 +1,6 @@
+def main(): ℝ{
+    n := if flip(1/2) { 2:ℤ } else { 0:ℤ };
+    v := vector(n coerce ℕ, flip(1/2));
+    a := v:ℕ[];
+    return if a.length==0 { 5 } else { 2*a[0]+a[1] };
+}
