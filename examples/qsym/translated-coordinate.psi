@@ -1,0 +1,6 @@
+def main(): ℝ {
+    t := sampleFrom("(t;lambda)=>δ(0)[t-e^(-lambda)]",0:ℝ);
+    u := sampleFrom("(u;offset)=>δ(2)[offset-u]",9:ℝ);
+    v := sampleFrom("(v;offset)=>δ(3)[v-offset+2]",8:ℝ);
+    return t+u+v;
+}

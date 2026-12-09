@@ -1,0 +1,3 @@
+def main(): ℝ {
+    return sampleFrom("(r;μ,mu0)=>δ(μ+mu0+(μ(f:ℕ→ℕ). λ(n:ℕ). n)((0:ℕ)))[r]",2,5);
+}

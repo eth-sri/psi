@@ -1,0 +1,8 @@
+def independent(): ℝ { return sampleFrom("(y)=>δ(rate)[y]"); }
+def main(): ℝ {
+    rate := 100;
+    a := sampleFrom("(x)=>δ(rate+sym_rate)[x]");
+    b := sampleFrom("(x;rate)=>δ(rate)[x]",rate);
+    c := sampleFrom("(x)=>δ((λ(rate:ℝ).rate)(4))[x]");
+    return a+independent()+b+c+?rate;
+}

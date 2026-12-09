@@ -1,0 +1,6 @@
+// The first listed result copies the second. Drawing the two marginals
+// independently would also produce 1, which this kernel never returns.
+def main(): ℝ {
+    (y,x) := sampleFrom("(y,x;jointResult) => (1/2*delta(0)[x]+1/2*delta(jointResult)[x])*delta(x)[y]",1:ℝ);
+    return x+y;
+}
