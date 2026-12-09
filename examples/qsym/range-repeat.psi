@@ -1,0 +1,6 @@
+def main(): ℝ {
+    total := 0;
+    for i in [4..-2..0) { total += i; }
+    repeat 2 { total += flip(1/2); }
+    return total;
+}

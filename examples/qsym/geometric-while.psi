@@ -1,0 +1,7 @@
+def main(): ℝ {
+    failures := 0;
+    while flip(1/2) {
+        failures += 1;
+    }
+    return failures;
+}

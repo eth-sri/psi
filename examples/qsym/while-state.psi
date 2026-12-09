@@ -1,0 +1,9 @@
+def main(): ℝ {
+    i := 0;
+    total := 3;
+    while i < 3 {
+        total += i;
+        i += 1;
+    }
+    return total;
+}

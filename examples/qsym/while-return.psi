@@ -1,0 +1,6 @@
+def main(): ℝ {
+    while true {
+        if flip(1/2) { return 6; }
+    }
+    return 9;
+}

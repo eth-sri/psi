@@ -1,0 +1,15 @@
+def main(): ℝ {
+    x := 2:ℝ;
+    result := () => x;
+    if flip(1/2) {
+        assert(flip(1/2));
+        x = 5;
+        result = () => x;
+    } else {
+        observe(flip(1/2));
+        x = 7;
+        result = () => x;
+    }
+    x = 19;
+    return result();
+}
