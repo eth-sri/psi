@@ -1,0 +1,9 @@
+def dot(a: ℝ[], b: ℝ[]): ℝ {
+    return sampleFrom("(v;a,b)=>δ(0)[-v+∑_i[0≤i]·[i<a.length]·a@[i]·b@[i]]",a,b);
+}
+def main(): ℝ {
+    x := if flip(1/2) { [1,2] } else { [2,3] };
+    a := x:ℝ[];
+    b := sampleFrom("(v;i,a)=>δ([i↦ a@[i]+1] (a.length))[v]",42,a):ℝ[];
+    return dot(a,b);
+}

@@ -1,0 +1,7 @@
+def apply[n:ℕ](A: (ℝ^n)^n, x: ℝ^n): ℝ^n {
+    return sampleFrom("(v;A,x,n)=>δ([i↦∑_j[0≤j]·[j<n] A@[i]@[j]·x@[j]] (n))[v]",A,x,n):ℝ^n;
+}
+def main(): ℝ {
+    y := apply(((1,2),(3,4)),(5,6));
+    return y[0]+y[1];
+}

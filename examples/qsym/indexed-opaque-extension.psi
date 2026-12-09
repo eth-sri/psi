@@ -1,0 +1,4 @@
+def main(): ℝ {
+    xs := array(32,7:ℝ);
+    return sampleFrom("(r;xs)=>δ(xs@[32])[r]",xs);
+}

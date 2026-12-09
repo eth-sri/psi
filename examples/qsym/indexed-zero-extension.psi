@@ -1,0 +1,4 @@
+def main(): ℝ {
+    xs := [7]:ℝ[];
+    return sampleFrom("(r;xs)=>δ(xs@[1])[r]",xs);
+}

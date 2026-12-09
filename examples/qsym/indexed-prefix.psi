@@ -1,0 +1,8 @@
+def dot[n:ℕ](a:ℝ^n,b:ℝ^n):ℝ {
+    return sampleFrom("(r;a,b,n)=>δ(∑_i[0≤i]·[i<n]a@[i]·b@[i])[r]",a,b,n);
+}
+def main():ℝ{
+    n := if flip(1/2) { 0:ℕ } else { if flip(1/2) { 2:ℕ } else { 3:ℕ } };
+    xs := (3,5);
+    return dot(xs[0..n],xs[0..n]);
+}

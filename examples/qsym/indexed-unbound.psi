@@ -1,0 +1,4 @@
+def main(): ℝ {
+    a := [7]:ℝ[];
+    return sampleFrom("(r;a)=>δ(∑_i[0≤i]·[i<a.length]a@[j])[r]",a);
+}
