@@ -1,0 +1,12 @@
+def sensor(c:ℝ): ℝ {
+    x := c+uniform(-2,2);
+    observe(x>c);
+    observe(x<2);
+    return x;
+}
+
+def main(): ℝ {
+    c := if flip(1/2) { 0 } else { 1 };
+    cobserve(sensor(c),1);
+    return c;
+}

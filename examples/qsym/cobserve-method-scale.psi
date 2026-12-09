@@ -1,0 +1,14 @@
+dat Sensor {
+    center: ℝ;
+    def Sensor(c:ℝ) { this.center = c; }
+    def read(value:ℝ, scale:ℝ): ℝ {
+        x := this.center + scale*uniform(-1,1);
+        cobserve(x,value);
+        return this.center;
+    }
+}
+
+def main(): ℝ {
+    c := if flip(1/2) { 0 } else { 4 };
+    return Sensor(c).read(1,-2);
+}

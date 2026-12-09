@@ -1,0 +1,6 @@
+// Zero is an active critical point of the observation map.
+def main(): ℝ {
+    x := uniform(-1, 1);
+    cobserve(x^2, 0);
+    return x;
+}

@@ -1,0 +1,9 @@
+def main(){
+    z := 2;
+    d := infer((){ r := uniform(0,4); observe(r<z); return r; });
+    e := d;
+    z=4;
+    x := sample(e);
+    cobserve(x,1);
+    return x;
+}

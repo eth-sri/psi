@@ -1,0 +1,9 @@
+def main(): ℝ {
+    label := flip(1/2);
+    center := if label { 0 } else { 3 };
+    s := if flip(1/2) { -2 } else { 2 };
+    observe(s!=0);
+    x := center+s*uniform(-1,1);
+    cobserve(x,0);
+    return label;
+}

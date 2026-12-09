@@ -1,0 +1,4 @@
+def main(): ℝ {
+    cobserve(uniform(0,1),uniform(0,2));
+    return 8;
+}

@@ -1,0 +1,11 @@
+def sensor(rate:ℝ): ℝ {
+    x := exponential(rate);
+    observe(x<0);
+    return x;
+}
+
+def main(): ℝ {
+    rate := if flip(1/2) { -1 } else { 1 };
+    cobserve(sensor(rate),0);
+    return rate;
+}

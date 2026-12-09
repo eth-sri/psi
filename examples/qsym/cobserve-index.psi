@@ -1,0 +1,7 @@
+def main(): ℝ {
+    data := [0:ℝ,3:ℝ];
+    i := if flip(1/2) { 0 } else { 2 };
+    x := uniform(0,2);
+    cobserve(x,data[i]);
+    return x;
+}

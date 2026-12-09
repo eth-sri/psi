@@ -1,0 +1,8 @@
+def forever(): ℝ { return forever(); }
+
+def main(): ℝ {
+    x := exponential(-1);
+    y := forever();
+    cobserve(x,y);
+    return x;
+}

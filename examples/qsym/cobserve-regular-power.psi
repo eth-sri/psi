@@ -1,0 +1,7 @@
+def main(): ℝ {
+    c := if flip(1/2) { -1 } else { 1 };
+    observe(c!=0);
+    x := uniform(-2,2);
+    cobserve(c,x^2);
+    return x;
+}

@@ -1,0 +1,12 @@
+dat Sensor {
+    center:ℝ;
+    def Sensor(c:ℝ) { this.center=c; }
+    def read(again:𝔹, scale:ℝ): ℝ {
+        if again { return this.read(false,0); }
+        x := this.center + scale*uniform(-1,1);
+        cobserve(x,0);
+        return x;
+    }
+}
+
+def main(): ℝ { return Sensor(0).read(true,1); }

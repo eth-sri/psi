@@ -1,0 +1,8 @@
+// The guard on the old value cannot certify the new Gaussian variance.
+def main(): ℝ {
+    s := if flip(1/2) { 0 } else { 1 };
+    observe(s!=0);
+    s = 0;
+    cobserve(gauss(0,s^2),0);
+    return s;
+}

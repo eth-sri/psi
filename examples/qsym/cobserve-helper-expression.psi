@@ -1,0 +1,8 @@
+def measure(y) {
+    cobserve(1,y);
+    return 2*y;
+}
+
+def main(): ℝ {
+    return measure(uniform(0,4)) + measure(uniform(1,3));
+}

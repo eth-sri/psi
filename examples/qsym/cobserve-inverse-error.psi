@@ -1,0 +1,6 @@
+def main(): ℝ {
+    rate := if flip(1/2) { -1 } else { 1 };
+    x := exponential(rate);
+    cobserve(4*x,0);
+    return x;
+}

@@ -1,0 +1,6 @@
+def main(): ℝ {
+    x := uniform(-2,2);
+    y := if x<0 { x+3 } else { 2*x };
+    cobserve(1,y);
+    return x;
+}

@@ -1,0 +1,6 @@
+// The same critical point is outside this sampler's support.
+def main(): ℝ {
+    x := uniform(1, 2);
+    cobserve(x^2, 0);
+    return x;
+}

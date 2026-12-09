@@ -1,0 +1,7 @@
+def main(): ℝ {
+    first := flip(1/2);
+    x := uniform(-1,1);
+    y := if first { 2*x } else { 3*x };
+    cobserve(y,x+1/2);
+    return y;
+}

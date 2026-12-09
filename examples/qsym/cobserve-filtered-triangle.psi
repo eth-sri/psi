@@ -1,0 +1,11 @@
+def triangle(): ℝ {
+    x := uniform(9,10)+uniform(0,1);
+    observe(x<10);
+    return x;
+}
+
+def main(): ℝ {
+    target := if flip(1/2) { 19/2 } else { 10 };
+    cobserve(triangle(),target);
+    return target;
+}

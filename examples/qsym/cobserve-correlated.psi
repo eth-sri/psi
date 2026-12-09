@@ -1,0 +1,6 @@
+def main(): ℝ {
+    a := if flip(1/2) { 0 } else { 2 };
+    y := uniform(a, a+1);
+    cobserve(y, 1);
+    return a;
+}

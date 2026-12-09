@@ -1,0 +1,5 @@
+def main(): ℝ {
+    x := uniform(0,1);
+    cobserve(1/x,2);
+    return x;
+}

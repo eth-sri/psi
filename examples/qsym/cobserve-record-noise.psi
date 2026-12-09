@@ -1,0 +1,14 @@
+dat Sensor {
+    center: ℝ;
+    def Sensor(c:ℝ) { this.center = c; }
+    def measure(): ℝ {
+        x := this.center - uniform(-4,4)/4;
+        cobserve(x,1);
+        return this.center;
+    }
+}
+
+def main(): ℝ {
+    sensor := Sensor(if flip(1/2) { 0 } else { 3 });
+    return sensor.measure();
+}

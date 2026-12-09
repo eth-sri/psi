@@ -1,0 +1,6 @@
+def main(): ℝ {
+    x := if flip(1/2) { 3 } else { 1 };
+    f := (b:𝔹) { assert(b); return x; };
+    cobserve(f(flip(1/2))+uniform(-1,1),0);
+    return x;
+}

@@ -1,0 +1,10 @@
+def measure(y) {
+    cobserve(y,1);
+    assert(flip(1/4));
+    return y+2;
+}
+
+def main(): ℝ {
+    x := uniform(0,2);
+    return measure(x);
+}

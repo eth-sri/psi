@@ -1,0 +1,6 @@
+def main(c:ℝ): ℝ {
+    if c<0 { return main(0); }
+    x := uniform(-1,1);
+    cobserve(x^2,c);
+    return x;
+}

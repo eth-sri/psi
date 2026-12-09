@@ -1,0 +1,9 @@
+def retry(): ℝ {
+    if flip(1/2) { return 3; }
+    return retry();
+}
+
+def main(): ℝ {
+    cobserve(retry()-uniform(-1,1),4);
+    return 8;
+}

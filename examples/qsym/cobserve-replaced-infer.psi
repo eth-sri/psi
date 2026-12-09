@@ -1,0 +1,7 @@
+def main(d:Distribution[ℝ]){
+    prior := infer(() => uniform(0,4));
+    prior = d;
+    x := sample(prior);
+    cobserve(x,1);
+    return x;
+}

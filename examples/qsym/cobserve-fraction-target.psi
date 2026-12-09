@@ -1,0 +1,6 @@
+def main(): ℝ {
+    target := if flip(1/2) { 0 } else { 2/3 };
+    x := uniform(1,2);
+    cobserve(1/x,target);
+    return x;
+}

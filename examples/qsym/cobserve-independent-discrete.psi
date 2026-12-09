@@ -1,0 +1,6 @@
+def main(): ℝ {
+    x := uniform(0,1);
+    y := uniformInt(0,2)/2;
+    cobserve(y,x);
+    return 2*x+y;
+}

@@ -1,0 +1,6 @@
+def main(): ℝ {
+    label := flip(1/2);
+    x := if label { uniform(0,2) } else { 7 };
+    cobserve(x,1);
+    return label;
+}

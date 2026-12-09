@@ -1,0 +1,9 @@
+def sensor(): ℝ {
+    assert(flip(1/2));
+    return if flip(1/2) { 1 } else { 3 };
+}
+
+def main(): ℝ {
+    cobserve(sensor(),uniform(0,2));
+    return 8;
+}
