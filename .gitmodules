@@ -7,3 +7,6 @@
 [submodule "util"]
 	path = util
 	url = ../../tgehr/util.git
+[submodule "qsym"]
+	path = qsym
+	url = ../../tgehr/qsym.git
