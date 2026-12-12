@@ -289,17 +289,19 @@ mixin template QExpressions(){
 			enforce(ft !is null,text("qsym cannot apply ",c.e," at ",c.loc));
 			return bindValue(c.e,env,(f)=>bindAs(c.arg,ft.dom,env,(a)=>"("~f~")("~a~")"));
 		}
-		if(auto t=cast(TupleExp)e)
-			return bindValues(t.e,env,[],(vs)=>point("("~tupleValue(vs)~":"~typeName(t.type,env)~")"));
-		if(auto comp=cast(VectorForExp)e) return vectorComprehension(comp,env);
-		if(auto vec=cast(VectorExp)e){
-			auto vt=cast(VectorTy)e.type;
-			if(vt) return bindValues(vec.e,env,[],(vs){
-				string[] items;
-				foreach(i,v;vs) items~=coerceValue(v,vec.e[i].type,vt.next,env);
-				return point("("~tupleValue(items)~":"~typeName(e.type,env)~")");
+		// Constant folding can turn a vector into a TupleExp whose fields
+		// retain narrower literal types, e.g. 𝔹 for the first 1 in [1,2].
+		// Both literal forms must convert to the checked element type.
+		string literalProduct(Expression[] fields){
+			return bindValues(fields,env,[],(vs){
+				if(auto vt=cast(VectorTy)e.type)
+					foreach(i,ref v;vs) v=coerceValue(v,fields[i].type,vt.next,env);
+				return point("("~tupleValue(vs)~":"~typeName(e.type,env)~")");
 			});
 		}
+		if(auto t=cast(TupleExp)e) return literalProduct(t.e);
+		if(auto comp=cast(VectorForExp)e) return vectorComprehension(comp,env);
+		if(auto vec=cast(VectorExp)e) if(cast(VectorTy)e.type) return literalProduct(vec.e);
 		if(auto slice=cast(SliceExp)e) return sliceKernel(slice,e.type,env);
 		if(auto i=cast(IndexExp)e){
 			if(auto result=sizedVector(i.e,env,(string v,Env after)=>bindValue(i.a,after,(string n)=>
