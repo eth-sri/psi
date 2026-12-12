@@ -13,6 +13,7 @@ string[] importPath;
 
 immutable string[] preludePaths=["prelude-nocheck.psi","prelude.psi"];
 bool noCheck;
+bool noBoundsCheck;
 int preludeIndex(){ return noCheck ? 0 : 1; }
 
 enum operatorLowering=false;

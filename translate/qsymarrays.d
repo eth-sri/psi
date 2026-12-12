@@ -68,13 +68,28 @@ mixin template QArrays() {
         return false;
     }
 
+    // Omitting a PSI assertion does not extend the domain of a lookup.
+    // Keep the partial functions used to represent arrays unchanged.
+    private string guardBounds(string condition, string value, string resultType) {
+        import astopt : noBoundsCheck;
+        if (noBoundsCheck) return value;
+        return "(if " ~ condition ~ " then " ~ value ~ " else " ~ fault(resultType) ~ ")";
+    }
+
+    // A statically invalid tuple index cannot be used to generate a
+    // projection, even if bounds checking is off.
+    private string boundsFailure(string resultType) {
+        import astopt : noBoundsCheck;
+        return noBoundsCheck ? point("undefined(" ~ resultType ~ ")") : fault(resultType);
+    }
+
     string checkedArrayIndex(string a, string v, Expression indexType, Env env,
                              string resultType, string delegate(string) k) {
         bool natural = isSubtype(indexType, ℕt());
         auto i = natural ? coerceValue(v, indexType, ℕt(), env) : "floorN(" ~ v ~ ")";
         auto ok = i ~ "<" ~ arrayLength(a);
         if (!natural) ok = "0≤" ~ v ~ "∧inZ(" ~ v ~ ")∧" ~ ok;
-        return "(if " ~ ok ~ " then " ~ k(i) ~ " else " ~ fault(resultType) ~ ")";
+        return guardBounds(ok, k(i), resultType);
     }
 
     private string makeArray(string size, string elementType, string delegate(string) atIndex) {

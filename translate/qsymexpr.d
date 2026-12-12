@@ -172,8 +172,7 @@ mixin template QExpressions(){
 					auto lo=slice.l.asIntegerConstant(true), hi=slice.r.asIntegerConstant(true);
 					if(lo && hi && 0<=lo.get() && lo.get()<=hi.get() && hi.get()<=input.length) return point(value);
 				}
-				return "(if 0≤"~l~"∧"~l~"≤"~r~"∧"~r~"≤"~size~" then "~
-					point(value)~" else "~fault(answerType)~")";
+				return guardBounds("0≤"~l~"∧"~l~"≤"~r~"∧"~r~"≤"~size,point(value),answerType);
 			});
 		}
 		if(auto vec=cast(VectorTy)slice.e.type)
@@ -318,12 +317,12 @@ mixin template QExpressions(){
 				auto fields=tupleFields(i.e.type,env);
 				if(fields){
 					if(auto idx=i.a.asIntegerConstant(true)){
-						if(idx.get()<0 || idx.get()>=fields.length) return fault(typeName(i.type,env));
+						if(idx.get()<0 || idx.get()>=fields.length) return boundsFailure(typeName(i.type,env));
 						auto j=idx.get().to!size_t;
 						return point(coerceValue(text("get(",v,",",j,")"),fields[j],i.type,env));
 					}
 					if(cast(TupleTy)i.e.type){
-						auto value=fault(typeName(i.type,env));
+						auto value=boundsFailure(typeName(i.type,env));
 						foreach_reverse(j;0..fields.length){
 							auto field=coerceValue(text("get(",v,",",j,")"),fields[j],i.type,env);
 							auto key=natural?index:n;
@@ -339,7 +338,7 @@ mixin template QExpressions(){
 				enforce(size.length,text("cannot determine vector length at ",i.loc));
 				auto ok=index~"<"~size;
 				if(!natural) ok="0≤"~n~"∧inZ("~n~")∧"~ok;
-				return "(if "~ok~" then "~value~" else "~fault(typeName(i.type,env))~")";
+				return guardBounds(ok,value,typeName(i.type,env));
 			}));
 		}
 		if(auto field=cast(FieldExp)e) if(field.f.name=="length" && !field.f.meaning){

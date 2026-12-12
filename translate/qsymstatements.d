@@ -244,7 +244,7 @@ mixin template QStatements(){
 					"unsupported qsym indexed update of "~from.toString());
 				import std.conv : text, toIndex=to;
 				auto literal=idx.a.asIntegerConstant(true);
-				if(literal && (literal.get()<0 || literal.get()>=oldFields.length)) return fault(answerType);
+				if(literal && (literal.get()<0 || literal.get()>=oldFields.length)) return boundsFailure(answerType);
 				auto vector=cast(VectorTy)to;
 				enforce(literal||vector,"dynamic qsym update of a heterogeneous tuple");
 				auto target=literal?newFields[literal.get().toIndex!size_t]:vector.next;
@@ -263,7 +263,7 @@ mixin template QStatements(){
 				if(literal) return result;
 				auto ok=text(index,"<",oldFields.length);
 				if(!natural) ok="0≤"~subscript~"∧inZ("~subscript~")∧"~ok;
-				return "(if "~ok~" then "~result~" else "~fault(answerType)~")";
+				return guardBounds(ok,result,answerType);
 			});
 		});
 	}
@@ -280,7 +280,7 @@ mixin template QStatements(){
 				auto left=cat.e1.type.isTupleTy, right=cat.e2.type.isTupleTy;
 				enforce(left || right,"PSI tuple split requires the length of one side");
 				if((left && left.length>fields.length) || (right && right.length>fields.length) ||
-						(left && right && left.length!=fields.length-right.length)) return fault(answerType);
+						(left && right && left.length!=fields.length-right.length)) return boundsFailure(answerType);
 				auto mid=left?left.length:fields.length-right.length;
 				string piece(Expression part,size_t lo,size_t hi){
 					auto source=fields[lo..hi];
@@ -317,7 +317,7 @@ mixin template QStatements(){
 			auto fits=nl&&nr?"("~nl~"+"~nr~")="~n:(nl?nl:nr)~"≤"~n;
 			auto result=bindPattern(cat.e1,piece(cat.e1,"0",mid),cat.e1.type,changes,env,(Env inner)=>
 				bindPattern(cat.e2,piece(cat.e2,mid,n),cat.e2.type,changes,inner,next));
-			return "(if "~fits~" then "~result~" else "~fault(answerType)~")";
+			return guardBounds(fits,result,answerType);
 		}
 		auto tuple=cast(TupleExp)lhs;
 		auto vector=cast(VectorExp)lhs;
@@ -335,7 +335,7 @@ mixin template QStatements(){
 			auto result=project(0,env);
 			if(fields) return result;
 			auto n=a?arrayLength(value):dimension(v.num,env);
-			return text("(if ",n,"=",pieces.length," then ",result," else ",fault(answerType),")");
+			return guardBounds(text(n,"=",pieces.length),result,answerType);
 		}
 		if(cast(WildcardExp)lhs) return next(env);
 		if(auto field=cast(FieldExp)lhs) if(activeConstructor && isReceiver(field.e,activeConstructor.thisVar)){
