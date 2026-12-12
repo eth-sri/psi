@@ -124,7 +124,7 @@ mixin template QObserve(){
 		return result;
 	}
 
-	// A first-class normalized real law may carry its source callback through
+	// A first-class normalized law may carry its source callback through
 	// a local binding. Use the bound qsym value as the key so assignment and
 	// branch merges cannot attach the old chart to a different distribution.
 	private GenericClosure[string] inferredSources;
@@ -132,7 +132,7 @@ mixin template QObserve(){
 	private GenericClosure inferredSource(Expression value,Env env){
 		value=observationOperand(value);
 		auto type=cast(CallExp)value.type;
-		if(!type || !type.isSquare || type.arg !is ℝ() || isPreludeSymbol(cast(Identifier)type.e)!="Distribution")
+		if(!type || !type.isSquare || (type.arg !is ℝ() && !type.arg.isTupleTy) || isPreludeSymbol(cast(Identifier)type.e)!="Distribution")
 			return GenericClosure.init;
 		if(auto id=cast(Identifier)value){
 			auto key=splitValue(id.meaning,env);
@@ -802,12 +802,68 @@ mixin template QObserve(){
 			exponent.value.integral && exponent.value>Rational(0);
 	}
 
+	// For independent continuous X,Y a total map T(X,Y) gives a joint
+	// source (T,payload) of mass one. Conditioning the first coordinate
+	// leaves X as the outer draw and scores the Y fibre, with its Jacobian.
+	// A quotient by X is total almost everywhere since X has no atom at 0.
+	private string observedJoint(DefineExp def,CObserveExp o,Env env,Fallthrough next){
+		auto call=cast(CallExp)observationOperand(def.e2);
+		if(!call || inferenceName(call,env)!="sample") return null;
+		auto fd=inferredSource(call.arg,env).function_;
+		if(!fd || !fd.isToplevelDeclaration || !fd.body_ || fd.params.length) return null;
+		auto pattern=cast(TupleExp)def.e1;
+		if(pattern.e.length!=2) return null;
+		auto coordinate=cast(Identifier)pattern.e[0], obs=cast(Identifier)o.var;
+		if(!coordinate || !obs || !coordinate.meaning || !obs.meaning ||
+				coordinate.meaning.canonicalSource !is obs.meaning.canonicalSource) return null;
+		auto target=observedScalar(o.val,env);
+		if(!target.term || target.axis) return null;
+
+		auto body=fd.body_.s;
+		if(body.length!=4) return null;
+		auto first=cast(DefineExp)unscopedStatement(body[0]);
+		auto second=cast(DefineExp)unscopedStatement(body[1]);
+		auto map=cast(DefineExp)unscopedStatement(body[2]);
+		auto ret=cast(ReturnExp)unscopedStatement(body[3]);
+		auto pair=ret?cast(TupleExp)observationOperand(ret.e):null;
+		if(!first || !second || !map || !pair || pair.e.length!=2 ||
+				map.e1.type !is ℝ() || !mappedIdentifier(pair.e[0],map)) return null;
+		// Require an effect-free projection of the two input coordinates.
+		bool projection(Expression e){
+			if(mappedIdentifier(e,first) || mappedIdentifier(e,second)) return true;
+			auto tuple=cast(TupleExp)observationOperand(e);
+			if(!tuple) return false;
+			foreach(field;tuple.e) if(!projection(field)) return false;
+			return true;
+		}
+		if(!projection(pair.e[1]) || typeName(pair.e[1].type,env)!=typeName(pattern.e[1].type,env)) return null;
+		auto a=cast(Identifier)first.e1, b=cast(Identifier)second.e1;
+		if(!a || !b) return null;
+		auto outer=observationCoordinate(first.e2,null,Scalar.init);
+		auto inner=observationCoordinate(second.e2,null,Scalar.init);
+		foreach(coord;[outer,inner]) if(coord.law.kind==Token.none || coord.valid || coord.regular) return null;
+		auto local=enterBlock(fd.body_,env.dup);
+		auto x=fresh();
+		local[destination(a,first.replacements)]=x;
+		auto expr=observationOperand(map.e2);
+		if(auto div=cast(DivExp)expr) if(mappedIdentifier(div.e2,first)) expr=div.e1;
+		auto affine=observedScalar(expr,local,destination(b,second.replacements),"_");
+		if(!affine.term || !affine.affine || affine.slope.zero) return null;
+
+		auto scored=observedAssignment(second,new CObserveExp(map.e2,o.val),local,(Env after)=>
+			bindValue(pair.e[1],after,(v)=>
+				bindPattern(def.e1,"("~target.term~","~v~")",def.e2.type,def.replacements,env,next)));
+		if(!scored) return null;
+		return "bindD("~outer.law.distribution(fresh())~",λ("~x~":ℝ)."~scored~")";
+	}
+
 	// K(s,dy) = w(s,y) 1_P(s,y) dy. Conditioning on h(y)=t
 	// restricts the fibre to P before evaluating the weight. This order
 	// distinguishes a singularity outside the support from an active one.
 	private string observedAssignment(Expression binding,CObserveExp o,Env env,Fallthrough next){
 		auto def=cast(DefineExp)binding;
 		if(!def) return null;
+		if(cast(TupleExp)def.e1) return observedJoint(def,o,env,next);
 		auto id=cast(Identifier)def.e1;
 		if(!id || id.type !is ℝ()) return null;
 		auto dest=destination(id,def.replacements);

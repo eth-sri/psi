@@ -416,7 +416,7 @@ final class Translator {
     // Instantiate a type abstraction at its source application. Its resolved
     // value lambda can then use concrete type annotations in qsym. A reference
     // back to the same instantiation reuses that lambda's fixed point.
-    string specializedFunction(Expression e, Env env) {
+    string specializedFunction(Expression e, Env env, GenericClosure source = GenericClosure.init) {
         auto call = cast(CallExp)e;
         if (!call || !call.isSquare) return null;
         auto closure = sourceClosure(call.e, env);
@@ -439,7 +439,7 @@ final class Translator {
         }
         activeTypes[value.fd] = arguments;
         scope(exit) activeTypes.remove(value.fd);
-        return functionValue(value.fd, concrete);
+        return functionValue(value.fd, concrete, false, false, source);
     }
 
     // A state-preserving retry draws the terminal kernel as a first-class value, then
@@ -526,7 +526,8 @@ final class Translator {
     // A reference to an enclosing function denotes its fixed-point variable.
     // Expanding mutually recursive declarations builds nested fixed points in
     // lexical scope, so a closure can still refer to the outer approximation.
-    string functionValue(FunctionDef fd, Env env, bool enter = false, bool external = false) {
+    string functionValue(FunctionDef fd, Env env, bool enter = false, bool external = false,
+                         GenericClosure source = GenericClosure.init) {
         if (auto bound = fd in env) {
             if (*bound in templates)
                 throw new Exception(text("first-class type abstraction needs a concrete instantiation at ", fd.loc));
@@ -548,6 +549,9 @@ final class Translator {
             inner[p] = fd.isTuple && fd.params.length == 1 ? "get(" ~ arg ~ ",0)"
                                                           : argAt(arg, i, fd.params.length);
         }
+        if (source.function_ && fd.params.length == 1 && !fd.isTuple)
+            inferredSources[arg] = source;
+        scope(exit) inferredSources.remove(arg);
         auto dom = typeName(fd.ftype.dom, env);
         auto previousAnswer = answerType;
         scope(exit) answerType = previousAnswer;
@@ -557,6 +561,11 @@ final class Translator {
         if (auto distribution = sampledRetry(fd, inner, self))
             return enter ? distribution : "(λ(" ~ arg ~ ":" ~ dom ~ ")." ~ distribution ~ ")";
         auto body = external && fd.params.length ? fixedInputBody(fd, inner, self) : functionBody(fd, inner);
+        // Recursive invocations may supply different distributions.
+        if (recursive[self] && arg in inferredSources) {
+            inferredSources.remove(arg);
+            body = functionBody(fd, inner);
+        }
         // A closed nullary entry is already a computation. Generating a lambda
         // and applying it to Unit would force Lean to substitute through the
         // entire reified program, including all its nested closures.

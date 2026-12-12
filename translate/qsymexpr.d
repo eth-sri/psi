@@ -287,6 +287,10 @@ mixin template QExpressions(){
 			}
 			auto ft=cast(FunTy)c.e.type;
 			enforce(ft !is null,text("qsym cannot apply ",c.e," at ",c.loc));
+			auto chart=inferredSource(c.arg,env);
+			if(chart.function_ && chart.function_.ret.isTupleTy)
+				if(auto f=specializedFunction(c.e,env,chart))
+					return bindAs(c.arg,ft.dom,env,(a)=>"("~f~")("~a~")");
 			return bindValue(c.e,env,(f)=>bindAs(c.arg,ft.dom,env,(a)=>"("~f~")("~a~")"));
 		}
 		// Constant folding can turn a vector into a TupleExp whose fields
