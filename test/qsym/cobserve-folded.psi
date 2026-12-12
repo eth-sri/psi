@@ -4,3 +4,5 @@ def main(): ℝ {
     cobserve(y,1/2);
     return x;
 }
+
+// qsym expected: 1/2·δ((-1/2:ℝ))+1/2·δ((1/2:ℝ))

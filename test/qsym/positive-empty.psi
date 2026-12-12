@@ -6,3 +6,5 @@ def main():ℝ {
     assert(false);
     return 7;
 }
+
+// qsym expected: Λ(x:Distribution(ℝ)). 0

@@ -11,3 +11,5 @@ def main(): ℝ{
     b.x = true;
     return if b.get() { n.get() } else { 0 };
 }
+
+// qsym expected: δ((4:ℝ))

@@ -12,3 +12,5 @@ def main(): ℝ {
     c := if flip(1/2) { 0 } else { 4 };
     return Sensor(c).read(1,-2);
 }
+
+// qsym expected: 1/8·δ((0:ℝ))

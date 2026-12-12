@@ -5,3 +5,5 @@ def draw(a:ℝ):ℝ {
     return x;
 }
 def main():ℝ => draw(1/2);
+
+// qsym expected: Λ(x:ℝ). if x<1/2 then [0≤x∧x≤1]·λ[x] else 0

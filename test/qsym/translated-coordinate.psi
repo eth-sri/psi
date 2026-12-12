@@ -4,3 +4,5 @@ def main(): ℝ {
     v := sampleFrom("(v;offset)=>δ(3)[v-offset+2]",8:ℝ);
     return t+u+v;
 }
+
+// qsym expected: δ((17:ℝ))

@@ -5,3 +5,5 @@ def main(): ℝ {
     cobserve(c,x^2);
     return x;
 }
+
+// qsym expected: 1/16·δ((-1:ℝ))+1/16·δ((1:ℝ))

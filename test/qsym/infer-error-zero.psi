@@ -4,3 +4,5 @@ def main(): ℝ {
         return 5;
     }));
 }
+
+// qsym expected: δ(Λ(x:ℝ). 0)

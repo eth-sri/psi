@@ -1,2 +1,4 @@
 def stop[a]: ℝ { return if flip(1/2) { 8 } else { stop[a] }; }
 def main(): ℝ { return stop[𝔹]; }
+
+// qsym expected: δ((8:ℝ))

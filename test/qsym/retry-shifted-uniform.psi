@@ -3,3 +3,5 @@ def retry(a:ℝ):ℝ {
     return retry(a);
 }
 def main():ℝ => retry(2);
+
+// qsym expected: Λ(pv4:ℝ). [2≤pv4∧pv4≤3]·λ[pv4]

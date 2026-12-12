@@ -1,3 +1,5 @@
 import observingStep;
 
 def main(): ℝ => step(() => 0);
+
+// qsym expected: δ(Λ(x:ℝ). 0)

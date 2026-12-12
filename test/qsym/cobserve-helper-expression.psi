@@ -6,3 +6,5 @@ def measure(y) {
 def main(): ℝ {
     return measure(uniform(0,4)) + measure(uniform(1,3));
 }
+
+// qsym expected: 1/8·δ((4:ℝ))

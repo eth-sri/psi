@@ -6,3 +6,5 @@ def main():ℝ {
     leaf := Node([]:Node[]);
     return leaf.c[0].c.length;
 }
+
+// qsym expected: δ(Λ(x:ℝ). 0)

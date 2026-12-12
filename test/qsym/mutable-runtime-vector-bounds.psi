@@ -4,3 +4,5 @@ def main(): ℝ {
     v[0] += 2;
     return v[0];
 }
+
+// qsym expected: 1/2·δ(δ((6:ℝ)))+1/2·δ(Λ(x:ℝ). 0)

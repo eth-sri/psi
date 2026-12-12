@@ -6,3 +6,5 @@ def main(): ℝ {
     }
     return Expectation(x);
 }
+
+// qsym expected: 1/2·δ((0:ℝ))+1/2·δ((5/4:ℝ))

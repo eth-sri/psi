@@ -6,3 +6,5 @@ def main():ℝ {
     b := k[𝔹](true,false);
     return if b { x } else { x+10 };
 }
+
+// qsym expected: 1/2·δ((17:ℝ))+1/2·δ((3:ℝ))

@@ -8,3 +8,5 @@ def inspect(d:Distribution[ℝ]):Distribution[ℝ] {
     return d;
 }
 def main():ℝ => sample(inspect(Dirac(7:ℝ)));
+
+// qsym expected: 3/4·δ(δ((7:ℝ)))+1/4·δ(Λ(x:ℝ). 0)

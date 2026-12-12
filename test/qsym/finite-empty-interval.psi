@@ -4,3 +4,5 @@ def main(){
 
 // qsym success: Λ(x:ℤ). 0
 // qsym error-mass: 1
+
+// qsym expected: δ(Λ(x:ℤ). 0)

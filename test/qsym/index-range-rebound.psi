@@ -7,3 +7,5 @@ def main():ℝ{
     }
     return s;
 }
+
+// qsym expected: δ(Λ(x:ℝ). 0)

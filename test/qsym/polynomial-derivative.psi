@@ -4,3 +4,5 @@ def main(): ℝ {
     x := if flip(1/2) { 2:ℝ } else { -2:ℝ };
     return diff((t:ℝ) => (t*t-1)*(t+3))(x);
 }
+
+// qsym expected: 1/2·δ((-1:ℝ))+1/2·δ((23:ℝ))

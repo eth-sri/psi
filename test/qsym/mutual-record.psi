@@ -11,3 +11,5 @@ def main():ℝ{
     a := A(2,[B([]:A[]),B([leaf])]);
     return a.bs[0].as_.length+a.bs[1].as_[0].n;
 }
+
+// qsym expected: δ(δ((7:ℝ)))

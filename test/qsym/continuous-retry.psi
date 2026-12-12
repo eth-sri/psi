@@ -3,3 +3,5 @@ def sampleUntil():ℝ {
     return sampleUntil();
 }
 def main():ℝ => sampleUntil();
+
+// qsym expected: Λ(pv4:ℝ). [0≤pv4∧pv4≤1]·λ[pv4]

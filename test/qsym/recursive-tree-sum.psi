@@ -13,3 +13,5 @@ def main():ℝ{
     root := Tree(4,[Tree(3,empty),Tree(5,empty)]);
     return root.sum();
 }
+
+// qsym expected: δ((12:ℝ))

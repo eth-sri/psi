@@ -6,3 +6,5 @@ def tree(): ℝ {
 }
 
 def main(): ℝ => tree();
+
+// qsym expected: 1/3·δ((1:ℝ))

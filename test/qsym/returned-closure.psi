@@ -8,3 +8,5 @@ def main(): ℝ {
     draw = 1 - draw;
     return f(draw);
 }
+
+// qsym expected: δ((1:ℝ))

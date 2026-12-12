@@ -7,3 +7,5 @@ def main(): ℝ {
     }
     return if v.length==0 { 2 } else { old[0]+v[0]+v[1] };
 }
+
+// qsym expected: 1/2·δ(δ((19:ℝ)))+1/2·δ(δ((2:ℝ)))

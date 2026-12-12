@@ -7,3 +7,5 @@ def main(): ℝ {
     cobserve(retry()-uniform(-1,1),4);
     return 8;
 }
+
+// qsym expected: 1/2·δ((8:ℝ))

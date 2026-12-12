@@ -6,3 +6,5 @@ def main(): ℝ {
     n := if flip(1/2) { 1:ℕ } else { 2:ℕ };
     return retry((4,9)[0..n]);
 }
+
+// qsym expected: δ(δ((4:ℝ)))

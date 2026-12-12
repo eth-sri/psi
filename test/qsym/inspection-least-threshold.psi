@@ -7,3 +7,5 @@ def main():ℝ {
     if p>3/20 { observe(false); }
     return 7;
 }
+
+// qsym expected: 1/4·δ(Λ(x:ℝ). 0)

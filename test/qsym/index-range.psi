@@ -4,3 +4,5 @@ def total(xs:ℝ[]):ℝ {
     return s;
 }
 def main():ℝ { return total([2,3]); }
+
+// qsym expected: δ((5:ℝ))

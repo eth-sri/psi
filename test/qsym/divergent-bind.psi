@@ -7,3 +7,5 @@ def main(): ℝ {
     if flip(1/2) { return 4; }
     return spin(0);
 }
+
+// qsym expected: 1/2·δ((4:ℝ))

@@ -15,3 +15,5 @@ def main(): ℝ {
     v := c.maybe();
     return 100*sum + 10*v + c.n + saved(1) + saved(1);
 }
+
+// qsym expected: 1/2·δ((435:ℝ))+1/2·δ((468:ℝ))

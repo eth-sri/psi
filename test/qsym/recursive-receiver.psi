@@ -6,3 +6,5 @@ dat Counter{
     }
 }
 def main():ℝ { return Counter(2).run(true); }
+
+// qsym expected: δ((3:ℝ))

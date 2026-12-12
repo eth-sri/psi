@@ -4,3 +4,5 @@ def retry(f: ℝ → ℝ): ℝ {
 }
 
 def main(): ℝ => retry((x: ℝ) => x + 3);
+
+// qsym expected: δ((7:ℝ))

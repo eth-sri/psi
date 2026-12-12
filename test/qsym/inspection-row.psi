@@ -8,3 +8,5 @@ def inspect(f:ℝ→ℝ,x:ℝ):ℝ {
     return x;
 }
 def main():ℝ => inspect((v:ℝ) => v+1,5);
+
+// qsym expected: 3/4·δ(δ((5:ℝ)))+1/4·δ(Λ(x:ℝ). 0)

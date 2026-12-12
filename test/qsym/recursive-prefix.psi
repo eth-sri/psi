@@ -7,3 +7,5 @@ def main(): ℝ {
     xs := (2,3);
     return sum(xs[0..n]);
 }
+
+// qsym expected: 1/2·δ(δ((5:ℝ)))+1/2·δ(δ((2:ℝ)))

@@ -10,3 +10,5 @@ def main():ℝ{
     if flip(1/2) { return node.children[1].children[0].n; }
     return node.children[1].n+node.children[0].children.length;
 }
+
+// qsym expected: 1/2·δ(δ((8:ℝ)))+1/2·δ(δ((3:ℝ)))

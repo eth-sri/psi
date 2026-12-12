@@ -10,3 +10,5 @@ def main(): ℝ {
     (p.y, p.x) = (p.x, p.y);
     return 10*p.x + p.y + first;
 }
+
+// qsym expected: 1/2·δ((32:ℝ))+1/2·δ((33:ℝ))

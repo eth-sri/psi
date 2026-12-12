@@ -9,3 +9,5 @@ def main():ℝ{
     c.up();
     return c.x;
 }
+
+// qsym expected: δ((4:ℝ))

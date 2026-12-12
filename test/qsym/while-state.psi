@@ -7,3 +7,5 @@ def main(): ℝ {
     }
     return total;
 }
+
+// qsym expected: δ((6:ℝ))

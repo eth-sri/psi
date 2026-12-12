@@ -11,3 +11,5 @@ def main(): ℝ {
     m := Expectation(c.bump(2*x));
     return m+c.n;
 }
+
+// qsym expected: 1/2·δ((1:ℝ))+1/2·δ((3:ℝ))

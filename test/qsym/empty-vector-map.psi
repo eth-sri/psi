@@ -4,3 +4,5 @@ def main():ℝ {
     a := [failed(i) for i in [0..n)];
     return a.length;
 }
+
+// qsym expected: 1/2·δ(Λ(x:ℝ). 0)+1/2·δ(δ((0:ℝ)))

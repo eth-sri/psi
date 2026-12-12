@@ -3,3 +3,5 @@ def main(): ℝ {
     cobserve((2*x+1)/(x+2),2);
     return x;
 }
+
+// qsym expected: Λ(x:ℝ). 0

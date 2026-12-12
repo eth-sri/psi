@@ -10,3 +10,5 @@ def inspect(i:ℕ,j:ℕ,reset:ℕ):ℝ {
 }
 
 def main():ℝ => inspect(1,0,0);
+
+// qsym expected: δ(Λ(x:ℝ). 0)

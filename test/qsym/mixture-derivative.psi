@@ -7,3 +7,5 @@ def main(): ℝ {
     x := if flip(1/2) { 2:ℝ } else { 4:ℝ };
     return diff(branch)(x);
 }
+
+// qsym expected: 1/2·δ((18:ℝ))+1/2·δ((6:ℝ))

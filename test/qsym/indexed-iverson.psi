@@ -3,3 +3,5 @@ def main(): ℝ {
     a := sampleFrom("(a;xs)=>δ([i↦ xs@[32]](1))[a]",xs):ℝ[];
     return sampleFrom("(r;a,xs)=>δ([a@[0]>0]·xs@[32]·[0=1])[r]",a,xs);
 }
+
+// qsym expected: δ(δ((0:ℝ)))

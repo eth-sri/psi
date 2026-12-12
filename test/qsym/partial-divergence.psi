@@ -6,3 +6,5 @@ def main(): ℝ {
     if flip(1/2) { return 3; }
     return spin();
 }
+
+// qsym expected: 1/2·δ((3:ℝ))

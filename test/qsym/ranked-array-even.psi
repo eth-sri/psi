@@ -1,2 +1,4 @@
 import rankedArrayInspection;
 def main():ℝ => inspect(array(2,3:ℝ));
+
+// qsym expected: δ(δ((0:ℝ)))

@@ -6,3 +6,5 @@ def main(): ℝ {
     cobserve(x,y);
     return x;
 }
+
+// qsym expected: δ(Λ(x:ℝ). 0)

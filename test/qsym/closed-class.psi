@@ -9,3 +9,5 @@ def walk(i: ℝ): ℝ {
 }
 
 def main(): ℝ => walk(0);
+
+// qsym expected: 1/2·δ((7:ℝ))

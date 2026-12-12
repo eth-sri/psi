@@ -9,3 +9,5 @@ def main(): ℝ {
     cobserve(sensor(rate),0);
     return rate;
 }
+
+// qsym expected: 1/2·δ(Λ(x:ℝ). 0)

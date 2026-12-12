@@ -2,3 +2,5 @@ def main(): ℝ {
     b := flip(1/2);
     return ~b;
 }
+
+// qsym expected: 1/2·δ((-1:ℝ))+1/2·δ((-2:ℝ))

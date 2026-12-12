@@ -5,3 +5,5 @@ def main(): ℝ {
     });
     return sample(d);
 }
+
+// qsym expected: 1/2·δ(δ((3:ℝ)))+1/2·δ(Λ(x:ℝ). 0)

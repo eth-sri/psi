@@ -7,3 +7,5 @@ def main(): ℝ {
     b := sampleFrom("(v;i,a)=>δ([i↦ a@[i]+1] (a.length))[v]",42,a):ℝ[];
     return dot(a,b);
 }
+
+// qsym expected: 1/2·δ((18:ℝ))+1/2·δ((8:ℝ))

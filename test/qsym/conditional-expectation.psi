@@ -3,3 +3,5 @@ def main(): ℝ {
     observe(x);
     return Expectation(x);
 }
+
+// qsym expected: 1/2·δ((1:ℝ))

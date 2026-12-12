@@ -16,3 +16,5 @@ def main(): ℝ {
     a.bump();
     return 100*snapshot() + 10*b.read() + a.read();
 }
+
+// qsym expected: δ((264:ℝ))

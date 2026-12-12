@@ -7,3 +7,5 @@ def main():ℝ {
     if p==0 { return 3; }
     return 7;
 }
+
+// qsym expected: 3/4·δ(δ((7:ℝ)))+1/4·δ(Λ(x:ℝ). 0)

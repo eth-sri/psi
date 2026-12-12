@@ -3,3 +3,5 @@ def main(): ℝ {
     d := Marginal(x);
     return sample(d) == x;
 }
+
+// qsym expected: 1/2·δ(δ((1:ℝ)))+1/2·δ(δ((0:ℝ)))

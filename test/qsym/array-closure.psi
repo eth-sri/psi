@@ -4,3 +4,5 @@ def main():ℝ {
     fs := array(2,shift);
     return pick(fs,1)(4);
 }
+
+// qsym expected: δ(δ((7:ℝ)))

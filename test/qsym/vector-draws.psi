@@ -4,3 +4,5 @@ def main():ℝ {
     mapped := [2*v for v in values];
     return mapped[0]+mapped[1];
 }
+
+// qsym expected: 1/8·δ((0:ℝ))+1/4·δ((2:ℝ))+1/4·δ((4:ℝ))+1/4·δ((6:ℝ))+1/8·δ((8:ℝ))

@@ -9,3 +9,5 @@ def main(): ℝ {
     }
     return p;
 }
+
+// qsym expected: 1/2·δ((1/2:ℝ))+1/2·δ((1:ℝ))

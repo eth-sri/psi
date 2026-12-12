@@ -8,3 +8,5 @@ def main(): ℝ {
     x := uniform(0,2);
     return measure(x);
 }
+
+// qsym expected: 3/8·δ(Λ(x:ℝ). 0)+1/8·δ(δ((3:ℝ)))
