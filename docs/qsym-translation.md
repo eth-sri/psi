@@ -281,6 +281,37 @@ the strict cumulative probability at every real threshold, including
 thresholds at atoms. Its result is `1 - (1/2)^floorN(ceil(t))`.
 
 
+## Affine combinations of continuous draws
+
+For a closed, straight-line PSI entry returning a real value, the translator
+can choose a density for the whole result. It tracks an offset and one
+coefficient per independent draw. Reading a binding twice uses the same
+coefficient. For example, `x+x` has four times the variance of a Gaussian
+draw `x`, while adding two independent copies doubles the variance. The
+Gaussian case sums the squared coefficients times the source variances.
+
+The uniform case first reflects negative coefficients and shifts the lower
+endpoint to `a`. For independent widths `wᵢ` and sum `s`, the density on
+`[a,a+s]` is the sum over subsets `S` of
+
+```text
+(-1)^|S| max(0, t - a - sum(i in S, wᵢ))^(n-1) / ((n-1)! product(i, wᵢ))
+```
+
+for `n ≥ 2`. Integrating against another uniform replaces each truncated
+power by the difference of two translated antiderivatives divided by the
+new width. The translator combines coincident knots and keeps each term
+inside the compact support so qsym can integrate them separately. One
+width gives an ordinary uniform and zero coefficients give a point mass.
+
+This calculation requires positive constant widths or variances and
+total affine arithmetic on the source coordinates. It accepts shifts
+depending on earlier draws. Mixed families, control flow, observations,
+unproved preconditions, and expansions exceeding 12 draws or 32 knots
+use the general translation. Only the outer return takes this path.
+As elsewhere, the Lean certificate covers simplification of the chosen
+qsym term.
+
 ## Continuous observations
 
 For a fresh real draw with conditional density `[P(s,x)] w(s,x)` given the

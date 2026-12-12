@@ -19,6 +19,7 @@ def atom(value):
 
 MASS = "massD({d})"
 MEAN = "massD(weightD(λ(x:ℝ).x,{d}))"
+SECOND = "massD(weightD(λ(x:ℝ).x^2,{d}))"
 
 # In retry, the mass at 7 is the least solution of p = 1/2 + p/2.
 # The while loop counts failures before a fair coin first stops it:
@@ -262,6 +263,19 @@ CASES = {
         EXAMPLES / "mutual-recursion.psi",
         {MASS: "1", atom(0): "1/2", atom(1): "1/2"},
     ),
+    "sum-uniform": (ROOT / "test" / "add_uniform.psi", {
+        MASS: "1", MEAN: "1", SECOND: "7/6", "densityAtD({d},1)": "1", "densityAtD({d},2)": "0",
+    }),
+    "sum-three-uniform": (ROOT / "test" / "add_uniform2.psi", {
+        MASS: "1", MEAN: "3/2", SECOND: "5/2", "densityAtD({d},1)": "1/2",
+    }),
+    "sum-four-uniform": (ROOT / "test" / "add_uniform3.psi", {
+        MASS: "1", MEAN: "2", SECOND: "13/3", "densityAtD({d},2)": "2/3",
+    }),
+    "sum-gauss": (ROOT / "test" / "add_gauss.psi", {MASS: "1", MEAN: "3", SECOND: "14"}),
+    # The last three bindings in manyAdds reuse draws. The squared coefficients
+    # sum to 17² + 18² + 11² + 12² + 5² + 15².
+    "shared-gauss": (ROOT / "test" / "manyAdds.psi", {MASS: "1", MEAN: "0", SECOND: "1128"}),
     "closure-capture": (
         ROOT / "test" / "closureCapture.psi",
         {MASS: "1", atom(1): "1/4", atom(2): "1/4", atom(3): "1/2"},
