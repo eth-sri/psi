@@ -91,7 +91,7 @@ ordinary values, it omits the marker layer.
 
 PSI emits qsym's `μ₀` (ASCII `mu0`). At a defined input, an unresolved
 recursive call starts with zero mass. This matters for calls followed by
-more computation. In `examples/qsym/divergent-bind.psi`, adding one to the
+more computation. In `test/qsym/divergent-bind.psi`, adding one to the
 result of an endless recursion still contributes zero mass, and the
 terminating half of the program keeps its mass at four.
 
@@ -101,7 +101,7 @@ is used. Reading its total mass to choose a branch requires more than a
 positivity argument. In fact some well-typed PSI programs have no fixed
 point in the usual space of subprobability distributions on outcomes.
 
-In `examples/qsym/observingStep.psi`, one half of a mixture always succeeds
+In `test/qsym/observingStep.psi`, one half of a mixture always succeeds
 and the other half runs the callback. Hence the mixture being normalized
 has positive mass even for a diverging callback. The program returns a sure
 error when the normalized error probability is zero, and otherwise returns
@@ -191,7 +191,7 @@ for a monotone body by its number of possible results.
 
 ### Finite unfoldings
 
-`psi --stages --emit-qsym --error-mass examples/qsym/step-recursive.psi`
+`psi --stages --emit-qsym --error-mass test/qsym/step-recursive.psi`
 returns a closed qsym function of a natural depth. Applying it at depths
 0, 1, 2 and 3 gives 0, 1, 0 and 1. This gives the recursive inspection an
 executable interpretation at each depth, including when no single
@@ -259,7 +259,7 @@ The current qsym limit model covers stabilization and suitable increasing
 atomic approximations. A positive recursive kernel may still accumulate
 continuous outputs beyond the limits supported by that model. For the geometric loop, the probability at every natural
 `k` simplifies to `(1/2)·(1/2)^k`, including `k = 0`. In
-`examples/qsym/mutual-retry.psi`, one round returns zero with probability
+`test/qsym/mutual-retry.psi`, one round returns zero with probability
 1/2, returns one with probability 1/4, or restarts with probability 1/4.
 The probabilities of eventually returning zero and one simplify to 2/3 and
 1/3. A residual
@@ -271,7 +271,7 @@ proves the qsym simplification of the emitted term.
 To inspect the full geometric law from the actual PSI program, run
 
 ```bash
-law=$(./psi --emit-qsym --success examples/qsym/geometric-while.psi)
+law=$(./psi --emit-qsym --success test/qsym/geometric-while.psi)
 printf 'λ(k:ℕ).massD(weightD(λ(x:ℝ).[x=(k:ℝ)],%s))\n' "$law" | qsym/build/qsym
 printf 'λ(t:ℝ).massD(weightD(λ(x:ℝ).[x<t],%s))\n' "$law" | qsym/build/qsym
 ```

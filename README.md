@@ -22,7 +22,7 @@ then run
 ```sh
 git submodule update --init
 make
-./psi examples/qsym/retry.psi
+./psi test/qsym/retry.psi
 ```
 
 On Linux, `./dependencies-release.sh && ./build-release.sh` downloads the
@@ -32,8 +32,8 @@ different location use `make DC=/absolute/path/to/ldc2`.
 ## Inspecting a translation
 
 ```sh
-./psi --emit-qsym examples/qsym/retry.psi
-./psi --lean Retry.lean examples/qsym/retry.psi
+./psi --emit-qsym test/qsym/retry.psi
+./psi --lean Retry.lean test/qsym/retry.psi
 ./psi --help
 ```
 
@@ -64,7 +64,7 @@ outputs. Pointwise Lebesgue density and disintegration queries in qsym currently
 use real output axes.
 
 Use `--stages` to inspect finite unfoldings of a recursive program. For
-example, `./psi --stages --emit-qsym --error-mass examples/qsym/step-recursive.psi`
+example, `./psi --stages --emit-qsym --error-mass test/qsym/step-recursive.psi`
 returns a function of the unfolding depth. Its first four values are
 0, 1, 0 and 1. The [translation notes](docs/qsym-translation.md) explain
 the kernel rules and the limits of finite observations.
@@ -75,7 +75,7 @@ regression programs against their expected masses and moments.
 ## PSI source language
 
 The guide below describes the language on the `lebesgue` branch. The programs
-in `examples/qsym` exercise the current qsym translation.
+in `test/qsym` exercise the current qsym translation.
 
 PSI operates on files with the *.psi extension.
 
@@ -401,7 +401,7 @@ def main(){
   entry points and types, `qsymexpr.d` for expressions and `qsymstatements.d`
   for assignments, branching and loops.
 * `qsym/` provides the target language, simplifier and Lean proof exporter.
-* `examples/qsym/` and `test/qsym.py` contain executable regression cases.
+* `test/qsym/` and `test/qsym.py` contain executable regression cases.
 
 ## Citing this Work
 

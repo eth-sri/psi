@@ -10,7 +10,7 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "examples" / "qsym"
+EXAMPLES = ROOT / "test" / "qsym"
 
 
 def atom(value):
