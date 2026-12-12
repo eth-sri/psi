@@ -103,7 +103,15 @@ mixin template QExpressions(){
 	}
 
 	string bindValue(Expression e,Env env,string delegate(string) k){
-		if(auto v=trivial(e,env)) return k(v);
+		if(auto v=trivial(e,env)){
+			// A local bound directly to a literal has the same value as a
+			// specialized parameter. Reassignment gives it a different key.
+			size_t n;
+			if(cast(LiteralExp)e && staticNatural(e,env,n)) naturalArguments[v]=n;
+			return k(v);
+		}
+		if(auto call=cast(CallExp)observationOperand(e)) if(isPreludeCall(call)=="uniformInt")
+			if(auto result=finiteUniform(call,env,k)) return result;
 		auto d=expr(e,env);
 		return sequence(d,typeName(e.type,env),answerType,k);
 	}
@@ -265,9 +273,12 @@ mixin template QExpressions(){
 			if(isBuiltInCall(c)==BuiltIn.sampleFrom) return sampleExpr(c,env);
 			if(auto d=observedFreshArgument(c,env)) return d;
 			if(auto d=certifiedContinuousSampler(c,env)) return d;
+			auto builtin=isPreludeCall(c);
+			if(builtin=="uniformInt") if(auto d=finiteUniform(c,env)) return d;
+			if(builtin=="categorical") if(auto d=finiteCategorical(c,env)) return d;
+			if(builtin=="binomial") if(auto d=finiteBinomial(c,env)) return d;
 			// The prelude flip range assertion is decidable before translating
 			// its body when both numerator and denominator are integer literals.
-			auto builtin=isPreludeCall(c);
 			if(builtin=="flip" || builtin=="bernoulli"){
 				auto weights=coinWeights(c.arg);
 				if(weights.yes){
@@ -448,6 +459,143 @@ mixin template QExpressions(){
 		}
 		if(valid) return "(if "~valid~" then "~success~" else "~fault(typeName(b.type,env))~")";
 		return success;
+	}
+
+	// Keep a compact sum for large or symbolic supports. For a small concrete
+	// support, expose the atoms directly to the bind and projection rules.
+	private enum maxFiniteAtoms=32;
+
+	private static string addAtoms(string[] atoms){
+		assert(atoms.length);
+		if(atoms.length==1) return atoms[0];
+		auto middle=atoms.length/2;
+		return "addD("~addAtoms(atoms[0..middle])~","~addAtoms(atoms[middle..$])~")";
+	}
+
+	private struct IntegerBound {
+		import qsym.number : BigInt;
+		BigInt first, last;
+		string key;
+		string term(){ return key?key:text(first); }
+	}
+
+	private IntegerBound[string] drawBounds;
+
+	private bool integerBound(Expression e, Env env, bool lower, out IntegerBound bound){
+		import qsym.number : BigInt;
+		e=observationOperand(e);
+		if(auto id=cast(Identifier)e){
+			auto v=splitValue(id.meaning,env);
+			if(auto support=v in drawBounds){
+				bound=*support;
+				return true;
+			}
+		}
+		BigInt value;
+		size_t n, m;
+		auto f=cast(FieldExp)e;
+		auto b=cast(ABinaryExp)e;
+		if(staticNatural(e,env,n)) value=n;
+		else if(b && (cast(SubExp)b || cast(AddExp)b) && staticNatural(b.e1,env,n) && staticNatural(b.e2,env,m))
+			value=cast(SubExp)b?BigInt(n)-m:BigInt(n)+m;
+		else if(f && !f.f.meaning && f.f.name=="length" && cast(Identifier)f.e &&
+				splitValue((cast(Identifier)f.e).meaning,env) && f.e.type.isTupleTy)
+			value=f.e.type.isTupleTy.length;
+		else{
+			auto scalar=observedScalar(e,env);
+			if(!scalar.constant) return false;
+			auto r=scalar.value;
+			value=r.numerator/r.denominator;
+			if(!r.integral){
+				if(lower && r.numerator>0) ++value;
+				if(!lower && r.numerator<0) --value;
+			}
+		}
+		bound=IntegerBound(value,value);
+		return true;
+	}
+
+	private string finiteUniform(CallExp call, Env env, string delegate(string) k=null){
+		import astopt : noCheck;
+		auto args=cast(TupleExp)observationOperand(call.arg);
+		if(!args || args.e.length!=2) return null;
+		IntegerBound lo, hi;
+		if(!integerBound(args.e[0],env,true,lo) || !integerBound(args.e[1],env,false,hi)) return null;
+		// An assertion guards the normalizing denominator on paths where the
+		// conditional range might be empty. Keep the unchecked sampler intact
+		// if no such assertion is available.
+		auto mayBeEmpty=lo.last>hi.first;
+		if(lo.first>hi.last || hi.last-lo.first>=maxFiniteAtoms || (mayBeEmpty && noCheck)) return null;
+		string[] atoms;
+		for(auto i=lo.first; i<=hi.last; ++i){
+			auto atom=text("δ((",i,":ℤ))");
+			if(i<lo.last) atom=text("(if ",lo.key,"≤",i," then ",atom," else zeroD(ℤ))");
+			if(i>hi.first) atom=text("(if ",i,"≤",hi.key," then ",atom," else zeroD(ℤ))");
+			atoms~=atom;
+		}
+		auto size=lo.key || hi.key ? text("(",hi.term,"-(",lo.term,")+1)") : text(atoms.length);
+		auto d=liftRaw(atoms.length==1?atoms[0]:text("scaleD(1/",size,",",addAtoms(atoms),")"),"ℤ");
+		if(mayBeEmpty) d=text("(if ",lo.term,"≤",hi.term," then ",d," else ",fault("ℤ"),")");
+		if(!k) return d;
+		// A dependent draw can use the first draw's support only while its
+		// bound value remains in scope. Assignments get new SSA values.
+		return sequence(d,"ℤ",answerType,(string v){
+			drawBounds[v]=IntegerBound(lo.first,hi.last,v);
+			scope(exit) drawBounds.remove(v);
+			return k(v);
+		});
+	}
+
+	private string finiteCategorical(CallExp call, Env env){
+		import astopt : noCheck;
+		auto fields=tupleFields(call.arg.type,env);
+		if(!fields || !fields.length || fields.length>maxFiniteAtoms) return null;
+		// Bind the entire vector before projecting its entries. In particular
+		// checking that the probabilities sum to one must not resample them.
+		return bindValue(call.arg,env,(v){
+			string[] weights, checks, atoms;
+			foreach(i;0..fields.length){
+				auto p=coerceValue(text("get(",v,",",i,")"),fields[i],ℝ(),env);
+				weights~=p;
+				checks~="0≤"~p;
+				atoms~=text("scaleD(",p,",δ((",i,":ℕ)))");
+			}
+			auto d=liftRaw(addAtoms(atoms),"ℕ");
+			if(noCheck) return d;
+			checks~=weights.join("+")~"=1";
+			return "(if "~checks.join("∧")~" then "~d~" else "~fault("ℕ")~")";
+		});
+	}
+
+	private string finiteBinomial(CallExp call, Env env){
+		import astopt : noCheck;
+		import qsym.number : BigInt, Rational;
+		auto args=cast(TupleExp)observationOperand(call.arg);
+		if(!args || args.e.length!=2) return null;
+		auto size=observedScalar(args.e[0],env);
+		if(!size.constant || !size.value.small) return null;
+		auto n=size.value.integer;
+		if(n<0 || n>=maxFiniteAtoms) return null;
+		auto chance=observedScalar(args.e[1],env);
+		auto valid=chance.constant && chance.nonnegative && chance.value<=Rational(1);
+		string sample(string p){
+			string[] atoms;
+			// C(n,k+1) = C(n,k)*(n-k)/(k+1). Only include nonzero
+			// exponents, so p=0 and p=1 do not require evaluating 0^0.
+			auto choose=BigInt(1);
+			foreach(k;0..n+1){
+				auto weight=text(choose);
+				if(k) weight~=text("*(",p,")^",k);
+				if(k<n) weight~=text("*(1-(",p,"))^",n-k);
+				atoms~=text("scaleD(",weight,",δ((",k,":ℕ)))");
+				choose=choose*(n-k)/(k+1);
+			}
+			auto d=liftRaw(addAtoms(atoms),"ℕ");
+			if(noCheck || valid) return d;
+			return "(if 0≤"~p~"∧"~p~"≤1 then "~d~" else "~fault("ℕ")~")";
+		}
+		if(valid) return sample("("~chance.value.toString~":ℝ)");
+		return bindAs(args.e[1],ℝ(),env,&sample);
 	}
 
     private struct CoinWeights {

@@ -1,0 +1,7 @@
+def main(){
+    x := uniformInt(-1,1);
+    return uniformInt(0,x);
+}
+
+// qsym success: 1/2·δ((0:ℤ))+1/6·δ((1:ℤ))
+// qsym error-mass: 1/3

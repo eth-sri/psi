@@ -1,0 +1,6 @@
+def main(){
+    return uniformInt(1/3,2/3);
+}
+
+// qsym success: Λ(x:ℤ). 0
+// qsym error-mass: 1

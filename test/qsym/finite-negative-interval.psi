@@ -1,0 +1,6 @@
+def main(){
+    return uniformInt(-5/2,-1/2);
+}
+
+// qsym success: 1/2·δ(-2)+1/2·δ(-1)
+// qsym error-mass: 0

@@ -1,0 +1,6 @@
+def main(){
+    return categorical([flip(1/2),0]);
+}
+
+// qsym success: 1/2·δ(0)
+// qsym error-mass: 1/2

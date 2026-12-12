@@ -1,0 +1,6 @@
+def main(){
+    return binomial(2,flip(1/2)+1);
+}
+
+// qsym success: 1/2·δ(2)
+// qsym error-mass: 1/2
