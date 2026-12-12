@@ -12,7 +12,7 @@ PSI_FLAGS := -I. -Itranslate -J. -Jlibrary
 all: psi
 
 # Compile the checker, engine and translator in separate processes.
-psi: Makefile $(PSI_MODULES) test/synopsis.psi build/libchecker.a build/libqsym.a
+psi: Makefile $(PSI_MODULES) library/prelude.psi test/synopsis.psi build/libchecker.a build/libqsym.a
 	$(DC) $(DFLAGS) $(PSI_FLAGS) $(PSI_MODULES) build/libchecker.a build/libqsym.a -of=$@
 
 # Invalidate native objects when the compiler or flags change.
