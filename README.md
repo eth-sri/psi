@@ -29,6 +29,50 @@ On Linux, `./dependencies-release.sh && ./build-release.sh` downloads the
 compiler and builds an optimized executable. For an existing compiler at a
 different location use `make DC=/absolute/path/to/ldc2`.
 
+## Querying a PSI result
+
+The only inference engine on this branch is qsym. For example, the first
+command below conditions on a red draw and gives the mean box number 5/3.
+The second keeps the evidence weight and gives 5/6.
+
+```sh
+./psi --expectation --raw test/bertrand.psi
+./psi --expectation --raw --nonormalize test/bertrand.psi
+./psi --pdf test/bertrand.psi
+./psi --cdf test/bertrand.psi
+./psi --raw-error test/qsym/assert-observe.psi
+./psi --simulate=1000 --expectation test/bertrand.psi
+```
+
+The named result queries normalize a `main` function by the surviving mass,
+including assertion failures. `--expectation` conditions on success and handles
+real-valued, Boolean and tuple results. `--cdf` uses a joint lower orthant.
+`--raw` omits labels and the extra error line. `--raw-error` returns the error
+probability, whereas `--error-mass` returns its unnormalized mass. If all
+paths are rejected, checked PSI reports error probability one. An expectation
+with no successful outcomes has raw result `⊥`.
+
+Use `--integratedeltas` to defer continuous integrations or `--nointegrate`
+to keep sums and binds as well. Mixed observations can remain intact.
+`--trace` prints the statements visited by the translator.
+`--noboundscheck` only suppresses bounds assertions. `--kill` remains an
+accepted compatibility switch with no effect. `--dp` is unavailable.
+
+Simulation samples exact rational finite laws, including assertion outcomes.
+A direct sampler handles straight-line scalar programs with arithmetic,
+assertions, flat numeric tuples and supported prelude draws such as uniform,
+Gaussian, Laplace, exponential, Pareto and Rayleigh. Wide uniform integer
+draws use checked integral intermediates strictly between −2^53 and 2^53.
+Other control flow and conditioning require a solved finite law.
+
+The external formats are `--gnuplot`, `--matlab`, `--maple`, `--mathematica`,
+`--python`, `--sympy` and `--lisp`. They cover scalar expressions, univariate
+densities and finite probability mass functions. A mixed measure or residual
+integral can be rejected. Python expressions use `import math`, and SymPy
+expressions use `import sympy`. `--casbench` writes an expression under
+`test/benchmarks/casBench`. `--plot` calls gnuplot, using a CDF for discrete
+laws. For example, `--plot=[-2:2] --plot-file=plot.eps` writes an EPS file.
+
 ## Inspecting a translation
 
 ```sh
@@ -39,8 +83,13 @@ different location use `make DC=/absolute/path/to/ldc2`.
 
 `--emit-qsym` type-checks and prints the generated term, including its fixed
 points. `--lean` also exports the qsym simplification certificate. The theorem
-relates the emitted qsym expression to its simplified result. Its imports
-come from the Lean project at `qsym/lean`.
+relates the emitted expression to the simplified term printed with
+`--presentation`. Its imports come from the Lean project at `qsym/lean`.
+The ordinary display collects final concrete atoms using rational weights.
+It can also use solved masses for constant, Boolean and unit results.
+This final observation is separate from the certificate. A partial test
+inside a program can distinguish an absent atom from a zero-weight atom.
+For this reason the display step leaves the underlying term intact.
 
 For a nullary entry, `--success` projects a distribution on successful values
 and `--error-mass` computes the mass on explicit failures. Both views support
@@ -51,7 +100,11 @@ contribute zero mass. A failed assertion contributes an error outcome.
 The capitalized source queries `Expectation(x)` and `Marginal(x)` inspect
 the distribution at the query's program point. For example,
 `x := flip(1/2); return Expectation(x);` returns the value 1/2 on both paths.
-In a loop, each query ranges over paths that reach the same visit. The
+For two independent calls, `Expectation(flip(1/2)+flip(1/2))` gives the
+constant 1. Returning `Marginal(flip(1/2)+flip(1/2))` gives a point mass
+at the distribution with probabilities 1/4, 1/2 and 1/4 on 0, 1 and 2.
+Sampling that distribution removes the outer point mass. In a loop,
+each query ranges over paths that reach the same visit. The
 [translation notes](docs/qsym-translation.md#decreasing-recursive-calls-and-nested-queries)
 explain how nested and sibling loops affect these visits.
 
@@ -71,6 +124,18 @@ the kernel rules and the limits of finite observations.
 
 Run `make test` with Python 3 to build the qsym command-line tool and check the
 regression programs against their expected masses and moments.
+`make test-cli` runs the compatibility, format and simulation checks.
+`make test-closed` checks the source annotations, starting with the original
+`test/` programs and then `test/qsym/`. To check individual cases, run
+`python3 test/closed_forms.py test/expectationTwoFlips.psi test/marginalTwoFlips.psi`.
+
+Keep the original `// expected:` annotations for the older output language.
+Add standalone `// qsym expected:` lines for complete default results, or
+use `// qsym success:`, `// qsym error-mass:`, `// qsym raw-error:` and
+`// qsym expectation:` for the corresponding observations. The expectation
+view runs `--expectation --raw`. A moment check alone does not establish a
+closed law. The runner rejects residual sums, integrals, recursion, missing
+values, diagnostics and timeouts.
 
 ## PSI source language
 
