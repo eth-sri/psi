@@ -6,7 +6,7 @@ PSI_MODULES := psi.d help.d $(wildcard translate/qsym*.d)
 CHECKER_MODULES := $(wildcard ast/*.d util/*.d) astopt.d samplefrom.d
 PSI_FLAGS := -I. -Itranslate -J. -Jlibrary
 
-.PHONY: all prepare test FORCE
+.PHONY: all prepare test test-cli test-closed FORCE
 .DELETE_ON_ERROR:
 
 all: psi
@@ -37,6 +37,14 @@ prepare: qsym/generated/rules.d
 qsym/generated/rules.d: FORCE
 	$(MAKE) -C qsym generate UTIL_PARENT=.. DC="$(DC)" DFLAGS="$(DFLAGS)"
 
-test: all
+test-closed: all
+	python3 test/closed_forms.py
+
+test-cli: all
+	python3 test/cli.py ./psi
+	python3 test/formats.py ./psi
+	python3 test/simulate.py ./psi
+
+test: test-closed test-cli
 	$(MAKE) -C qsym all UTIL_PARENT=.. DC="$(DC)"
 	python3 test/qsym.py
