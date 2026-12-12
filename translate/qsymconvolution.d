@@ -9,6 +9,11 @@ mixin template QConvolution() {
     import std.conv : text;
     import std.array : join;
 
+    // A polynomial moment can be easier to integrate before changing
+    // variables. Keep its original pushforward for those queries.
+    bool preferPushforward;
+    bool hasNormalizedDensity;
+
     // The offsets of independent U(0,width[i]) add to 'low'. The density
     // on [low,high] is the (n-1)st truncated power at low differenced once
     // by each width and divided by (n-1)! times the product of the widths.
@@ -65,6 +70,31 @@ mixin template QConvolution() {
             "/(" ~ denominator.toString ~ ") else 0,lebesgueD())";
     }
 
+    // A sum of n independent centered Gaussian squares, each scaled to
+    // variance v, has Gamma(n/2,2v) law. Evaluate Γ(n/2) by recurrence
+    // from Γ(1)=1 or Γ(1/2)=sqrt(π), leaving the origin outside the mask.
+    private static string squaredNormals(Rational v, uint n) {
+        auto scale = Rational(2) * v;
+        auto u = "(t/(" ~ scale.toString ~ "))";
+        Rational denominator = scale;
+        for (uint j = n; j > 2; j -= 2)
+            denominator = denominator * Rational(j-2) / Rational(2);
+        auto power = n % 2 ? n/2 : n/2-1;
+        auto factor = power ? text("*",u,"^",power) : "";
+        if (n % 2) factor ~= "/sqrt(π*" ~ u ~ ")";
+        return text("weightD(λ(t:ℝ).if 0<t then exp(-",u,")",factor,
+                    "/(",denominator,") else 0,lebesgueD())");
+    }
+
+    // Convolution with U(0,width) is the difference of the two normal
+    // CDFs divided by width. The two constant halves cancel.
+    private static string normalUniform(Rational mean, Rational variance, Rational width) {
+        auto sigma = text("sqrt((", Rational(2) * variance, "))");
+        string erf(Rational x) { return text("erf((t-(", x, "))/", sigma, ")"); }
+        return text("weightD(λ(t:ℝ).(", erf(mean), "-", erf(mean + width),
+                    ")/(", Rational(2) * width, "),lebesgueD())");
+    }
+
     // Only choose a presentation at the outer PSI return. Replacing a
     // distribution inside a qsym expression could change the evaluation of a
     // partial test, even if both presentations describe the same law.
@@ -82,6 +112,7 @@ mixin template QConvolution() {
             Rational variance; // positive for Gaussian noise
             uint uniforms;
             bool square;
+            uint gaussianSquare; // one bit for the original Gaussian draw
         }
         Axis[] axes;
         struct Form {
@@ -106,6 +137,17 @@ mixin template QConvolution() {
                 scale = c;
             }
             return mask != 0;
+        }
+        // A pure centered Gaussian coordinate. Keep its identity so a
+        // repeated square cannot be counted as another independent draw.
+        bool gaussian(Form v, out uint source, out Rational scale) {
+            if (!v.offset.zero) return false;
+            foreach (i, c; v.coefficients) if (!c.zero) {
+                if (source || axes[i].variance.zero) return false;
+                source = 1u << i;
+                scale = c;
+            }
+            return source != 0;
         }
         bool appendAxis(ref Form f, Axis axis, Rational scale) {
             if (axes.length >= 12 || scale.words > 32) return false;
@@ -174,6 +216,11 @@ mixin template QConvolution() {
                     if (cast(PowExp)e) r = l;
                     uint a, b;
                     Rational x, y;
+                    if (!preferPushforward && gaussian(l,a,x) && gaussian(r,b,y) && a == b) {
+                        import core.bitop : bsf;
+                        auto source = Axis(Rational(0),0,false,a);
+                        return appendAxis(f,source,x*y*axes[bsf(a)].variance);
+                    }
                     if (!factors(l, a, x) || !factors(r, b, y)) return false;
                     bool square = a == b && popcnt(a) == 1;
                     if ((a & b) && !square) return false;
@@ -193,15 +240,28 @@ mixin template QConvolution() {
             locals[destination(id, d.replacements)] = value;
         }
         auto ret = cast(ReturnExp)unscopedStatement(body[$-1]);
+        if (!ret || !ret.e) return null;
+        import ast.semantic_ : isPreludeCall;
+        auto transform = cast(CallExp)observationOperand(ret.e);
+        bool exponential = !preferPushforward && transform && isPreludeCall(transform) == "exp";
         Form result;
-        if (!ret || !ret.e || !read(ret.e, result) || !axes.length) return null;
+        if (!read(exponential ? transform.arg : ret.e, result) || !axes.length) return null;
 
-        auto low = result.offset, variance = Rational(0);
+        auto low = result.offset, variance = Rational(0), squareVariance = Rational(0);
+        uint squares;
         Rational[] widths;
         foreach (i, c; result.coefficients) {
             if (c.zero) continue;
             auto axis = axes[i];
+            if (axis.gaussianSquare) {
+                if (c <= Rational(0) || (squares & axis.gaussianSquare) ||
+                    (squares && squareVariance != c)) return null;
+                squares |= axis.gaussianSquare;
+                squareVariance = c;
+                continue;
+            }
             if (axis.square || popcnt(axis.uniforms) > 1) {
+                if (exponential) return null;
                 // Only the law of this product alone is known. It need not
                 // be independent of any of the other coordinates.
                 if (!result.offset.zero || !result.coefficients[0..i].all!(x => x.zero) ||
@@ -212,9 +272,25 @@ mixin template QConvolution() {
             else if (c < Rational(0)) { low = low + c; widths ~= -c; }
             else widths ~= c;
         }
+        if (squares) {
+            if (exponential || !low.zero || !variance.zero || widths.length) return null;
+            hasNormalizedDensity = true;
+            return squaredNormals(squareVariance,popcnt(squares));
+        }
+        if (exponential) {
+            if (widths.length || variance.zero) return null;
+            auto normal = ContinuousLaw(Token.gauss, "(" ~ low.toString ~ ")",
+                "(" ~ variance.toString ~ ")");
+            hasNormalizedDensity = true;
+            return "weightD(λ(t:ℝ).if 0<t then " ~ normal.weight("log(t)") ~ "/t else 0,lebesgueD())";
+        }
         if (variance.zero) {
             if (!widths.length) return "δ((" ~ low.toString ~ ":ℝ))";
             return uniformSum(low, widths);
+        }
+        if (!preferPushforward && widths.length == 1) {
+            hasNormalizedDensity = true;
+            return normalUniform(low,variance,widths[0]);
         }
         if (widths.length) return null;
         return ContinuousLaw(Token.gauss, "(" ~ low.toString ~ ")",
