@@ -100,6 +100,8 @@ mixin template QConvolution() {
     // partial test, even if both presentations describe the same law.
     private string continuousReturnLaw(FunctionDef entry) {
         import ast.declaration, ast.expression, ast.type;
+        import astopt : trace, deferIntegration;
+        if (deferIntegration || trace) return null;
         import core.bitop : popcnt;
         import std.algorithm : all;
         if (isNumericTy(entry.ret) != NumericType.ℝ || !entry.body_.s.length) return null;

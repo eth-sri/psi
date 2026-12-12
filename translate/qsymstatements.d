@@ -369,6 +369,9 @@ mixin template QStatements(){
 	}
 
 	private string statement(Expression e, Env env, Expression resultType, Fallthrough next){
+		import astopt : trace;
+		import std.stdio : writeln;
+		if(trace) writeln("statement: ",e);
 		if(queryFrame.reachingQuery) if(auto r=cast(ReturnExp)e) return returnBeforeQuery(r,resultType,env);
 		auto savedStateAnswer=stateAnswer;
 		stateAnswer=resultType;

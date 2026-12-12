@@ -10,6 +10,10 @@ import std.stdio : stderr, stdin, stdout, writeln;
 import std.string : startsWith, strip;
 import ast.declaration, ast.error, ast.expression, ast.lexer, ast.modules, ast.scope_, ast.summarize;
 import astopt;
+import qsym.binding : IntegrationLevel;
+import qsymformats : Formats;
+import qsymresults : queryResult;
+import qsymsimulate : simulate;
 import qsym.functional : FunctionSyntax;
 import qsym.ir : Session;
 import qsym.simplify : Options, DensityMode;
@@ -20,6 +24,11 @@ static this(){ astopt.importPath ~= buildPath(dirName(file.thisExePath),"library
 
 private struct Command{
 	bool emitSource, presentation, jsonErrors, dexpr, successOnly, errorOnly, stages;
+	bool expectation, cdf, raw, rawError, noNormalize, pdf;
+	ulong samples;
+	IntegrationLevel integration;
+	Formats formats;
+	bool query() const { return expectation||cdf||raw||rawError||noNormalize||pdf; }
 	string leanPath;
 	string[] summarize, files;
 }
@@ -31,13 +40,23 @@ private void checkClosed(ref FunctionSyntax syntax){
 		throw new Exception("unbound function in qsym translation: "~syntax.functions[0].name);
 }
 
-private void output(FunctionDef entry, ref const Command cmd){
+private void output(FunctionDef entry, string path, ref Command cmd){
+	if(cmd.samples){
+		simulate(entry,cmd.samples,cmd.expectation,cmd.cdf,cmd.raw,cmd.rawError);
+		return;
+	}
+	if(cmd.query()||cmd.formats.active()&&!cmd.successOnly&&!cmd.errorOnly){
+		writeln(queryResult(entry,cmd.expectation,cmd.cdf,cmd.raw,cmd.rawError,
+			cmd.noNormalize,cmd.formats,path,cmd.integration));
+		return;
+	}
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
 		"--success and --error-mass require a nullary entry function");
 	auto compiler=new Translator;
 	auto term=compiler.translate(entry,cmd.successOnly,cmd.errorOnly,cmd.stages);
 	auto session=Session.open();
 	FunctionSyntax syntax;
+	syntax.integration=cmd.integration;
 	if(compiler.erasedKernel.length){
 		syntax.inspectType(session.arena,compiler.erasedKernel);
 		checkClosed(syntax);
@@ -55,11 +74,12 @@ private void output(FunctionDef entry, ref const Command cmd){
 		auto proof=syntax.exportCertificate(session.arena,result);
 		file.write(cmd.leanPath,proof);
 	}
-	writeln(cmd.presentation?syntax.format(session.arena,result):syntax.formatOutcomes(session.arena,result));
+	if(cmd.formats.active()) writeln(cmd.formats.render(session.arena,syntax,result,path));
+	else writeln(cmd.presentation?syntax.format(session.arena,result):syntax.formatOutcomes(session.arena,result));
 	if(result.exhausted) stderr.writeln("simplification budget exhausted; showing the partial result");
 }
 
-private int run(string path, ref const Command cmd){
+private int run(string path, ref Command cmd){
 	path=getActualPath(path);
 	auto previousImportPath=astopt.importPath;
 	astopt.importPath=previousImportPath~dirName(path);
@@ -91,12 +111,12 @@ private int run(string path, ref const Command cmd){
 	}
 	auto entries=entry?[entry]:functions;
 	enforce(entries.length!=0,"no function to translate in "~path);
-	enforce(entries.length==1||!cmd.leanPath.length&&!cmd.successOnly&&!cmd.errorOnly,
-		"--lean, --success and --error-mass require a single entry point");
+	enforce(entries.length==1||!cmd.leanPath.length&&!cmd.successOnly&&!cmd.errorOnly&&!cmd.formats.casBench&&!cmd.formats.plot,
+		"the requested export or outcome view requires a single entry point");
 	foreach(fd;entries){
 		try{
 			if(entries.length>1) writeln(fd.name,":");
-			output(fd,cmd);
+			output(fd,path,cmd);
 		}catch(Exception e){ err.error(e.msg,fd.loc); }
 	}
 	return err.nerrors!=0;
@@ -107,7 +127,23 @@ int main(string[] args){
 		Command cmd;
 		for(size_t i=1;i<args.length;++i){
 			auto arg=args[i];
+			if(cmd.formats.parse(arg)) continue;
 			switch(arg){
+				case "--distributions":
+					import qsymcatalog : distributionHelp;
+					writeln(distributionHelp()); return 0;
+				case "--noboundscheck": astopt.noBoundsCheck=true; break;
+				case "--trace": astopt.trace=true; break;
+				case "--kill": break; // Legacy compatibility switch, already inert in PSI.
+				case "--nointegrate": cmd.integration=IntegrationLevel.none; break;
+				case "--integratedeltas": cmd.integration=IntegrationLevel.deltas; break;
+				case "--expectation": cmd.expectation=true; break;
+				case "--pdf": cmd.pdf=true; break;
+				case "--cdf": cmd.cdf=true; break;
+				case "--raw": cmd.raw=true; break;
+				case "--raw-error": cmd.rawError=true; break;
+				case "--nonormalize": cmd.noNormalize=true; break;
+				case "--simulate": cmd.samples=1; break;
 				case "--help","-h": import help : helpText; writeln(helpText); return 0;
 				case "--syntax": import help : syntax; writeln(syntax); return 0;
 				case "--emit-qsym","--qsym": cmd.emitSource=true; break;
@@ -122,7 +158,15 @@ int main(string[] args){
 					enforce(++i<args.length,"expected a certificate path after --lean");
 					cmd.leanPath=args[i]; break;
 				default:
-					if(arg.startsWith("--summarize=[")&&arg[$-1]==']'){
+					if(arg.startsWith("--simulate=")){
+						import std.algorithm : all;
+						import std.ascii : isDigit;
+						import std.conv : to;
+						auto count=arg["--simulate=".length..$];
+						enforce(count.length&&count.all!isDigit,"expected --simulate=COUNT with a positive integer");
+						cmd.samples=to!ulong(count);
+						enforce(cmd.samples,"simulation count must be positive");
+					}else if(arg.startsWith("--summarize=[")&&arg[$-1]==']'){
 						cmd.summarize=arg["--summarize=[".length..$-1].split(",");
 					}else{
 						enforce(!arg.startsWith("-"),"unknown option: "~arg);
@@ -130,6 +174,18 @@ int main(string[] args){
 					}
 			}
 		}
+		astopt.deferIntegration=cmd.integration!=IntegrationLevel.full;
+		enforce(!(cmd.raw&&cmd.rawError),"choose one of --raw and --raw-error");
+		enforce(!(cmd.cdf&&cmd.expectation),"choose one of --cdf and --expectation");
+		enforce(!cmd.formats.plotFile.length||cmd.files.length==1,"--plot-file requires a single PSI input");
+		if(cmd.samples) enforce(!cmd.formats.active()&&!cmd.noNormalize&&!astopt.deferIntegration,
+			"simulation requires normalized sampling without a symbolic output format");
+		if(cmd.query()||cmd.samples)
+			enforce(!cmd.leanPath.length&&!cmd.emitSource&&!cmd.successOnly&&!cmd.errorOnly&&
+				!cmd.stages&&!cmd.dexpr&&!cmd.presentation&&!cmd.summarize.length,
+				"choose a PSI result query or a qsym translation view");
+		if(cmd.formats.active()) enforce(!cmd.emitSource&&!cmd.presentation&&!cmd.summarize.length,
+			"external formats require a simplified result");
 		enforce(!(cmd.successOnly&&cmd.errorOnly),"choose one of --success and --error-mass");
 		if(cmd.successOnly||cmd.errorOnly)
 			enforce(cmd.files.length==1&&!cmd.summarize.length,"outcome views need one PSI program");
@@ -141,8 +197,9 @@ int main(string[] args){
 				if(!source.length) continue;
 				auto session=Session.open();
 				FunctionSyntax syntax;
+				syntax.integration=cmd.integration;
 				auto result=syntax.run(session.arena,source);
-				writeln(syntax.format(session.arena,result));
+				writeln(cmd.formats.active()?cmd.formats.render(session.arena,syntax,result):syntax.format(session.arena,result));
 				stdout.flush();
 			}
 			return 0;

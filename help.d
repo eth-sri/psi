@@ -9,6 +9,25 @@ Usage: psi [OPTION]... FILE.psi...
 With a main function, print its simplified qsym translation. Otherwise,
 translate each top-level function in source order.
 
+--pdf                show the PSI result with named coordinates and error mass
+--expectation        compute the conditional expectation of numeric results
+--cdf                compute the joint cumulative distribution function
+--nonormalize        leave the result query unnormalized
+--raw                omit labels and the separate error probability
+--raw-error          print only the error probability
+--nointegrate        retain integrals, sums and binds
+--integratedeltas    allow discrete integrations, defer continuous ones
+--simulate[=N]       draw one or N samples, optionally estimate a query
+--trace              print statements as they are translated
+--noboundscheck      omit array and slice bounds assertions
+--kill               accepted for compatibility
+--distributions      list the primitive sampling laws in the prelude
+--gnuplot, --matlab, --maple, --mathematica, --python, --sympy, --lisp
+                     format the result for an external tool
+--casbench           write a benchmark expression under test/benchmarks/casBench
+--plot[=[L:R]]       plot a univariate result with gnuplot
+--plot-file=FILE     write the plot to FILE
+
 --emit-qsym, --qsym   print the type-checked qsym input before simplification
 --presentation       show the exact qsym presentation before collecting final atoms
 --lean FILE          write the simplification certificate for a single entry
