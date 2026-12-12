@@ -43,6 +43,7 @@ final class Translator {
     // still has to satisfy qsym's typing and fixed-point admissibility checks.
     string erasedKernel;
     private bool tagged;
+    @property bool hasOutcomeMarkers() const { return tagged; }
     private string answerType;
 
     private size_t serial;
@@ -58,6 +59,12 @@ final class Translator {
     // Named real parameters have whole-program scope. Keep them distinct from
     // source locals and from the private pv binders, even across inlined calls.
     private string[string] holes, externalReals;
+
+    // Outer real arguments of translate(), before the declared PSI parameters.
+    string[] realParameters() {
+        import std.algorithm : sort;
+        return holes.keys.sort.release() ~ externalReals.keys.sort.release();
+    }
 
     private string literalParameter(string name) {
         import qsym.lexer : symbolCode;
