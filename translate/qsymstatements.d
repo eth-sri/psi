@@ -460,6 +460,63 @@ mixin template QStatements(){
 		return n.get()<=0?0:n.get()==1?1:-1;
 	}
 
+	// Count visits only when the source bounds determine a small integer
+	// progression. Other ranges and a zero step keep the usual test.
+	private int shortLoopCount(Expression loop,Env env){
+		import util : ℤ, floordiv, floormod;
+		enum limit=10;
+		if(auto r=cast(RepeatExp)loop){
+			size_t n;
+			return staticNatural(r.num,env,n) && n<=limit ? cast(int)n : -1;
+		}
+		auto f=cast(ForExp)loop;
+		if(!f) return -1;
+		auto range=f.aggr.isRange;
+		bool known(Expression e,out ℤ value){
+			size_t n;
+			if(staticNatural(e,env,n)){
+				value=ℤ(n);
+				return true;
+			}
+			if(auto neg=cast(UMinusExp)e) if(staticNatural(neg.e,env,n)){
+				value=-ℤ(n);
+				return true;
+			}
+			return false;
+		}
+		ℤ l,u,step=ℤ(1);
+		if(!known(range.left,l) || !known(range.right,u)) return -1;
+		if(range.step && (!known(range.step,step) || step==0)) return -1;
+		// Align the first index with the same anchor as forLoop. For a
+		// descending range the floor remainder has the sign of the step.
+		auto anchor=range.leftExclusive==range.rightExclusive?floordiv(l+u,ℤ(2)):range.leftExclusive?u:l;
+		auto adjust=floormod(anchor-l,step);
+		if(range.leftExclusive && adjust==0) adjust=step;
+		auto index=l+adjust;
+		foreach(int i;0..limit+1){
+			if((step>0?index>u:index<u) || (range.rightExclusive && index==u)) return i;
+			index+=step;
+		}
+		return -1;
+	}
+
+	// Nested loops and multiple independent draws per iteration can still
+	// expand exponentially when the simplifier evaluates the shared step.
+	private bool smallLoopBody(CompoundExp body,int visits){
+		import ast.semantic_ : isPreludeCall;
+		size_t calls;
+		return !containsInScope(body,(Expression e){
+			if(cast(WhileExp)e || cast(RepeatExp)e || cast(ForExp)e) return true;
+			if(auto call=cast(CallExp)e) if(!receiverMethod(call)){
+				// Allow ten tosses of one coin. Be more conservative for a
+				// wider draw or several potential draws in each iteration.
+				if(visits>5 && isPreludeCall(call)!="flip") return true;
+				if(++calls>1 && calls*visits>6) return true;
+			}
+			return false;
+		});
+	}
+
 	private string iterationStatement(Expression e,Env env,Expression resultType,Fallthrough next,QueryVisit target=QueryVisit.init){
 		if(auto w=cast(WhileExp)e)
 			return loop(w.bdy,env,resultType,next,null,null,null,null,
@@ -493,6 +550,11 @@ mixin template QStatements(){
 		Declaration source, entry, exit, merged;
 		bool arrayStorage;
 	}
+
+	// A back edge of a residual loop must remain a direct kernel call.
+	// Passing it inside a continuation to a composed step would make the
+	// syntactic admissibility check treat it as a possible inspection.
+	private bool insideLoopStep;
 
 	// The semantic scope graph identifies the variables that flow around the
 	// back edge. Values captured from the enclosing scope need no state slot.
@@ -550,6 +612,9 @@ mixin template QStatements(){
 			current[indexVar]=t=="𝔹"?"("~ix~"≠0)":t=="ℕ"?"floorN("~ix~")":t=="ℤ"?ix:"("~ix~":"~t~")";
 		}
 		string again(Env live){
+			auto saved=insideLoopStep;
+			insideLoopStep=true;
+			scope(exit) insideLoopStep=saved;
 			auto enclosing=queryFrame.visits;
 			if(countVisits) queryFrame.visits=enclosing~QueryVisit(sourceLoop,ordinal,null,body,target.loop is sourceLoop);
 			scope(exit) queryFrame.visits=enclosing;
@@ -578,6 +643,33 @@ mixin template QStatements(){
 			auto done=loopExit(body,outer,live);
 			foreach(c;carried) done[c.merged]=splitValue(c.entry,live);
 			return next(done);
+		}
+		// A step maps the kernel for the remaining iterations to a kernel
+		// for one more iteration. Only a back edge calls its argument. This
+		// keeps early returns, faults and observations in source order, with
+		// one copy each of the body and the exit regardless of trip count.
+		if(start && !insideLoopStep && !sourceStage && !countVisits && !carriesVector && !boundedRecordTraversal(body)){
+			auto trips=shortLoopCount(sourceLoop,outer);
+			if(trips>=0 && smallLoopBody(body,trips)){
+				// The repeat counter is positive on every back edge. A
+				// truncated subtraction would branch again at each step.
+				if(cast(RepeatExp)sourceLoop) increment=(string i)=>"floorN("~i~"-1)";
+				auto step=fresh();
+				auto stateResult="("~stateType~"→"~kernelType(typeName(resultType,outer))~")";
+				auto kernel="λ("~state~":"~stateType~").";
+				auto end=finish(current);
+				auto bodyStep=again(current);
+				// A recursive function can also be called by the loop body
+				// or its exit. Keep these calls out of function arguments.
+				if(recursive.byValue.any!(used=>used)){
+					auto guarded=test(current,ix,(Env _)=>bodyStep,(Env _)=>end);
+					return sourceFixed(rec,kernel~guarded,typeName(resultType,outer),stateType)~"("~pack(initial)~")";
+				}
+				auto exit=kernel~end;
+				auto advance="λ("~rec~":"~stateResult~")."~kernel~bodyStep;
+				foreach(_;0..trips) exit=step~"("~exit~")";
+				return "(λ("~step~":"~stateResult~"→"~stateResult~")."~exit~")("~advance~")("~pack(initial)~")";
+			}
 		}
 		string bodyTerm;
 		if(conditionQuery){
