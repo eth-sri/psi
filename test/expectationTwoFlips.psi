@@ -1,0 +1,2 @@
+def main() ⇒ Expectation(flip(1/2)+flip(1/2));
+// qsym expected: δ((1:ℝ))

@@ -19,7 +19,7 @@ import util.terminal : isATTy;
 static this(){ astopt.importPath ~= buildPath(dirName(file.thisExePath),"library"); }
 
 private struct Command{
-	bool emitSource, jsonErrors, dexpr, successOnly, errorOnly, stages;
+	bool emitSource, presentation, jsonErrors, dexpr, successOnly, errorOnly, stages;
 	string leanPath;
 	string[] summarize, files;
 }
@@ -55,7 +55,7 @@ private void output(FunctionDef entry, ref const Command cmd){
 		auto proof=syntax.exportCertificate(session.arena,result);
 		file.write(cmd.leanPath,proof);
 	}
-	writeln(syntax.format(session.arena,result));
+	writeln(cmd.presentation?syntax.format(session.arena,result):syntax.formatOutcomes(session.arena,result));
 	if(result.exhausted) stderr.writeln("simplification budget exhausted; showing the partial result");
 }
 
@@ -115,6 +115,7 @@ int main(string[] args){
 				case "--nocheck": astopt.noCheck=true; break;
 				case "--dexpr": cmd.dexpr=true; break;
 				case "--stages": cmd.stages=true; break;
+				case "--presentation": cmd.presentation=true; break;
 				case "--success": cmd.successOnly=true; break;
 				case "--error-mass": cmd.errorOnly=true; break;
 				case "--lean":

@@ -10,6 +10,7 @@ With a main function, print its simplified qsym translation. Otherwise,
 translate each top-level function in source order.
 
 --emit-qsym, --qsym   print the type-checked qsym input before simplification
+--presentation       show the exact qsym presentation before collecting final atoms
 --lean FILE          write the simplification certificate for a single entry
 --success            keep the successful outcomes of a nullary PSI program
 --error-mass         compute the mass of its error outcomes
