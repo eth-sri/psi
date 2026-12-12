@@ -307,10 +307,25 @@ width gives an ordinary uniform and zero coefficients give a point mass.
 This calculation requires positive constant widths or variances and
 total affine arithmetic on the source coordinates. It accepts shifts
 depending on earlier draws. Mixed families, control flow, observations,
-unproved preconditions, and expansions exceeding 12 draws or 32 knots
+unproved preconditions, and expansions exceeding 12 coordinates or 32 knots
 use the general translation. Only the outer return takes this path.
 As elsewhere, the Lean certificate covers simplification of the chosen
 qsym term.
+
+### Products of uniforms
+
+For `X ≥ 0`, a draw from `uniform(0,X)` can use `X U` with a fresh unit
+uniform `U`. This also gives the specified point mass when `X = 0`.
+Each product tracks its source coordinates. Multiplication of products
+requires disjoint coordinates. Squaring a single coordinate uses its own
+change of variables.
+
+For a product of `n` independent unit uniforms scaled by `c ≠ 0`, set
+`u = t/c`. The negative log of each uniform is exponential with rate one.
+Their sum has a gamma density with shape `n`. Transforming back gives
+`(-log u)^(n-1) / (|c| (n-1)!)` on `0 < u ≤ 1`. For `c U²`, the density is
+`1 / (2 |c| sqrt u)` on that interval instead. Both use zero elsewhere,
+so qsym only evaluates the logarithm or inverse square root on its domain.
 
 ## Continuous observations
 

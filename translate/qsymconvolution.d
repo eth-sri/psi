@@ -46,18 +46,44 @@ mixin template QConvolution() {
         return "weightD(λ(t:ℝ).(" ~ terms.join("+") ~ ")/(" ~ denominator.toString ~ "),lebesgueD())";
     }
 
+    // A unit uniform U has -log(U) ~ Exponential(1). The negative log
+    // of the product of n independent unit uniforms is therefore Gamma(n,1).
+    // Changing variables back leaves (-log u)^(n-1)/(n-1)! on (0,1].
+    // Reusing one draw twice gives U² instead, with inverse derivative
+    // 1/(2 sqrt u). Keep the singularity at zero outside the active arm.
+    private static string uniformProduct(Rational scale, uint count, bool square) {
+        auto u = "(t/(" ~ scale.toString ~ "))";
+        auto denominator = scale < Rational(0) ? -scale : scale;
+        string density;
+        if (square) {
+            density = "1/(2*sqrt(" ~ u ~ "))";
+        } else {
+            foreach (i; 1 .. count) denominator = denominator * Rational(i);
+            density = text("(-log(", u, "))^", count - 1);
+        }
+        return "weightD(λ(t:ℝ).if 0<" ~ u ~ "∧" ~ u ~ "≤1 then " ~ density ~
+            "/(" ~ denominator.toString ~ ") else 0,lebesgueD())";
+    }
+
     // Only choose a presentation at the outer PSI return. Replacing a
     // distribution inside a qsym expression could change the evaluation of a
     // partial test, even if both presentations describe the same law.
-    private string affineLaw(FunctionDef entry) {
+    private string continuousReturnLaw(FunctionDef entry) {
         import ast.declaration, ast.expression, ast.type;
+        import core.bitop : popcnt;
         import std.algorithm : all;
         if (isNumericTy(entry.ret) != NumericType.ℝ || !entry.body_.s.length) return null;
 
         // Each call adds an independent coordinate. A reference reuses the
         // existing coefficients, so x+x and two independent draws differ.
-        // A zero variance entry denotes a uniform coordinate on [0,1].
-        Rational[] variances;
+        // A unit uniform gets one bit. A derived product carries the union
+        // of its sources, so overlapping factors cannot pass as independent.
+        struct Axis {
+            Rational variance; // positive for Gaussian noise
+            uint uniforms;
+            bool square;
+        }
+        Axis[] axes;
         struct Form {
             Rational offset;
             Rational[] coefficients;
@@ -71,6 +97,25 @@ mixin template QConvolution() {
                 return result;
             }
         }
+        // A single scaled uniform or product, with no translation.
+        bool factors(Form v, out uint mask, out Rational scale) {
+            if (!v.offset.zero) return false;
+            foreach (i, c; v.coefficients) if (!c.zero) {
+                if (mask || !axes[i].uniforms || axes[i].square) return false;
+                mask = axes[i].uniforms;
+                scale = c;
+            }
+            return mask != 0;
+        }
+        bool appendAxis(ref Form f, Axis axis, Rational scale) {
+            if (axes.length >= 12 || scale.words > 32) return false;
+            axes ~= axis;
+            f.coefficients = f.coefficients.dup;
+            f.coefficients.length = axes.length;
+            f.coefficients[$-1] = scale;
+            return true;
+        }
+
         Form[Declaration] locals;
         bool read(Expression e, out Form f) {
             e = observationOperand(e);
@@ -97,11 +142,25 @@ mixin template QConvolution() {
                 Form a, b;
                 if (!args || args.e.length != 2 || !read(args.e[0], a) || !read(args.e[1], b)) return false;
                 auto size = kind == Token.uniform ? b.plus(a, Rational(-1)) : b;
-                if (!size.constant || size.offset <= Rational(0) || variances.length >= 12) return false;
-                variances ~= kind == Token.gauss ? size.offset : Rational(0);
-                f = Form(a.offset, a.coefficients.dup);
-                f.coefficients.length = variances.length;
-                f.coefficients[$-1] = kind == Token.uniform ? size.offset : Rational(1);
+                if (kind == Token.gauss) {
+                    if (!size.constant || size.offset <= Rational(0)) return false;
+                    f = a;
+                    return appendAxis(f, Axis(size.offset), Rational(1));
+                }
+                uint fresh = 1u << axes.length;
+                if (size.constant && size.offset > Rational(0)) {
+                    // Use -w U for Uniform(-w,0), a useful orientation when
+                    // multiplying it by another independent uniform.
+                    bool reverse = b.constant && b.offset.zero;
+                    f = reverse ? b : a;
+                    return appendAxis(f, Axis(Rational(0), fresh), reverse ? -size.offset : size.offset);
+                }
+                // Uniform(0,X) with X ≥ 0 is X U, including the atom when X = 0.
+                uint mask;
+                Rational scale;
+                if (!a.constant || !a.offset.zero || !factors(b, mask, scale) || scale < Rational(0))
+                    return false;
+                return appendAxis(f, Axis(Rational(0), mask | fresh), scale);
             } else if (auto op = cast(ABinaryExp)e) {
                 Form l, r;
                 if (t == NumericType.Bool || !read(op.e1, l) || !read(op.e2, r)) return false;
@@ -111,7 +170,15 @@ mixin template QConvolution() {
                 else if (cast(MulExp)e && r.constant) f = Form.init.plus(l, r.offset);
                 else if (cast(DivExp)e && r.constant && !r.offset.zero)
                     f = Form.init.plus(l, r.offset.inverse);
-                else return false;
+                else if (cast(MulExp)e || (cast(PowExp)e && r.constant && r.offset == Rational(2))) {
+                    if (cast(PowExp)e) r = l;
+                    uint a, b;
+                    Rational x, y;
+                    if (!factors(l, a, x) || !factors(r, b, y)) return false;
+                    bool square = a == b && popcnt(a) == 1;
+                    if ((a & b) && !square) return false;
+                    return appendAxis(f, Axis(Rational(0), a | b, square), x * y);
+                } else return false;
             } else return false;
             return f.offset.words <= 32 && f.coefficients.all!(c => c.words <= 32);
         }
@@ -127,13 +194,21 @@ mixin template QConvolution() {
         }
         auto ret = cast(ReturnExp)unscopedStatement(body[$-1]);
         Form result;
-        if (!ret || !ret.e || !read(ret.e, result) || !variances.length) return null;
+        if (!ret || !ret.e || !read(ret.e, result) || !axes.length) return null;
 
         auto low = result.offset, variance = Rational(0);
         Rational[] widths;
         foreach (i, c; result.coefficients) {
             if (c.zero) continue;
-            if (!variances[i].zero) variance = variance + c*c*variances[i];
+            auto axis = axes[i];
+            if (axis.square || popcnt(axis.uniforms) > 1) {
+                // Only the law of this product alone is known. It need not
+                // be independent of any of the other coordinates.
+                if (!result.offset.zero || !result.coefficients[0..i].all!(x => x.zero) ||
+                    !result.coefficients[i+1..$].all!(x => x.zero)) return null;
+                return uniformProduct(c, popcnt(axis.uniforms), axis.square);
+            }
+            if (!axis.variance.zero) variance = variance + c*c*axis.variance;
             else if (c < Rational(0)) { low = low + c; widths ~= -c; }
             else widths ~= c;
         }

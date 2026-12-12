@@ -538,7 +538,7 @@ final class Translator {
             throw new Exception(text("first-class type abstraction needs a concrete instantiation at ", fd.loc));
         if (!fd.body_) throw new Exception(text("no PSI body for ", fd.getName));
         if (enter && external && !sourceStage && !tagged)
-            if (auto law = affineLaw(fd)) return law;
+            if (auto law = continuousReturnLaw(fd)) return law;
         auto inner = env.dup;
         auto self = fresh(), arg = fresh();
         recursive[self] = false;

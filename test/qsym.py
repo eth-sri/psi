@@ -276,6 +276,18 @@ CASES = {
     # The last three bindings in manyAdds reuse draws. The squared coefficients
     # sum to 17² + 18² + 11² + 12² + 5² + 15².
     "shared-gauss": (ROOT / "test" / "manyAdds.psi", {MASS: "1", MEAN: "0", SECOND: "1128"}),
+    "product-uniform": (ROOT / "test" / "mult_uniform.psi", {
+        MASS: "1", MEAN: "1/4", SECOND: "1/9", "densityAtD({d},0)": "0", "densityAtD({d},1/2)": "log(2)",
+    }),
+    "product-three-uniform": (ROOT / "test" / "mult_uniform2.psi", {MASS: "1", MEAN: "1/8", SECOND: "1/27"}),
+    "product-reflected": (ROOT / "test" / "mult_uniform6.psi", {
+        MASS: "1", MEAN: "-1/4", "densityAtD({d},1/2)": "0", "densityAtD({d},-1/2)": "log(2)",
+    }),
+    "nested-uniform": (ROOT / "test" / "uniform_nested2.psi", {MASS: "1", MEAN: "1/16", SECOND: "1/81"}),
+    "square-uniform": (ROOT / "test" / "square_uniform.psi", {
+        MASS: "1", MEAN: "1/3", SECOND: "1/5", "densityAtD({d},0)": "0",
+    }),
+    "product-shared": (ROOT / "test" / "tt4.psi", {MASS: "1", MEAN: "25/3", SECOND: "125"}),
     "closure-capture": (
         ROOT / "test" / "closureCapture.psi",
         {MASS: "1", atom(1): "1/4", atom(2): "1/4", atom(3): "1/2"},
