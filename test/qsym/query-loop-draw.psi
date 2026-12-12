@@ -1,0 +1,8 @@
+def main(): ℝ {
+    x := 0:ℝ;
+    repeat 2 {
+        x = Expectation(flip(1/2));
+    }
+    return x;
+}
+// qsym expected: δ((1/2:ℝ))

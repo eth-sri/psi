@@ -6,3 +6,4 @@ def main(): ℝ {
     }
     return x;
 }
+// qsym expected: δ((3:ℝ))

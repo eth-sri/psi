@@ -266,10 +266,36 @@ mixin template QQueries(){
         return solve(outer,*slot,null,indices);
     }
 
+    // A deterministic block has at most one history at each visit.
+    // Recognize only scalar updates, counted repeats and means whose
+    // arguments pass the same test. In particular, a single draw anywhere
+    // in the surrounding computation requires the usual joint replay.
+    private bool deterministicBlock(Expression e){
+        if(cast(LiteralExp)e||cast(Identifier)e) return true;
+        if(auto b=cast(CompoundExp)e){
+            foreach(s;b.s) if(!deterministicBlock(s)) return false;
+            return true;
+        }
+        if(auto l=cast(LetExp)e) return deterministicBlock(l.s)&&deterministicBlock(l.e);
+        if(auto r=cast(RepeatExp)e) return deterministicBlock(r.num)&&deterministicBlock(r.bdy);
+        if(auto r=cast(ReturnExp)e) return deterministicBlock(r.e);
+        if(auto t=cast(TypeAnnotationExp)e) return deterministicBlock(t.e);
+        if(auto c=cast(CallExp)e) return isBuiltInCall(c)==BuiltIn.Expectation&&deterministicBlock(c.arg);
+        if(auto op=cast(ABinaryExp)e)
+            return (cast(DefineExp)e||cast(AssignExp)e||cast(AddExp)e||cast(SubExp)e||cast(MulExp)e)&&
+                deterministicBlock(op.e1)&&deterministicBlock(op.e2);
+        return false;
+    }
+
     private string queryValue(CallExp call, Env current,string delegate(string,Env) next){
         auto kind=isBuiltInCall(call);
         if(kind!=BuiltIn.Expectation && kind!=BuiltIn.Marginal) return null;
         auto element=kind==BuiltIn.Expectation?ℝ():call.arg.type;
+        // Evaluate the actual argument once, preserving its effects.
+        if(kind==BuiltIn.Expectation&&queryFrame.visits.length&&
+            queryFrame.function_&&deterministicBlock(queryFrame.function_.body_))
+            return stateValue(call.arg,current,(string v,Env after)=>
+                next(coerceValue(v,call.arg.type,element,after),after));
         auto elementName=typeName(element,current);
         auto joint=visitedQueryJoint(call,element,elementName,current);
         auto jointName=fresh();
