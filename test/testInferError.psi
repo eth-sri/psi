@@ -5,3 +5,7 @@ def test(){
 def main(){
 	return sample(infer(test)); // expected: 1/2·δ(0)[r]
 }
+
+// qsym expected: 1/2·δ(δ(false))+1/2·δ(Λ(x:𝔹). 0)
+// qsym success: 1/2·δ(false)
+// qsym error-mass: 1/2

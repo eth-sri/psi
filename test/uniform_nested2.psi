@@ -6,3 +6,5 @@ def main(){
     d := uniform(0,c);
     return d; // expected: -1/6·[-1+d≤0]·[-d≤0]·[d≠0]·log(d)³·λ[d]
 }
+
+// qsym expected: Λ(t:ℝ). ([0<t∧t≤1]·(-1/6·log(t)^3))·λ[t]

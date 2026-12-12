@@ -7,3 +7,5 @@ def main(){
 	for x in t { s += x; }
 	return s; // expected: 1/2·δ(10)[s]+1/2·δ(11)[s]
 }
+
+// qsym expected: 1/2·δ(δ((10:ℤ)))+1/2·δ(δ((11:ℤ)))

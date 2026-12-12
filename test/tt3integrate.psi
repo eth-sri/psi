@@ -8,3 +8,5 @@ def main(){
     }
     return; // expected: 1
 }
+
+// qsym expected: δ(())

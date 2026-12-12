@@ -4,3 +4,5 @@ def main(){
     if x!=0 { r = 2; }
     return r; // expected: 1/3·δ(1)[r]+2/3·δ(2)[r]
 }
+
+// qsym expected: 2/3·δ(2)+1/3·δ(1)

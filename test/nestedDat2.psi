@@ -16,3 +16,5 @@ def main(){
 	f := Foo(2);
 	return f.foo(); // expected: δ(2)[r]
 }
+
+// qsym expected: δ((2:ℝ))

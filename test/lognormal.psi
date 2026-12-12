@@ -4,3 +4,6 @@ def mains(){
 	// TODO: compute normalization constant
 	// TODO: successfully compute cdf
 }
+
+// qsym expected: Λ(t:ℝ). ([0<t]·(t⁻¹·sqrt(2·π)⁻¹·exp(-1/2·log(t)^2)))·λ[t]
+// qsym expectation: exp(1/2)

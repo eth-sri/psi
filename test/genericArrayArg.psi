@@ -5,3 +5,5 @@ def id_arr[a](x:a[])⇒id[a[]](x);
 def main(){
 	return; // expected: 1
 }
+
+// qsym expected: δ(())

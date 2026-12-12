@@ -6,3 +6,5 @@ def main(){
     return r; // expected: -1/6·[-1+r≤0]·[-r≤0]·[r≠0]·log(r)³·λ[r]
     // TODO: confirm that this is correct
 }
+
+// qsym expectation: 1/16

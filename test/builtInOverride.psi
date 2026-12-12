@@ -16,3 +16,5 @@ def main(){
 	array := 4;
 	return k()+array; // expected: δ(8)[r]
 }
+
+// qsym expected: δ(8)

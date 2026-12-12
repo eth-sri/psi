@@ -11,3 +11,5 @@ def main() {
 	}
 	return false; // expected: 19/49·δ(1)[r]+30/49·δ(0)[r]
 }
+
+// qsym expected: 19/49·δ(δ(true))+30/49·δ(δ(false))

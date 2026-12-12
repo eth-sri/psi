@@ -8,3 +8,7 @@ def main(){
 }
 
 def andThen[a,b](f: a→b)(d: Distribution[a])=>infer(()=>f(sample(d)));
+
+// qsym expected: 1/2·δ(Λ(x:𝔹). 0)+1/2·δ(δ(true))
+// qsym success: 1/2·δ(true)
+// qsym error-mass: 1/2

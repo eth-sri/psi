@@ -8,3 +8,5 @@ def main(){
     b := array(r sub x);
     return r; // expected: 1/2·δ(15)[r]+1/2·δ(16)[r]
 }
+
+// qsym expected: 1/2·δ(δ(15))+1/2·δ(δ(16))

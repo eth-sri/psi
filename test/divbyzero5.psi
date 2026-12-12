@@ -11,3 +11,7 @@ def main(){
     }
     return; // expected: 169/196
 }
+
+// qsym expected: 169/196·δ(δ(()))+27/196·δ(Λ(x:Unit). 0)
+// qsym success: 169/196·δ(())
+// qsym error-mass: 27/196

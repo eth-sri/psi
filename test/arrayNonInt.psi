@@ -2,3 +2,7 @@ def main(){
 	a := [1];
 	return a[1/2 coerce ℕ]; // expected: 0
 }
+
+// qsym expected: δ(Λ(x:𝔹). 0)
+// qsym success: Λ(x:𝔹). 0
+// qsym error-mass: 1

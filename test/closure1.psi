@@ -12,3 +12,5 @@ def main(){
 	}
 	assert(false);
 }
+
+// qsym expected: δ((5:ℝ))

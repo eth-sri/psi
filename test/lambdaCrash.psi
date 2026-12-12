@@ -3,3 +3,7 @@ def main(){
     f:=(){assert(false);};
     return f(); // expected: 0
 }
+
+// qsym expected: δ(Λ(x:Empty). 0)
+// qsym success: Λ(x:Empty). 0
+// qsym error-mass: 1

@@ -2,3 +2,6 @@ def main(){
 	x := geometric(1/2);
 	return Expectation(x^2); // expected: δ(3)[r]
 }
+// qsym success: δ((3:ℝ))
+
+// qsym expected: δ(δ((3:ℝ)))

@@ -10,3 +10,5 @@ dat Foo{
 def main(){
 	return Foo(); // expected: δ({.x ↦ 2})[r]
 }
+
+// qsym expected: δ(((2:ℝ),))

@@ -2,3 +2,7 @@ def main(){
     assert(flip(1/3));
     return (); // expected: 1/3
 }
+
+// qsym expected: 2/3·δ(Λ(x:Unit). 0)+1/3·δ(δ(()))
+// qsym success: 1/3·δ(())
+// qsym error-mass: 2/3

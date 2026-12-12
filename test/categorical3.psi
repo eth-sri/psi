@@ -4,3 +4,7 @@ def main(){
     x := categorical(a);
     return x; // expected: 2/27·δ(0)[x]+2/27·δ(1)[x]+2/27·δ(2)[x]
 }
+
+// qsym expected: 7/9·δ(Λ(x:ℕ). 0)+2/27·δ(δ(0))+2/27·δ(δ(1))+2/27·δ(δ(2))
+// qsym success: 2/27·δ(0)+2/27·δ(1)+2/27·δ(2)
+// qsym error-mass: 7/9

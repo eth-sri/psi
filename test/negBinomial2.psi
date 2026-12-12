@@ -7,3 +7,5 @@ def main(){
 		return x;
 	})); // expected: δ(300533/152460)[r]
 }
+
+// qsym expected: δ(δ((300533/152460:ℝ)))

@@ -8,3 +8,5 @@ def main(){
     observe(c1 && c2);
     return count; // expected: δ(2)[count]
 }
+
+// qsym expected: 1/4·δ(2)

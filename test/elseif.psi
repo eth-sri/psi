@@ -5,3 +5,5 @@ def main(){
     else { x = 3; }
     return x; // expected: 1/2·δ(1)[x]+1/4·δ(2)[x]+1/4·δ(3)[x]
 }
+
+// qsym expected: 1/4·δ(3)+1/4·δ(2)+1/2·δ(1)

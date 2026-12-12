@@ -11,3 +11,5 @@ def main(){
     bothAreGirls := isGirl1 && isGirl2;
     return bothAreGirls; // expected: 1/2·δ(0)[bothAreGirls]+1/2·δ(1)[bothAreGirls]
 }
+
+// qsym expected: 1/4·δ(false)+1/4·δ(true)

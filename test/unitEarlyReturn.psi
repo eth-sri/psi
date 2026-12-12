@@ -9,3 +9,5 @@ def main(){
 	foo();
 	return; // expected: 1
 }
+
+// qsym expected: δ(())

@@ -2,3 +2,5 @@
 def main(){
 	return laplace(123,0); // expected: δ(123)[r]
 }
+
+// qsym expected: δ(δ((123:ℝ)))

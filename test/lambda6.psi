@@ -6,3 +6,5 @@ def main(){
 	baz := (y)⇒()⇒bar(2)+y;
 	return baz(3)(); // expected: δ(7)[r]
 }
+
+// qsym expected: δ((7:ℝ))

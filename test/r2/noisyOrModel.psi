@@ -29,3 +29,5 @@ def main(){ // N20n
     n3 := n31 || n32 || n33; // TODO: make fast with ||
     return n3; // expected: 130307/160000·δ(1)[n3]+29693/160000·δ(0)[n3]
 }
+
+// qsym expected: 29693/160000·δ(false)+130307/160000·δ(true)

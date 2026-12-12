@@ -7,3 +7,5 @@ def main(){
 	a := uniform(0,2);
 	return g(a); // expected: δ(1)[r]
 }
+
+// qsym expected: 1/2·δ((1:ℝ))

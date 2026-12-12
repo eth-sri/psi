@@ -7,3 +7,5 @@ def mains(){
     return a; // expected: ((-1+a)·[-a+1≠0]·[-a+1≤0]·log(-1+a)+-[-1+a≤0]·[a≠0]·a·log(a)+-[-a+1≠0]·[-a+1≤0]·a+[-1+a≤0]·[-a+1≠0]·a+[-a+1≠0]·[-a+1≤0]+[-a+1≤0])·[-2+a≤0]·[-a≤0]·λ[a]
 	// TODO: pdf does not need factor [a≠0].
 }
+
+// qsym expectation: 3/4

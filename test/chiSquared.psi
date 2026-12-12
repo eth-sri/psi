@@ -4,3 +4,6 @@ def main(){
 	return x^2; // expected: [-r≤0]·[r≠0]·[∫dξ₁[-ξ₁≤0]·[ξ₁≠0]·λ[ξ₁]·⅟e^(1/2·ξ₁)·⅟√ξ̅₁̅≠0]·λ[r]·⅟(∫dξ₁[-ξ₁≤0]·[ξ₁≠0]·λ[ξ₁]·⅟e^(1/2·ξ₁)·⅟√ξ̅₁̅)·⅟e^(1/2·r)·⅟√r̅
 	// TODO: prove that normalization constant is 1.
 }
+
+// qsym expected: Λ(t:ℝ). ([0<t]·(sqrt(2·t·π)⁻¹·exp(-t·(1/2))))·λ[t]
+// qsym expectation: 1

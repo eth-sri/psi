@@ -6,3 +6,5 @@ def main(){
     // E.g. ∫dξ₁∫dξ₂[-1+ξ₁+ξ₂≤0]·[-1+ξ₂≤0]·[-ξ₁+-ξ₂≤0]·[-ξ₂≤0]·δ_x[(2·ξ₂+ξ₁,ξ₁)]
     // is another representation of the same distribution
 }
+
+// qsym expectation: (1,0)

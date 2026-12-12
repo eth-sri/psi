@@ -3,3 +3,5 @@ def main(){
 	cobserve(x^2,1/4);
 	return x; // expected: δ(1/2)[x]
 }
+
+// qsym expected: δ((1/2:ℝ))

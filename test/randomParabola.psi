@@ -5,3 +5,5 @@ def main(){
 	b := uniform(-1,1);
 	return a^2-4*b>=0; // expected: 11/24·δ(0)[r]+13/24·δ(1)[r]
 }
+
+// qsym expected: 11/24·δ(false)+13/24·δ(true)

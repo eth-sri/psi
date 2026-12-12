@@ -7,3 +7,7 @@ def main(){
     z := gauss(0,1)^gauss(0,1);
     return; // expected: 0
 }
+
+// qsym expected: δ(Λ(x:Unit). 0)
+// qsym success: Λ(x:Unit). 0
+// qsym error-mass: 1

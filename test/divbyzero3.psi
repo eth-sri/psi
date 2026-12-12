@@ -10,3 +10,7 @@ def main(){
     }
     return (); // expected: 1/4
 }
+
+// qsym expected: 1/4·δ(δ(()))+3/4·δ(Λ(x:Unit). 0)
+// qsym success: 1/4·δ(())
+// qsym error-mass: 3/4

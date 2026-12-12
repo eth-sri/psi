@@ -13,3 +13,5 @@ def main(){
     c := b.map((x)=>[3*x]);
     return ([Cell(b.x).map((x)=>x).x][0],a.x[0],c.x[0]); // expected: δ(1)[r]·δ(2)[x₀₁]·δ(3)[x₀₂]
 }
+
+// qsym expected: δ((((1:ℝ),2,(3:ℝ)):ℝ×ℕ×ℝ))

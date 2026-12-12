@@ -27,3 +27,5 @@ def main(){
     h := (x)=>x!=0;
     return all(h)(g(a)); // expected: 1/24·δ(1)[r]+23/24·δ(0)[r]
 }
+
+// qsym expected: 23/24·δ(δ(false))+1/24·δ(δ(true))

@@ -4,3 +4,7 @@ def main(){
     y := if 1/x!=1 || x == 0 { 1 } else { 0 };
     return y; // expected: 1/3·δ(0)[y]+1/3·δ(1)[y]
 }
+
+// qsym expected: 1/3·δ(δ(true))+1/3·δ(Λ(x:𝔹). 0)+1/3·δ(δ(false))
+// qsym success: 1/3·δ(true)+1/3·δ(false)
+// qsym error-mass: 1/3

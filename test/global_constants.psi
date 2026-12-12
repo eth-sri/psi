@@ -15,3 +15,5 @@ def foo(){
 def main(){
     return (w[y],foo()); // expected: δ(6)[w_y]·δ(9)[r]
 }
+// qsym expected: δ((6,9))
+// qsym expectation: (6,9)

@@ -5,3 +5,5 @@ def main(){
 	observe(n>0);
 	return n==3; // expected: 1/7·δ(1)[r]+6/7·δ(0)[r]
 }
+
+// qsym expected: 3/4·δ(false)+1/8·δ(true)

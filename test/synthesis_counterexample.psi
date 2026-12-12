@@ -11,3 +11,5 @@ def main(){
     r := x==y;
     return r; // expected: δ(1)[r]
 }
+
+// qsym expected: δ(true)

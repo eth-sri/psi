@@ -7,3 +7,5 @@ def main(){
     // TODO: the expression is correct, but hard to understand.
     // Make it look a little bit closer to max(0,min(1,z)-max(0,z-1))
 }
+
+// qsym expected: Λ(t:ℝ). ([0≤t∧t≤2]·t+[1≤t∧t≤2]·(-2·t+2))·λ[t]

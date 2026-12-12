@@ -21,3 +21,4 @@ def main(){
 }
 
 
+// qsym expected: δ(((2:ℝ),(3:ℝ)))

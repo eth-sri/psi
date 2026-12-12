@@ -5,3 +5,5 @@ def main(){
     a ~= [3];
     return (a[0],a[1],a[2]); // expected: δ(1)[a₀]·δ(2)[a₁]·δ(3)[a₂]
 }
+
+// qsym expected: δ(((true,2,3):𝔹×ℕ×ℕ))

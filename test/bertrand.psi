@@ -6,3 +6,6 @@ def main(){
     observe(isRed);
     return whichBox; // expected: 1/3·δ(3)[whichBox]+2/3·δ(1)[whichBox]
 }
+
+// qsym expected: 1/3·δ((1:ℤ))+1/6·δ((3:ℤ))
+// qsym expectation: 5/3

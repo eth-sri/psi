@@ -13,3 +13,5 @@ def main(){
     }
     return foo(); // expected: 1/2·δ(0)[r]+1/2·δ(1)[r]
 }
+
+// qsym expected: 1/2·δ((0:ℤ))+1/2·δ((1:ℤ))

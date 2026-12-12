@@ -7,3 +7,5 @@ def main(){
     z := x <= 1/2;
     return z; // expected: δ(1)[z]
 }
+
+// qsym expected: δ(true)

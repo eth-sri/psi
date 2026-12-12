@@ -5,3 +5,5 @@ def main(){
     observe(computerStopsWorking);
     return gagandeepMeansLinuxWine; // expected: 1/101·δ(1)[gagandeepMeansLinuxWine]+100/101·δ(0)[gagandeepMeansLinuxWine]
 }
+
+// qsym expected: 9/100·δ(false)+9/10000·δ(true)

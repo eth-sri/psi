@@ -8,3 +8,4 @@ def main(){
 	assert(false);
 }
 
+// qsym expected: δ(δ(2))

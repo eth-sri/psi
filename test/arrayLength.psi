@@ -2,3 +2,5 @@
 def main(){
 	return array(uniformInt(1,4)/2 coerce ℕ,0); // expected: 1/4·δ(0,)[r]+1/4·δ(0,0)[r]
 }
+
+// qsym error-mass: 1/2

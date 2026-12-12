@@ -5,3 +5,5 @@ def main(){
     if y>x { y-=x; }
     return; // expected: 1
 }
+
+// qsym expected: δ(())

@@ -3,3 +3,5 @@ def main(){
 	def foo(x){ return x; }
 	return foo(x); // expected: [-1+r≤0]·[-r≤0]·λ[r]
 }
+
+// qsym expected: Λ(pv2:ℝ). [0≤pv2∧pv2≤1]·λ[pv2]

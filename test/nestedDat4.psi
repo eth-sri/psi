@@ -15,3 +15,5 @@ dat Foo{
 def main(){
 	return Foo(3).Bar(); // expected: δ({.y ↦ 3,.`outer ↦ {.x ↦ 3}})[r]
 }
+
+// qsym expected: δ(((3:ℝ),(3:ℝ)))

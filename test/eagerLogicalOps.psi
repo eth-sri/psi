@@ -8,3 +8,5 @@ def main(){
 	w ⊻= y;
 	return (x,y,z,w); // expected: 1/2·δ(0)[x]·δ(1)[w]·δ(1)[y]·δ(1)[z]+1/4·δ(0)[w]·δ(0)[x]·δ(0)[y]·δ(0)[z]+1/4·δ(0)[w]·δ(0)[z]·δ(1)[x]·δ(1)[y]
 }
+
+// qsym expected: 1/4·δ((false,false,false,false))+1/2·δ((false,true,true,true))+1/4·δ((true,true,false,false))

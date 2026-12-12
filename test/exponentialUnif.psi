@@ -3,3 +3,5 @@ def main(){
 	x := sample(d);
 	return expectation(infer(()=>sample(d)<=x)); // expected: [-1+r≤0]·[-r+1≠0]·[-r≤0]·λ[r]
 }
+
+// qsym expectation: 1/2

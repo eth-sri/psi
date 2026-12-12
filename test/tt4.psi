@@ -3,3 +3,5 @@ def main(){
     y := x*x;
     return y; // expected: TODO: [-y≤0]·[-25+y≤0]·⅟10·⅟√y̅
 }
+
+// qsym expected: Λ(t:ℝ). ([0<t∧t≤25]·(sqrt(t)⁻¹·(1/10)))·λ[t]

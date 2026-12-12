@@ -4,3 +4,5 @@ x := 1, y := 2;
 def main(){
 	return (x,y); // expected: δ(1)[x]·δ(2)[y]
 }
+
+// qsym expected: δ(((true,2):𝔹×ℕ))

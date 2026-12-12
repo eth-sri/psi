@@ -5,3 +5,5 @@ def main(){
     x:=2;
     return id(()=>x)()+id(3); // expected: δ(5)[r]
 }
+
+// qsym expected: δ(5)

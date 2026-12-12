@@ -15,3 +15,5 @@ def main(){
     filter.update(1);
     return filter; // expected: δ({.x ↦ 0,.a ↦ 0,.v ↦ 0})[filter]
 }
+
+// qsym expected: δ(((0:ℝ),(0:ℝ),(0:ℝ)))

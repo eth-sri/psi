@@ -5,3 +5,5 @@ def main(){
     (x,y) = swap(x,y);
     return (x,y); // expected: δ(1)[y]·δ(2)[x]
 }
+
+// qsym expected: δ(((2:ℝ),(1:ℝ)))

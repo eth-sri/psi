@@ -5,3 +5,7 @@ def main(){
 	return sample(y); // expected: 1/2·δ(1)[r]
 	// TOOD: improve simplification, result is 1/2·δ(1)[r]
 }
+
+// qsym expected: 1/2·δ(Λ(x:𝔹). 0)+1/2·δ(δ(true))
+// qsym success: 1/2·δ(true)
+// qsym error-mass: 1/2

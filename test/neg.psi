@@ -4,3 +4,5 @@ def main(){
     if !(x!=0)==r { r=1; } else { r=2; }
     return r; // expected: δ(1)[r]
 }
+
+// qsym expected: δ(1)

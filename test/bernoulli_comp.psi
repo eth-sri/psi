@@ -5,3 +5,5 @@ def main(){
     return (y,z); // expected: 1/2·δ(0)[z]·δ(1)[y]+1/2·δ(1)[y]·δ(1)[z]
     // TODO: maybe it makes sense to manipulate this in factorized form; certainly it should be returned that way
 }
+
+// qsym expected: 1/2·δ((true,true))+1/2·δ((true,false))

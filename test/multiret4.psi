@@ -2,3 +2,7 @@ def main(){
     if flip(1/2){ assert(false); return 0; }
     return 1; // expected: 1/2·δ(1)[r]
 }
+
+// qsym expected: 1/2·δ(δ(true))+1/2·δ(Λ(x:𝔹). 0)
+// qsym success: 1/2·δ(true)
+// qsym error-mass: 1/2

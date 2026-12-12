@@ -5,3 +5,5 @@ def main(){
     c := a > b;
     return c; // expected: 1/2·δ(0)[c]+1/2·δ(1)[c]
 }
+
+// qsym expected: 1/2·δ(false)+1/2·δ(true)

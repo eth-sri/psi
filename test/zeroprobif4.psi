@@ -13,3 +13,6 @@ def main(){
     observe(x==0 && obs!=0);
     return z; // expected: 0
 }
+
+// qsym expected: Λ(x:𝔹). 0
+// qsym raw-error: 1

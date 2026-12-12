@@ -9,3 +9,5 @@ def main(){
     assert(r[0]==2 && r[1][0]==1);
     return; // expected: 1
 }
+
+// qsym expected: δ(δ(()))

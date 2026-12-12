@@ -23,3 +23,5 @@ def main(){
     observe(x3==0);
     return has_pattern; // expected: 1/9·δ(0)[has_pattern]+8/9·δ(1)[has_pattern]
 }
+
+// qsym expected: 1/16·δ(false)+1/2·δ(true)
