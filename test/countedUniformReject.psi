@@ -1,0 +1,16 @@
+// A nondegenerate uniform has no atom at the endpoint.
+def main(){
+    s := 0:ℝ;
+    n := 0;
+    repeat 2 {
+        x := uniform(2,5);
+        s += x;
+        if x <= 2 { n += 1; }
+    }
+    observe(n == 1);
+    return s; // expected: 0
+}
+
+// qsym raw-error: 1
+// qsym success: Λ(x:ℝ). 0
+// qsym error-mass: 0

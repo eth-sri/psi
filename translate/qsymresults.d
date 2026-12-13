@@ -33,6 +33,10 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
     auto program = translator.translate(entry);
     auto names = entry.retNames;
     bool normalize = entry.getName == "main" && !noNormalize;
+    if (normalize && translator.countedSum.posterior.length) {
+        program = translator.countedSum.posterior;
+        translator.hasNormalizedDensity = true;
+    }
     // The innovation variances prove the likelihood is strictly positive.
     // Its product still scales the original, unnormalized kernel.
     if (normalize && translator.gaussianPosterior.length) {
@@ -167,6 +171,19 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
         if (cdf) {
             auto x = parameter(names[0],"ℝ");
             return named(show(syntax.run(arena,grid.normal(translator.smoothVariance,x,true))));
+        }
+    }
+    if (translator.countedSum.posterior.length && integration == IntegrationLevel.full) {
+        auto count = translator.countedSum;
+        if (rawError) return "0";
+        auto scale = normalize ? Rational(1) : count.evidence;
+        if (expectation) {
+            auto mean = show(syntax.run(arena,text("(",scale*count.mean,":ℝ)")));
+            return (raw ? "" : "𝔼[" ~ names[0] ~ given ~ "] = ") ~ mean;
+        }
+        if (cdf) {
+            auto value = translator.countedCDF(parameter(names[0],"ℝ"));
+            return named(show(syntax.run(arena,text("(",scale,")*",value))));
         }
     }
     // Each product here has a continuous law with a known

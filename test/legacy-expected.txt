@@ -1,6 +1,5 @@
 # Programs with // expected: results still awaiting comparison with native
 # --raw output. Remove each path when validating its inline expectation.
-add_uniform_with_counter.psi
 array4.psi
 arrayCellUpdate2D.psi
 cobserveIndependent.psi

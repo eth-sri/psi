@@ -1,0 +1,17 @@
+// Exactly one draw from each of [-1,0] and [0,2], in either order.
+def main(){
+    total := 3:ℝ;
+    count := 2;
+    bound := 0;
+    repeat 2 {
+        x := uniform(-1,2);
+        if bound <= x { count = count+2; }
+        total += x;
+    }
+    observe(4 == count);
+    return total; // expected: ([2≤total∧total≤5]·(total·(1/2)-1)+[3≤total∧total≤5]·(-total·(1/2)+3/2)+[4≤total∧total≤5]·(-total·(1/2)+2))·λ[total]
+}
+
+// qsym expectation: 7/2
+// qsym raw-error: 0
+// qsym success: 4/9·(Λ(t:ℝ). ([2≤t∧t≤5]·(t·(1/2)-1)+[3≤t∧t≤5]·(-t·(1/2)+3/2)+[4≤t∧t≤5]·(-t·(1/2)+2))·λ[t])

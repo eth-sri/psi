@@ -3,6 +3,8 @@
 module qsymconvolution;
 
 mixin template QConvolution() {
+    import qsymcounters : QCounters;
+    mixin QCounters!();
     import qsymconditioning : QConditioning;
     mixin QConditioning!();
     import qsympiecewise : QPiecewise;
@@ -31,20 +33,26 @@ mixin template QConvolution() {
     // by each width and divided by (n-1)! times the product of the widths.
     // Collect equal knots before emitting. Explicit compact support keeps the
     // individual integrals finite even when the polynomial tails cancel.
-    private static string uniformSum(Rational low, Rational[] widths, bool timesUnit = false) {
-        if (!timesUnit && widths.length == 1)
+    private static string uniformSum(Rational low, Rational[] widths, bool timesUnit = false,
+                                     string cdfAxis = null) {
+        if (!cdfAxis && !timesUnit && widths.length == 1)
             return ContinuousLaw(Token.uniform, "(" ~ low.toString ~ ")",
                 "(" ~ (low + widths[0]).toString ~ ")").distribution("t");
         UniformKnots grid;
         if (!grid.build(low,widths)) return null;
         auto high = grid.high, denominator = grid.volume;
         foreach (i; 1..widths.length) denominator = denominator * Rational(i);
+        // Integrating each truncated power raises its degree by one.
+        // Above the final knot the whole CDF is one.
+        auto t = cdfAxis ? cdfAxis : "t";
+        auto degree = widths.length - 1;
+        if (cdfAxis) denominator = denominator * Rational(++degree);
         string[] terms;
         foreach (k; grid.terms) {
             if (!k.coefficient || k.position == high) continue;
             auto x = "(" ~ k.position.toString ~ ")";
             if (!timesUnit) {
-                terms ~= text("(", k.coefficient, ")*[", x, "≤t∧t≤(", high, ")]*(t-", x, ")^", widths.length - 1);
+                terms ~= text("(", k.coefficient, ")*[", x, "≤",t,"∧",t,"≤(", high, ")]*(",t,"-", x, ")^", degree);
                 continue;
             }
             // For S≥0 and U an independent unit uniform, U·S has density
@@ -57,6 +65,7 @@ mixin template QConvolution() {
             terms ~= text("(",k.coefficient,")*(",tail,")");
         }
         auto score = "(" ~ terms.join("+") ~ ")/(" ~ denominator.toString ~ ")";
+        if (cdfAxis) return text("(",score,"+[(",high,")<",t,"])");
         if (timesUnit) {
             auto lower = low.zero && widths.length == 1 ? "0<t" : "0≤t";
             score = text("if ",lower,"∧t≤(",high,") then ",score," else 0");
@@ -180,6 +189,7 @@ mixin template QConvolution() {
         if (isNumericTy(entry.ret) == NumericType.Bool) return independentReturnLaw(entry);
         if (isNumericTy(entry.ret) != NumericType.ℝ) return null;
 
+        if (auto law = countedUniformSum(entry)) return law;
         if (continuousRank(entry))
             return ContinuousLaw(Token.uniform,"0","1").distribution("t");
         if (auto law = independentReturnLaw(entry)) return law;
