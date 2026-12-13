@@ -1,0 +1,8 @@
+// The unused definition still fails on half the interval.
+def main(){
+    x := uniform(-1,1);
+    unused := log(x);
+    return exp(x);
+}
+
+// qsym raw-error: 1/2

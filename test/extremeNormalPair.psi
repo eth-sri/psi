@@ -1,0 +1,5 @@
+def main(){
+    return min(gauss(0,1),gauss(0,3)); // expected: ((-1/2·erf(r·(1/6)·sqrt(6))+1/2)·sqrt(2·π)⁻¹·exp(-1/2·r^2)+(-1/2·erf(r·(1/2)·sqrt(2))+1/2)·sqrt(6·π)⁻¹·exp(-1/6·r^2))·λ[r]
+}
+
+// qsym expectation: -sqrt(2·π⁻¹)

@@ -1,0 +1,11 @@
+// Repeat a biased pair until its bits differ. The two possible ordered
+// pairs at the stopping time have identical probability.
+def main(){
+    left := flip(1/3);
+    right := flip(1/3);
+    while left == right {
+        left = flip(1/3);
+        right = flip(1/3);
+    }
+    return left; // expected: 1/2·δ(0)[left]+1/2·δ(1)[left]
+}

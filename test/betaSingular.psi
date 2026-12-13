@@ -1,0 +1,6 @@
+// Both endpoints are integrable poles.
+def main(){
+    return beta(1/2,1/2); // expected: ([0<r∧r<1]·(sqrt(r)⁻¹·sqrt(-r+1)⁻¹·π⁻¹))·λ[r]
+}
+
+// qsym expectation: 1/2

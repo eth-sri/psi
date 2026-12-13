@@ -1,0 +1,8 @@
+// Since X and Y are independent, (X+Y)/Y has the law of 1 + X/Y.
+def main(){
+    x := gauss(0,4);
+    y := gauss(0,1);
+    return (x+y)/y; // expected: (2·((r-1)^2+4)⁻¹·π⁻¹)·λ[r]
+}
+
+// qsym raw-error: 0

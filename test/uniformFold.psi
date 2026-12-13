@@ -1,0 +1,7 @@
+// The two branches overlap on [0,1]. Add their inverse Jacobians.
+def main(){
+    x := uniform(0,2);
+    if x < 1 { return 2*x; }
+    return 2-x; // expected: ([0≤r∧r<2]·(1/4)+[0≤r∧r≤1]·(1/2))·λ[r]
+}
+// qsym expectation: 3/4

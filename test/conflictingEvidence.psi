@@ -1,0 +1,7 @@
+def main(){
+    p := uniform(0,1);
+    h := flip(p);
+    observe(h);
+    observe(!h);
+    return p; // expected: 0
+}

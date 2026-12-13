@@ -1,0 +1,12 @@
+// At each visit, stopping, failing and toggling have probabilities
+// 1/2, 1/8 and 3/8. The overall chance of failure is 1/5.
+def main(){
+    odd := false;
+    while uniform(1,5)<=3 {
+        assert(uniform(-2,0)>=-3/2);
+        odd = !odd;
+    }
+    return odd; // expected: 32/55·δ(0)[odd]+12/55·δ(1)[odd]
+}
+
+// qsym error-mass: 1/5

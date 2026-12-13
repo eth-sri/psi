@@ -1,0 +1,9 @@
+// A noisy observation updates x, y and their covariance.
+def main(){
+    x := gauss(0,1);
+    y := gauss(x,1);
+    cobserve(gauss(y,1),3);
+    return (x,y); // expected: (sqrt(3·π)⁻¹·sqrt(π)⁻¹·(3/2)·exp(-3/4·(x-1)^2-(-x·(1/2)+y-3/2)^2))·λ[x]·λ[y]
+}
+
+// qsym expectation: (1,2)

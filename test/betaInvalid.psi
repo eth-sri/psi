@@ -1,0 +1,5 @@
+def main(){
+    return beta(1,-1); // expected: 0
+}
+
+// qsym raw-error: 1

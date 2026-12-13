@@ -1,0 +1,5 @@
+def main(){
+    x := uniform(0,1);
+    // One draw occurs in both squares. The inequality reduces to x <= 4/5.
+    return x*x + (2*x-1)^2 <= 1; // expected: 1/5·δ(0)[r]+4/5·δ(1)[r]
+}

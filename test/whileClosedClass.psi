@@ -1,0 +1,16 @@
+// The cycle through 1 and 2 absorbs 2/5 of the probability without
+// reaching a return or an assertion. Only the branch to 3 terminates.
+def main(){
+    x := 0;
+    while x < 3 {
+        if x == 0 {
+            if flip(2/5) { x = 1; } else { x = 3; }
+        } else {
+            x = 3 - x;
+        }
+    }
+    return x; // expected: δ(3)[x]
+}
+
+// qsym success: 3/5·δ(3:ℤ)
+// qsym error-mass: 0

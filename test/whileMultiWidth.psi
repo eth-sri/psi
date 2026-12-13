@@ -1,0 +1,13 @@
+// The stopping threshold spans one and a half increments of maximal
+// size. At two visits the upper tail of the triangular sum is 1/8.
+def main(){
+    n := 0;
+    total := 0:ℝ;
+    while total < 3/2 {
+        total += uniform(0,1);
+        n += 1;
+    }
+    return n; // expected: ∑(i:ℕ). (i+1/2)·((3/2)^(i+1)-(i+2)·(1/2)^(i+1))/(i+2)!·δ(2+i)[n]
+}
+
+// qsym expectation: exp(3/2)-1/2·exp(1/2)

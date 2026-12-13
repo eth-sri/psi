@@ -1,0 +1,10 @@
+// Odd and even stopping times have total weights in the ratio 3 to 1.
+def main(){
+    odd := false;
+    active := true;
+    while active {
+        odd = !odd;
+        active = flip(1/3);
+    }
+    return odd; // expected: 3/4·δ(1)[odd]+1/4·δ(0)[odd]
+}

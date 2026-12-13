@@ -1,0 +1,6 @@
+// Every roll advances by at least one, so seven rolls suffice.
+def main(){
+    x := 0;
+    while x < 7 { x += uniformInt(1,3); }
+    return x; // expected: 1072/2187·δ(7)[x]+739/2187·δ(8)[x]+376/2187·δ(9)[x]
+}

@@ -1,0 +1,9 @@
+// Stopping at phases 0, 1 and 2 has odds 9 to 6 to 4.
+def main(){
+    phase := 0;
+    while true {
+        if flip(1/3) { return phase; }
+        phase = if phase == 2 { 0 } else { phase+1 };
+    }
+    return 7; // expected: 9/19·δ(0)[phase]+6/19·δ(1)[phase]+4/19·δ(2)[phase]
+}

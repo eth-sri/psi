@@ -1,0 +1,11 @@
+// The three residuals have one linear dependency, so their squared norm
+// is 3 times a chi-squared variable with two degrees of freedom.
+def main(){
+    x := gauss(5,3);
+    y := gauss(5,3);
+    z := gauss(5,3);
+    m := (x+y+z)/3;
+    return (x-m)^2 + (y-m)^2 + (z-m)^2; // expected: ([0<r]·(1/6·exp(-r·(1/6))))·λ[r]
+}
+
+// qsym expectation: 6

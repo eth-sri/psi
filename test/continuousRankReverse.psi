@@ -1,0 +1,5 @@
+def main(){
+    d := Laplace(0,1);
+    x := sample(d);
+    return expectation(infer(()=>x>sample(d))); // expected: [0≤r∧r≤1]·λ[r]
+}

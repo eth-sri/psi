@@ -1,0 +1,11 @@
+// A shared residual makes these two events incompatible.
+def main(){
+    x := gauss(0,1);
+    y := gauss(0,1);
+    z := gauss(0,1);
+    observe(z>0);
+    observe(z<0);
+    return (x,y); // expected: 0
+}
+
+// qsym raw-error: 1

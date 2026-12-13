@@ -1,0 +1,11 @@
+// Each initial value reaches its nearer boundary with probability 2/3.
+// The final test must use the same initial draw that started the walk.
+def main(){
+    x := uniformInt(1,2);
+    first := x;
+    while x > 0 && x < 3 {
+        if flip(1/2) { x += 1; } else { x -= 1; }
+    }
+    near := if first == 1 { x == 0 } else { x == 3 };
+    return near; // expected: 2/3·δ(1)[near]+1/3·δ(0)[near]
+}

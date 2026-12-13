@@ -1,0 +1,6 @@
+// A zero shape permits a Dirac at zero only when the rate is positive.
+def main(){
+    return gamma(0,0); // expected: 0
+}
+
+// qsym raw-error: 1

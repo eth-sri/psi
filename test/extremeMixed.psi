@@ -1,0 +1,5 @@
+// F_max(t) = Φ(t) · F_uniform(t). The normal variable uses two fresh draws.
+def main(){
+    z := gauss(0,1/2)+gauss(0,1/2);
+    return max(z,uniform(0,1)); // expected: ([0≤r∧r≤1]·(1/2·erf(r·(1/2)·sqrt(2))+1/2)+[0≤r]·(([r≤1]·r+[1<r])·sqrt(2·π)⁻¹·exp(-1/2·r^2)))·λ[r]
+}

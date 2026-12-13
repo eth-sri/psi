@@ -1,0 +1,7 @@
+// The operands have the same distribution but are perfectly dependent.
+def main(){
+    x := uniform(0,1);
+    return max(x,1-x); // expected: [1/2<r∧r≤1]·λ[r]+[1/2≤r∧r≤1]·λ[r]
+}
+
+// qsym expectation: 3/4

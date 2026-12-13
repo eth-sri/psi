@@ -1,0 +1,5 @@
+def main(){
+    return 2/gamma(3,2); // expected: ([0<r]·(32·(r^4)⁻¹·exp(-4·r⁻¹)))·λ[r]
+}
+
+// qsym expectation: 2

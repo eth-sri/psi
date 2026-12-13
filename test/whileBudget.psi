@@ -1,0 +1,13 @@
+// The remaining gap is half a step width. The initial fee is three
+// and each visit adds two, so the mean cost is 3 + 2 exp(1/2).
+def main() {
+    balance := 5:ℝ;
+    cost := 3;
+    while 4 < balance {
+        cost += 2;
+        balance -= uniform(0,2);
+    }
+    return cost; // expected: ∑(i:ℕ). (1/2)^i·(i+1/2)/(i+1)!·δ(5+2·i)[cost]
+}
+
+// qsym expectation: 3+2·exp(1/2)

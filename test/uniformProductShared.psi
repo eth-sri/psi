@@ -1,0 +1,4 @@
+def main(){
+    x := uniform(0,1);
+    return x*x >= 1/4; // expected: 1/2·δ(0)[r]+1/2·δ(1)[r]
+}

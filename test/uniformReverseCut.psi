@@ -1,0 +1,7 @@
+// The retained interval has length three. The map stretches it by three.
+def main(){
+    x := uniform(-2,2);
+    observe(x<1);
+    return 5-3*x; // expected: ([r≤11∧2<r]·(1/9))·λ[r]
+}
+// qsym expectation: 13/2

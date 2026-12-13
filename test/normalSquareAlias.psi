@@ -1,0 +1,7 @@
+// The same draw appears twice. Its variance scales, its rank stays one.
+def main(){
+    x := gauss(0,1);
+    return x*x+x^2; // expected: ([0<r]·(sqrt(r·π)⁻¹·(1/2)·exp(-r·(1/4))))·λ[r]
+}
+
+// qsym expectation: 2

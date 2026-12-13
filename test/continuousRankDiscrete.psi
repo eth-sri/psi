@@ -1,0 +1,6 @@
+// The rank of a discrete draw still has atoms.
+def main(){
+    d := Bernoulli(1/2);
+    x := sample(d);
+    return expectation(infer(()=>sample(d)<=x)); // expected: 1/2·δ(1/2)[r]+1/2·δ(1)[r]
+}

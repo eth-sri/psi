@@ -1,0 +1,4 @@
+// An initial stock of five and batches containing three units.
+def main(){
+    return 3*poisson(4)+5; // expected: ∑(i:ℕ). exp(-4)·4^i/i!·δ(5+3·i)[r]
+}

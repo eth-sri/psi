@@ -1,0 +1,7 @@
+// The determinant is -14. Each intermediate expression is deterministic.
+def main(){
+    x := uniform(0,1);
+    y := uniform(0,1);
+    return (2*x+3*y-1,4*x-y+2); // expected: ([-4/7≤r₁·(2/7)-r₂·(1/7)∧(r₁·(2/7)-r₂·(1/7)≤3/7∧(5/14≤r₁·(1/14)+r₂·(3/14)∧r₁·(1/14)+r₂·(3/14)≤19/14))]·(1/14))·λ[r₁]·λ[r₂]
+}
+// qsym expectation: (3/2,7/2)

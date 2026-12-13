@@ -1,0 +1,7 @@
+def main(){
+    x := uniform(0,1);
+    // A zero scale collapses the whole interval onto the singularity.
+    return log(0*x); // expected: 0
+}
+
+// qsym raw-error: 1

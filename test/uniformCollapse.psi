@@ -1,0 +1,7 @@
+// Half of the source collapses to a point inside the continuous image.
+def main(){
+    x := uniform(-1,1);
+    if x<0 { return 1; }
+    return 2*x; // expected: ([r≤2∧0≤r]·(1/4))·λ[r]+1/2·δ(1)[r]
+}
+// qsym expectation: 1

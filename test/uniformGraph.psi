@@ -1,0 +1,5 @@
+def main(){
+    a := uniform(0,1);
+    return (4:ℝ,2*a,1-a); // expected: ([0≤r₂∧r₂≤2]·(1/2))·δ(4)[r₁]·λ[r₂]·δ(-r₂·(1/2)+1)[r₃]
+}
+// qsym expectation: (4,1,1/2)

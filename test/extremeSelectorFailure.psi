@@ -1,0 +1,11 @@
+// A selector with an assertion is not a pure maximum, even with this name.
+def max(x,y){
+    assert(false);
+    return if x>y { x } else { y };
+}
+
+def main(){
+    return max(uniform(0,1),uniform(0,1)); // expected: 0
+}
+
+// qsym raw-error: 1

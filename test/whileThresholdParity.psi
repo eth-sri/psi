@@ -1,0 +1,8 @@
+// A fresh uniform continues each visit with probability 3/4.
+def main(){
+    parity := false;
+    while uniform(-3,1) <= 0 {
+        parity = !parity;
+    }
+    return parity; // expected: 4/7·δ(0)[parity]+3/7·δ(1)[parity]
+}

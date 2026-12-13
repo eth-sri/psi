@@ -1,0 +1,6 @@
+// All draws are equal when the variance vanishes.
+def main(){
+    d := Gauss(4,0);
+    x := sample(d);
+    return expectation(infer(()=>sample(d)<=x)); // expected: δ(1)[r]
+}

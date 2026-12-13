@@ -1,0 +1,5 @@
+def main(){
+    x := uniform(0,1);
+    // For y = log(r) = 2^x/2 the inverse derivative is 1/(y*log(2)).
+    return exp((2^x)/2); // expected: ([0<r∧(1<r∧(0≤log(2)+log(log(r))∧log(r)≤1))]·(r⁻¹·log(2)⁻¹·log(r)⁻¹))·λ[r]
+}

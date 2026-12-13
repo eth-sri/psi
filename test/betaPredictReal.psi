@@ -1,0 +1,6 @@
+def main(): ℝ {
+    p := beta(1,2);
+    x := flip(p);
+    return x; // expected: 2/3·δ(0)[x]+1/3·δ(1)[x]
+}
+// qsym success: 2/3·δ(0:ℝ)+1/3·δ(1:ℝ)

@@ -1,0 +1,4 @@
+def main(){
+    x := uniform(0,1);
+    return (x+1)/x; // expected: ([2≤r]·((r-1)^2)⁻¹)·λ[r]
+}
