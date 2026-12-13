@@ -341,6 +341,8 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
     if (plain && !costly && integration == IntegrationLevel.full && !original.exhausted) {
         auto display = printer();
         auto atom = soleSuccess(original,translator.hasOutcomeMarkers,arena);
+        if (atom == BoundTerm.init && scalarLaw && !aliases.length)
+            atom = freshPoint(arena,original,translator.hasOutcomeMarkers);
         string weighted(FunctionResult probability, string point) {
             if (equals(probability,1)) return point;
             auto weight = show(probability);
@@ -1037,6 +1039,38 @@ private BoundTerm soleSuccess(FunctionResult law, bool tagged, Arena arena = nul
         }
     }
     return point;
+}
+
+// A deterministic computation after continuous samples may still refer to
+// their binders. Open each one at a fresh real variable. Retain only an
+// unconditional literal point, so no sampled value can escape. Its mass
+// and all error outcomes are evaluated from the original program above.
+private BoundTerm freshPoint(Arena arena, FunctionResult law, bool tagged) {
+    import qsym.ir : Sort;
+    auto b = law.bindings;
+    auto t = law.reduction.output;
+    foreach (i; 0u..6) {
+        auto bind = b.node(t);
+        if (bind.op != BoundOp.distributionBind) break;
+        auto source = b.node(b.at(bind.a));
+        auto k = b.node(b.at(bind.b));
+        if (source.op != BoundOp.distributionWeight ||
+            b.node(b.at(source.b)).op != BoundOp.distributionLebesgue ||
+            k.op != BoundOp.lambda) return BoundTerm.init;
+        if (!i && b.node(b.at(k.a)).op != BoundOp.distributionBind) return BoundTerm.init;
+        auto x = b.scalar(b.empty(),arena.variable(Sort.real_,i));
+        auto after = b.normalize(b.beta(b.at(k.a),x),1024,true);
+        if (after.exhausted) return BoundTerm.init;
+        t = after.output;
+    }
+    if (tagged) {
+        if (b.node(t).op != BoundOp.distributionDirac) return BoundTerm.init;
+        t = b.at(b.node(t).a);
+    }
+    if (b.node(t).op != BoundOp.distributionDirac) return BoundTerm.init;
+    auto v = b.node(b.at(b.node(t).a));
+    if (v.op != BoundOp.scalar || !arena.isNumber(arena.at(v.data))) return BoundTerm.init;
+    return t;
 }
 
 // Bound the optional display work by both integral count and DAG size.

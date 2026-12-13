@@ -3,7 +3,6 @@
 array4.psi
 cobserveIndependent.psi
 datMethodCall2.psi
-dependence_example.psi
 diracObserve.psi
 firstClassPolymorphism.psi
 fun/addFun/sum.psi
