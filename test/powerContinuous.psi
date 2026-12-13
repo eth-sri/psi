@@ -1,0 +1,8 @@
+def main(){
+    x := uniform(0,1);
+    y := gauss(1,2);
+    return (-2)^(x+2*y-x); // expected: 0
+}
+// qsym success: Λ(x:ℝ). 0
+// qsym error-mass: 1
+// qsym raw-error: 1

@@ -891,6 +891,30 @@ mixin template QConvolution() {
         if (power) {
             auto exponent = observedScalar(power.e2,null);
             radius = exponent.constant && exponent.value+exponent.value == Rational(1);
+            // PSI allows negative real bases only at integer exponents.
+            // A nonconstant affine form of independent continuous draws
+            // hits that countable set with probability zero. Coefficients
+            // have already been combined, including repeated reads.
+            if (!exponent.constant) {
+                auto count = axes.length;
+                Form base, y;
+                if (read(power.e1,base) && base.constant && base.offset < Rational(0) &&
+                    read(power.e2,y) && !y.constant) {
+                    bool continuous = true;
+                    foreach (i,c; y.coefficients) if (!c.zero) {
+                        auto source = axes[i];
+                        if (source.variance.zero && (source.square || popcnt(source.uniforms) != 1)) {
+                            continuous = false;
+                            break;
+                        }
+                    }
+                    if (continuous) {
+                        tagged = true;
+                        return fault("ℝ");
+                    }
+                }
+                axes.length = count;
+            }
         }
         Form result;
         if (!read(exponential || logarithmic ? transform.arg : radius ? power.e1 : ret.e, result) || !axes.length) return null;

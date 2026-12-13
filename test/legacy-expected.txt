@@ -18,7 +18,6 @@ nestedarray.psi
 nonlinear2.psi
 polygon.psi
 polygon2.psi
-pow2.psi
 ppaml/simple-gaussians.psi
 presentation-example2.psi
 productTyRenaming.psi
