@@ -157,6 +157,18 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
             return named(cdf ? crossing.cdf(names[0]) : crossing.measure(names[0]));
         }
     }
+    if (scalarLaw && !translator.smoothVariance.zero && !pmf) {
+        auto grid = translator.smoothKnots;
+        if (rawError) return "0";
+        if (expectation) {
+            auto mean = (grid.terms[0].position+grid.high)/Rational(2);
+            return (raw ? "" : "𝔼[" ~ names[0] ~ given ~ "] = ") ~ mean.toString;
+        }
+        if (cdf) {
+            auto x = parameter(names[0],"ℝ");
+            return named(show(syntax.run(arena,grid.normal(translator.smoothVariance,x,true))));
+        }
+    }
     // Each product here has a continuous law with a known
     // positive normalization. Integrate its independent factors separately
     // instead of integrating the full joint density under a tuple binder.

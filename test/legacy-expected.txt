@@ -34,7 +34,6 @@ samplefrom.psi
 samplefrom2.psi
 squid.psi
 sve/tracking_query0.psi
-sve_sub.psi
 tt_ssa.psi
 tt_ssa2.psi
 tupleGauss.psi

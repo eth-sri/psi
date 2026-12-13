@@ -43,6 +43,9 @@ def check():
     assert run("--pmf", "test/geometric5.psi") == (
         "p[r] = 389/768·[r=0]+241/768·[r=1]\nPr[error] = 23/128")
     assert run("--raw", "--expectation", "test/geometric5.psi") == "241/630"
+    for source in ("test/noisyBox.psi", "test/sve_sub.psi"):
+        cdf = run("--raw", "--cdf", source)
+        assert "erf(" in cdf and "exp(" in cdf and "∫" not in cdf
     assert run("--pmf", "test/degpoisson.psi") == "p[r] = [r=0]"
     assert run("--pmf", "test/poisson.psi") == "p[x] = [x∈ℕ]·exp(-2)·2^x/x!"
     assert run("--pmf", "test/waitingForTwo.psi") == "p[r] = [r∈ℕ]·1/4·(r+1)·(1/2)^r"

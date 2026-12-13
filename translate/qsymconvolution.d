@@ -10,6 +10,9 @@ mixin template QConvolution() {
     import qsymchange : QChangeOfVariables;
     mixin QChangeOfVariables!();
     import qsym.number : Rational;
+    import qsymknots : UniformKnots;
+    UniformKnots smoothKnots;
+    Rational smoothVariance;
     import qsymproducts : UniformCuts, UniformProduct, UniformProductLaw, productCDF;
     UniformProductLaw productLaw;
     import qsymcontinuous : ContinuousLaw;
@@ -32,27 +35,12 @@ mixin template QConvolution() {
         if (!timesUnit && widths.length == 1)
             return ContinuousLaw(Token.uniform, "(" ~ low.toString ~ ")",
                 "(" ~ (low + widths[0]).toString ~ ")").distribution("t");
-        struct Knot { Rational position; long coefficient; }
-        auto knots = [Knot(low, 1)];
-        auto high = low, denominator = Rational(1);
-        foreach (i, width; widths) {
-            high = high + width;
-            denominator = denominator * width;
-            if (i) denominator = denominator * Rational(i);
-            auto previous = knots.dup;
-            foreach (k; previous) {
-                auto shifted = k.position + width;
-                size_t j;
-                while (j < knots.length && knots[j].position != shifted) ++j;
-                if (j == knots.length) {
-                    if (knots.length == 32) return null;
-                    knots ~= Knot(shifted, 0);
-                }
-                knots[j].coefficient -= k.coefficient;
-            }
-        }
+        UniformKnots grid;
+        if (!grid.build(low,widths)) return null;
+        auto high = grid.high, denominator = grid.volume;
+        foreach (i; 1..widths.length) denominator = denominator * Rational(i);
         string[] terms;
-        foreach (k; knots) {
+        foreach (k; grid.terms) {
             if (!k.coefficient || k.position == high) continue;
             auto x = "(" ~ k.position.toString ~ ")";
             if (!timesUnit) {
@@ -175,15 +163,6 @@ mixin template QConvolution() {
         if (n % 2) factor ~= "/sqrt(π*" ~ u ~ ")";
         return text("weightD(λ(t:ℝ).if 0<t then exp(-",u,")",factor,
                     "/(",denominator,") else 0,lebesgueD())");
-    }
-
-    // Convolution with U(0,width) is the difference of the two normal
-    // CDFs divided by width. The two constant halves cancel.
-    private static string normalUniform(Rational mean, Rational variance, Rational width) {
-        auto sigma = text("sqrt((", Rational(2) * variance, "))");
-        string erf(Rational x) { return text("erf((t-(", x, "))/", sigma, ")"); }
-        return text("weightD(λ(t:ℝ).(", erf(mean), "-", erf(mean + width),
-                    ")/(", Rational(2) * width, "),lebesgueD())");
     }
 
     // Only choose a presentation at the outer PSI return. Replacing a
@@ -878,11 +857,15 @@ mixin template QConvolution() {
             if (!widths.length) return "δ((" ~ low.toString ~ ":ℝ))";
             return uniformSum(low, widths);
         }
-        if (!preferPushforward && widths.length == 1) {
+        if (widths.length) {
+            UniformKnots grid;
+            if (!grid.build(low,widths) || grid.order*grid.terms.length > 64) return null;
+            smoothKnots = grid;
+            smoothVariance = variance;
+            if (preferPushforward) return null;
             hasNormalizedDensity = true;
-            return normalUniform(low,variance,widths[0]);
+            return "weightD(λ(t:ℝ)." ~ grid.normal(variance,"t",false) ~ ",lebesgueD())";
         }
-        if (widths.length) return null;
         return ContinuousLaw(Token.gauss, "(" ~ low.toString ~ ")",
             "(" ~ variance.toString ~ ")").distribution("t");
     }
