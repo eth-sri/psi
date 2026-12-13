@@ -1,0 +1,9 @@
+// Var(x)=1, Var(y)=2 and Cov(x,y)=1. The output shift is three.
+def main(){
+    x := gauss(0,1);
+    y := x + gauss(0,1);
+    return 3-x*y; // expected: (if r≠3 then exp(-(r-3))·besselK(0,sqrt(2)·abs(r-3))/π else 0)·λ[r]
+}
+
+// qsym raw-error: 0
+// qsym expectation: 2

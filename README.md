@@ -69,6 +69,14 @@ each atom. For a tuple, the indicators multiply. An assertion failure
 retains its own probability. If a law has a continuous component or PSI
 cannot establish a discrete support, `--pmf` reports an error.
 
+Some product densities use standard special functions. For two centered
+Gaussian factors, `besselK(0,x)` denotes the modified Bessel function of
+the second kind of order zero. For a uniform scale times an independent
+centered Gaussian, `E1(x)` denotes the exponential integral from x to
+infinity of exp(−t)/t. At an integrable singularity the density is shown
+as zero, which leaves all interval probabilities unchanged. These names
+appear in terminal results only. `--emit-qsym` retains the underlying draws.
+
 Use `--integratedeltas` to defer continuous integrations or `--nointegrate`
 to keep sums and binds as well. Mixed observations can remain intact.
 `--trace` prints the statements visited by the translator.

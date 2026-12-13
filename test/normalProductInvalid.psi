@@ -1,0 +1,7 @@
+// A negative variance fails the Gaussian precondition.
+def main(){
+    x := gauss(0,-1);
+    return x*uniform(0,1); // expected: 0
+}
+
+// qsym raw-error: 1

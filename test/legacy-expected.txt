@@ -16,8 +16,6 @@ gaussian-mixture.psi
 hmm.psi
 list.psi
 more_or_less_simple_trueskill.psi
-mult_gauss.psi
-mult_gauss_uniform.psi
 negstddev.psi
 nestedarray.psi
 nonlinear2.psi

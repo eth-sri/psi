@@ -27,6 +27,8 @@ mixin template QConvolution() {
     bool preferPushforward;
     bool hasNormalizedDensity;
     string analyticMean; // only for the matching normalized terminal law
+    import qsymnormalproduct : NormalProduct;
+    NormalProduct normalProduct;
 
     // The offsets of independent U(0,width[i]) add to 'low'. The density
     // on [low,high] is the (n-1)st truncated power at low differenced once
@@ -285,6 +287,7 @@ mixin template QConvolution() {
             uint expSource; // exp(U) with U uniform on [logLow,logLow+logWidth]
             Rational logLow, logWidth;
             string closedMean;
+            NormalProduct product;
             string moment() {
                 return special.kind.length ? special.mean :
                     extreme.active ? extreme.mean : closedMean;
@@ -435,6 +438,39 @@ mixin template QConvolution() {
             return appendAxis(f,axis,Rational(1));
         }
 
+        // Compute the covariance matrix of two centered affine forms.
+        // Shared noise is included in the cross term, even if one of its
+        // coefficients has changed sign or several sources cancel.
+        bool centeredPair(Form l, Form r, out Rational xx, out Rational xy, out Rational yy) {
+            if (!l.offset.zero || !r.offset.zero) return false;
+            foreach (i,axis; axes) {
+                auto x = l.at(i), y = r.at(i);
+                if (x.zero && y.zero) continue;
+                if (axis.variance.zero) return false;
+                xx = xx+x*x*axis.variance;
+                xy = xy+x*y*axis.variance;
+                yy = yy+y*y*axis.variance;
+                if (xx.words>64 || xy.words>64 || yy.words>64) return false;
+            }
+            return true;
+        }
+
+        NormalProduct pairedProduct(Form l, Form r) {
+            Rational xx,xy,yy;
+            if (centeredPair(l,r,xx,xy,yy)) return NormalProduct.normals(xx,xy,yy);
+            // A single uniform axis is independent of all Gaussian noises.
+            if (!centeredPair(l,Form.init,xx,xy,yy)) {
+                if (!centeredPair(r,Form.init,xx,xy,yy)) return NormalProduct.init;
+                r = l;
+            }
+            auto lo = r.offset;
+            r.offset = Rational(0);
+            uint source;
+            Rational width;
+            if (!factors(r,source,width) || popcnt(source)!=1) return NormalProduct.init;
+            return NormalProduct.uniform(xx,lo,lo+width);
+        }
+
         // X and Y can share Gaussian sources. Subtracting the projection
         // Cov(X,Y)/Var(Y) * Y from X leaves an independent normal, so the
         // quotient is a shifted Cauchy. A nondegenerate Y vanishes on a
@@ -447,17 +483,8 @@ mixin template QConvolution() {
                 }
                 return null;
             }
-            auto xx = Rational(0), xy = Rational(0), yy = Rational(0);
-            bool normals = numerator.offset.zero && denominator.offset.zero;
-            foreach (i, axis; axes) {
-                auto x = numerator.at(i), y = denominator.at(i);
-                if (x.zero && y.zero) continue;
-                if (axis.variance.zero) { normals = false; break; }
-                xx = xx + x*x*axis.variance;
-                yy = yy + y*y*axis.variance;
-                xy = xy + x*y*axis.variance;
-            }
-            if (normals) {
+            Rational xx,xy,yy;
+            if (centeredPair(numerator,denominator,xx,xy,yy)) {
                 auto det = xx*yy-xy*xy;
                 if (det <= Rational(0)) return null;
                 auto center = xy/yy, scale2 = det/(yy*yy);
@@ -622,8 +649,12 @@ mixin template QConvolution() {
                     }
                     if (centeredUniform(l,a,x) && centeredUniform(r,b,y) && a == b)
                         return appendAxis(f,Axis(Rational(0),a,true),x*y/Rational(4));
-                    if (!factors(l, a, x) || !factors(r, b, y))
+                    if (!factors(l, a, x) || !factors(r, b, y)) {
+                        Axis candidate;
+                        candidate.product = pairedProduct(l,r);
+                        if (candidate.product.active) return appendAxis(f,candidate,Rational(1));
                         return distribute(l,r,f) || distribute(r,l,f);
+                    }
                     bool square = a == b && popcnt(a) == 1;
                     if ((a & b) && !square) return false;
                     return appendAxis(f, Axis(Rational(0), a | b, square), x * y);
@@ -806,6 +837,15 @@ mixin template QConvolution() {
                 continue;
             }
             if (radius) return null;
+            if (axis.product.active) {
+                // A marginal density is sufficient only when the returned
+                // value is an affine image of this single product. Leave
+                // source translation and all other projections untouched.
+                if (!exponential && !logarithmic && result.coefficients[0..i].all!(x => x.zero) &&
+                    result.coefficients[i+1..$].all!(x => x.zero))
+                    normalProduct = axis.product.affine(c,result.offset);
+                return null;
+            }
             bool separate = axis.closedLaw.length || axis.extreme.active || axis.special.kind.length;
             bool hasCDF = axis.expSource || popcnt(axis.uniforms) > 1;
             if (axis.square || hasCDF || separate) {

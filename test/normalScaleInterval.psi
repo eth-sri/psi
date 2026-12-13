@@ -1,0 +1,9 @@
+// The multiplier is independent, bounded away from zero, and negative.
+def main(){
+    a := uniform(-3,-1);
+    x := gauss(2,1/2);
+    return a*(x-2); // expected: (if r≠0 then (E1(r^2/9)-E1(r^2))/(4·sqrt(π)) else log(3)/(2·sqrt(π)))·λ[r]
+}
+
+// qsym raw-error: 0
+// qsym expectation: 0

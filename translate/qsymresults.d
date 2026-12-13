@@ -151,6 +151,13 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
         }
     }
     if (scalarLaw) {
+        if (translator.normalProduct.active && !pmf) {
+            auto product = translator.normalProduct;
+            if (rawError) return "0";
+            if (expectation)
+                return (raw ? "" : "𝔼[" ~ names[0] ~ given ~ "] = ") ~ product.mean.toString;
+            if (!cdf || product.mixed) return named(product.project(names[0],cdf));
+        }
         import qsymcrossing : UniformCrossing;
         UniformCrossing crossing;
         if (translator.uniformCrossing(entry,crossing)) {
