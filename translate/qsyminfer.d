@@ -150,9 +150,56 @@ mixin template QInfer(){
         });
     }
 
+    // A Bernoulli callback has total mass one even outside [0,1].
+    // There the checked sampler produces only errors. An assertion
+    // transfers its false branch to the error marker, without rejection.
+    private string inferredCoin(CallExp call,Env env,string op){
+        import ast.semantic_ : isPreludeCall;
+        import astopt : deferIntegration,trace;
+        if(noCheck || sourceStage || trace || deferIntegration) return null;
+        auto closure=inferredSource(op=="infer"?call:call.arg,env);
+        auto fd=closure.function_;
+        if(!fd || fd.params.length || !fd.body_) return null;
+        auto body=fd.body_.s;
+        if(!body.length || body.length>2) return null;
+        auto result=cast(ReturnExp)unscopedStatement(body[$-1]);
+        if(!result || !result.e) return null;
+        auto test=observationOperand(result.e);
+        bool assertion=body.length==2;
+        if(assertion){
+            auto check=cast(AssertExp)unscopedStatement(body[0]);
+            auto empty=cast(TupleExp)test;
+            if(!check || !empty || empty.e.length || fd.ret !is unit) return null;
+            test=observationOperand(check.e);
+        }else if(fd.ret !is Bool()) return null;
+        auto negated=cast(UNotExp)test;
+        if(negated) test=observationOperand(negated.e);
+        auto draw=cast(CallExp)test;
+        if(!draw || (isPreludeCall(draw)!="flip" && isPreludeCall(draw)!="bernoulli")) return null;
+        // Read only total arithmetic in the original environment. A fresh
+        // draw or a fallible argument must still run inside the callback.
+        auto p=observedScalar(draw.arg,enterBlock(fd.body_,closure.captured)).term;
+        if(!p) return null;
+        auto valid="0≤"~p~"∧"~p~"≤1";
+        auto yes=negated?"(1-"~p~")":p;
+        auto no=negated?p:"(1-"~p~")";
+        if(op=="expectation"){
+            if(assertion) return null;
+            return "(if "~valid~" then "~point(yes)~" else "~fault("ℝ")~")";
+        }
+        if(op=="errorPr")
+            return point("(if "~valid~" then "~(assertion?no:"(0:ℝ)")~" else (1:ℝ))");
+        auto failure=fault(assertion?"Unit":"𝔹");
+        auto kernel="addD(scaleD("~no~","~(assertion?failure:point("false"))~
+            "),scaleD("~yes~","~point(assertion?"()":"true")~"))";
+        return point("(if "~valid~" then "~kernel~" else "~failure~")");
+    }
+
     private string inferenceCall(CallExp call,Env env){
         if(auto mean=familyMean(call,env)) return mean;
         auto op=inferenceName(call,env);
+        if(op=="infer" || op=="errorPr" || op=="expectation")
+            if(auto law=inferredCoin(call,env,op)) return law;
         if(op=="infer") return normalizeCallback(call,env,false);
         if(op=="errorPr"){
             // The error probability of a normalized kernel is its error

@@ -1,4 +1,7 @@
+// The inferred error is the probability of the false branch, 1−p.
 def main(){
 	p := uniform(0,1);
 	return errorPr(infer((){assert(flip(p));}))==1-p; // expected: δ(1)[r]
 }
+// qsym success: δ(true)
+// qsym error-mass: 0

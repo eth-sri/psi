@@ -132,7 +132,8 @@ mixin template QObserve(){
 	private GenericClosure inferredSource(Expression value,Env env){
 		value=observationOperand(value);
 		auto type=cast(CallExp)value.type;
-		if(!type || !type.isSquare || (type.arg !is ℝ() && !type.arg.isTupleTy) || isPreludeSymbol(cast(Identifier)type.e)!="Distribution")
+		if(!type || !type.isSquare || isPreludeSymbol(cast(Identifier)type.e)!="Distribution" ||
+				(type.arg !is ℝ() && type.arg !is Bool() && !type.arg.isTupleTy))
 			return GenericClosure.init;
 		if(auto id=cast(Identifier)value){
 			auto key=splitValue(id.meaning,env);

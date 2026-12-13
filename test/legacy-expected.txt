@@ -14,8 +14,6 @@ fun/truncatedGaussian/truncatedGaussianB.psi
 gaussFlip2.psi
 gaussian-mixture.psi
 hmm.psi
-inferError2.psi
-inferExpectation.psi
 list.psi
 more_or_less_simple_trueskill.psi
 mult_gauss.psi

@@ -1,0 +1,11 @@
+// Both callbacks capture p before reassignment. At p=2 the sampler
+// always fails, so querying the error is valid but taking the mean fails.
+def main(){
+    p := if flip(1/4) then 2 else 1/3;
+    k := infer(()=> !bernoulli(p));
+    check := infer((){ assert(!flip(p)); });
+    saved := k;
+    p = 1/2;
+    return (errorPr(check), if errorPr(saved)==1 then -1 else expectation(saved)); // expected: 3/4·δ(1/3)[r₁]·δ(2/3)[r₂]+1/4·δ(1)[r₁]·δ(-1)[r₂]
+}
+// qsym raw-error: 0
