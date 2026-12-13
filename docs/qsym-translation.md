@@ -71,6 +71,50 @@ stays shared across visits. These choices also apply when the loop state
 contains functions. Concrete applications of PSI type abstractions can
 specialize their argument and result types before qsym checks the term.
 
+## Reading a terminal result
+
+A terminal observation asks for a measure, a point probability, a CDF or
+a moment of the returned value. In particular, a caller that returns
+`Marginal(X)` has a distribution as its **value**. The outer Dirac in
+`test/marginalTwoFlips.psi` is essential. Sampling that value would be a
+different program. Use `--presentation` to inspect the qsym expression
+and `--stages` to inspect finite approximations to recursion.
+
+A finite observation may close even if the kernel contains a fixed point.
+For example, the two mutually recursive functions in
+`test/qsym/mutual-retry.psi` return 0 with weight 1/2, return 1 with
+weight 1/4, and restart with weight 1/4. Applying a fresh test function
+to the output gives a linear expression in its values at 0 and 1.
+Solving for this expression gives weights 2/3 and 1/3. The finite support
+observer requires a complete reduction with literal points and exact
+coefficients.
+
+A countable distribution can also have a finite description. A shift of
+one on every failed toss gives the generating function
+`p/(1-(1-p)z)`. Independent waits add, so their generating functions
+multiply. Equal poles give Pascal weights. Distinct poles give signed
+terms which are added **inside** a single nonnegative weight. For example,
+the coefficient at k in `test/geometricStages.psi` is
+`(2/3)^(k+1)-(1/2)^(k+1)`. The measure sums those coefficients against
+Diracs. The `--pmf` query evaluates the same coefficients only on the
+corresponding lattice. A bounded interval retains its original evidence
+under `--nonormalize`.
+
+For continuous results an affine branch contributes the source density
+times the likelihood, evaluated at the inverse image and divided by the
+absolute Jacobian. Constant branches contribute atoms. In higher
+dimensions, independent output coordinates can determine the remaining
+coordinates. For instance, `test/cobserveSum.psi` has a uniform density
+on the interval from 0 to 1/2 for x and a Dirac at 1/2−x for y. Integrating
+the two factors gives one. When no output coordinates determine all the
+input draws, the affine observer leaves marginalization to the general
+solver.
+
+These calculations concern the final result. An observation of a nested
+distribution can depend on its domain and its construction. The Lean
+output certifies the qsym presentation. The terminal calculations are
+checked separately by the PSI tests.
+
 ## Assertions and inference
 
 When errors can be produced or observed, a checked result has type

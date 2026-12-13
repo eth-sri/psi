@@ -37,8 +37,12 @@ prepare: qsym/generated/rules.d
 qsym/generated/rules.d: FORCE
 	$(MAKE) -C qsym generate UTIL_PARENT=.. DC="$(DC)" DFLAGS="$(DFLAGS)"
 
-test-closed: all
-	python3 test/closed_forms.py
+test/runtests: test/runtests.d build/compiler Makefile
+	$(DC) $(DFLAGS) $< -of=$@
+
+test-closed: all test/runtests
+	python3 test/runner.py ./test/runtests
+	./test/runtests --bad
 
 test-cli: all
 	python3 test/cli.py ./psi

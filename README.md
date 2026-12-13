@@ -52,6 +52,23 @@ probability, whereas `--error-mass` returns its unnormalized mass. If all
 paths are rejected, checked PSI reports error probability one. An expectation
 with no successful outcomes has raw result `⊥`.
 
+For a resolved discrete result, `--pmf` gives the mass at the named
+coordinates. It accepts `--raw` and `--nonormalize`. The default and
+`--pdf` show a measure. For example, running `test/geometricRecursion.psi`
+with these options gives the following two descriptions of the same law.
+
+```text
+$ ./psi test/geometricRecursion.psi
+p[r] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[r]
+$ ./psi --pmf test/geometricRecursion.psi
+p[r] = [r∈ℕ]·(1/2)^(r+1)
+```
+
+Here ℕ includes zero. A finite law uses an indicator such as `[r=2]` for
+each atom. For a tuple, the indicators multiply. An assertion failure
+retains its own probability. If a law has a continuous component or PSI
+cannot establish a discrete support, `--pmf` reports an error.
+
 Use `--integratedeltas` to defer continuous integrations or `--nointegrate`
 to keep sums and binds as well. Mixed observations can remain intact.
 `--trace` prints the statements visited by the translator.
@@ -93,8 +110,8 @@ For this reason the display step leaves the underlying term intact.
 
 For a nullary entry, `--success` projects a distribution on successful values
 and `--error-mass` computes the mass on explicit failures. Both views support
-`--emit-qsym` and `--lean`. The default exposes tagged outcomes when the
-program may fail an assertion. Diverging executions and failed observations
+`--emit-qsym` and `--lean`. Use `--outcomes` for the unnormalized tagged law.
+The default names the output coordinates and reports errors separately. Diverging executions and failed observations
 contribute zero mass. A failed assertion contributes an error outcome.
 
 The capitalized source queries `Expectation(x)` and `Marginal(x)` inspect
@@ -129,13 +146,19 @@ regression programs against their expected masses and moments.
 `test/` programs and then `test/qsym/`. To check individual cases, run
 `python3 test/closed_forms.py test/expectationTwoFlips.psi test/marginalTwoFlips.psi`.
 
-Keep the original `// expected:` annotations for the older output language.
-Add standalone `// qsym expected:` lines for complete default results, or
-use `// qsym success:`, `// qsym error-mass:`, `// qsym raw-error:` and
-`// qsym expectation:` for the corresponding observations. The expectation
-view runs `--expectation --raw`. A moment check alone does not establish a
-closed law. The runner rejects residual sums, integrals, recursion, missing
-values, diagnostics and timeouts.
+Put the exact `--raw` result after the return statement, for example
+`return x; // expected: 1/2·δ(0)[x]+1/2·δ(1)[x]`. Before updating an old
+answer, check equivalence including normalization and error mass. Remove
+the case from `test/legacy-expected.txt` in the same patch. Those entries
+are reported as pending even when a separate projection passes. The
+runner still understands transitional `// qsym expected:` outcome checks.
+
+Additional checks can use `// qsym success:`, `// qsym error-mass:`,
+`// qsym raw-error:` or `// qsym expectation:`. A moment alone cannot
+establish the entire law. The D runner accepts explicit sums of Diracs
+on a lattice and rejects residual integrals, unresolved sums, recursion,
+missing values, diagnostics and timeouts. Run `./test/runtests --todo`
+to list the remaining programs after building `make test/runtests`.
 
 ## PSI source language
 
