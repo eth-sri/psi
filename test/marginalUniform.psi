@@ -1,0 +1,3 @@
+def main(){
+    return Marginal(uniform(0,1)); // expected: δ(Λ(pv4:ℝ). [0≤pv4∧pv4≤1]·λ[pv4])[r]
+}

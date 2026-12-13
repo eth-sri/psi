@@ -17,7 +17,6 @@ gaussian-mixture.psi
 hmm.psi
 inferError2.psi
 inferExpectation.psi
-inferUniform.psi
 integerDiv.psi
 list.psi
 methods.psi

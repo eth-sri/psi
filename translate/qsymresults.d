@@ -288,7 +288,7 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
             auto probability = evaluate(divided(mass,denominator));
             if (!residual(probability)) {
                 if (!names.length || equals(probability,0)) return named(show(probability),failure);
-                auto point = pointMass(arena,display,original,atom,names,pmf);
+                auto point = pointMass(arena,display,original,atom,names,pmf,entry.ret);
                 if (point.length) return named(weighted(probability,point),failure);
             }
         } else if (booleanLaw && names.length == 1) {
@@ -370,7 +370,7 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
             }
             if (!result.length && !law.exhausted &&
                 law.bindings.node(law.reduction.output).op == BoundOp.distributionDirac)
-                result = pointMass(arena,display,law,law.reduction.output,names,pmf);
+                result = pointMass(arena,display,law,law.reduction.output,names,pmf,entry.ret);
             if (pmf && !result.length && !law.exhausted)
                 result = symbolicMass(arena,display,law,names);
             if (!pmf && !result.length && !law.exhausted && names.length == 1)
@@ -900,8 +900,8 @@ private string densitySum(Arena arena, ref FunctionSyntax syntax, FunctionResult
 }
 
 // At a terminal query a bind may hide a point independent of every
-// sample. Only a scalar node can cross a scope here. Bound variables
-// have their own node kind, and an open primitive cannot be hoisted.
+// sample. Scalar nodes are already closed over bound variables. For a
+// distribution value require an exact round trip through the empty scope.
 // Compute the probability from the whole original kernel, including all
 // guards, likelihoods and errors. A branch need never emit its candidate.
 private BoundTerm soleSuccess(FunctionResult law, bool tagged, Arena arena = null) {
@@ -933,9 +933,31 @@ private BoundTerm soleSuccess(FunctionResult law, bool tagged, Arena arena = nul
                 if (b.node(atom).op != BoundOp.distributionDirac) return BoundTerm.init;
                 if (b.context(atom) != b.empty()) {
                     auto value = b.node(b.at(b.node(atom).a));
-                    if (!arena || value.op != BoundOp.scalar) return BoundTerm.init;
-                    auto scalar = b.scalar(b.empty(),arena.at(value.data));
-                    atom = b.distribution(b.empty(),BoundOp.distributionDirac,[scalar]);
+                    if (!arena) return BoundTerm.init;
+                    if (value.op == BoundOp.scalar) {
+                        auto scalar = b.scalar(b.empty(),arena.at(value.data));
+                        atom = b.distribution(b.empty(),BoundOp.distributionDirac,[scalar]);
+                    } else {
+                        // Never move a captured sample into the returned
+                        // law. An occurrence of any local changes to ⊥
+                        // under substitution and fails the equality test.
+                        import qsym.ir : Sort;
+                        import qsym.types : TypeKind;
+                        auto ctx = b.context(atom);
+                        auto ty = b.type(b.at(b.node(atom).a));
+                        if (b.typePool.view(ty).kind != TypeKind.distribution || b.depth(ctx) > 16)
+                            return BoundTerm.init;
+                        BoundTerm[] absent;
+                        foreach (i; 0..b.depth(ctx)) {
+                            auto input = b.type(b.variable(ctx,i));
+                            Sort sort;
+                            if (!b.typePool.scalarSort(input,sort) || sort != Sort.real_) return BoundTerm.init;
+                            absent ~= b.bottom(b.empty(),input);
+                        }
+                        auto closed = b.substitute(atom,b.empty(),absent);
+                        if (b.rename(closed,ctx,[]) != atom) return BoundTerm.init;
+                        atom = closed;
+                    }
                 }
                 if (point != BoundTerm.init && point != atom) return BoundTerm.init;
                 point = atom;
@@ -1004,7 +1026,7 @@ private string atoms(Arena arena, ref FunctionSyntax syntax, FunctionResult law,
             terms ~= atom.weight.toString;
             continue;
         }
-        auto point = pointMass(arena,syntax,law,atom.dirac,names,pmf);
+        auto point = pointMass(arena,syntax,law,atom.dirac,names,pmf,resultType);
         if (!point.length) return null;
         terms ~= atom.weight.one ? point : atom.weight.toString ~ "·" ~ point;
     }
@@ -1016,13 +1038,49 @@ private string atomAt(string axis, string value, bool pmf) {
 }
 
 private string pointMass(Arena arena, ref FunctionSyntax syntax, FunctionResult law,
-                         BoundTerm dirac, string[] names, bool pmf) {
+                         BoundTerm dirac, string[] names, bool pmf, Expression resultType = null) {
     auto b = law.bindings;
     auto point = b.at(b.node(dirac).a);
     auto part = law;
     part.outputAxis = null;
     import qsym.types : TypeKind;
     if (names.length == 1 && b.typePool.view(b.type(point)).kind == TypeKind.distribution) {
+        // A checked infer tags successful draws. Unwrap this identity
+        // injection only for an actual PSI Distribution[ℝ]. The same
+        // qsym shape can denote a genuine law of distributions.
+        import ast.expression : CallExp, Identifier;
+        import ast.semantic_ : isPreludeSymbol;
+        import ast.type : ℝ;
+        auto ty = cast(CallExp)resultType;
+        if (ty && ty.isSquare && ty.arg is ℝ() && isPreludeSymbol(cast(Identifier)ty.e) == "Distribution") {
+            bool successInjection(BoundTerm f) {
+                foreach (op; [BoundOp.lambda, BoundOp.distributionDirac, BoundOp.distributionDirac]) {
+                    auto n = b.node(f);
+                    if (n.op != op) return false;
+                    f = b.at(n.a);
+                }
+                auto x = b.node(f);
+                return x.op == BoundOp.variable && !x.data;
+            }
+            auto inner = point;
+            auto n = b.node(inner);
+            if (n.op == BoundOp.distributionScale) {
+                auto w = b.node(b.at(n.a));
+                if (w.op == BoundOp.scalar && arena.isNumber(arena.at(w.data)) &&
+                    arena.number(arena.at(w.data)) == Number(1)) {
+                    inner = b.at(n.b);
+                    n = b.node(inner);
+                }
+            }
+            if (n.op == BoundOp.distributionBind && successInjection(b.at(n.b)))
+                inner = b.at(n.a);
+            auto source = b.node(inner);
+            if (source.op == BoundOp.distributionWeight &&
+                b.node(b.at(source.b)).op == BoundOp.distributionLebesgue) {
+                part.reduction.output = inner;
+                return atomAt(names[0],syntax.format(arena,part),pmf);
+            }
+        }
         // Display a returned law as a single point, collecting its inner atoms.
         if (pmf) {
             part.reduction.output = point;

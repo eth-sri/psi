@@ -1,0 +1,3 @@
+def main(){
+    return Marginal(gauss(0,1)); // expected: δ(Λ(pv4:ℝ). (sqrt(2·π)⁻¹·exp(-1/2·pv4^2))·λ[pv4])[r]
+}
