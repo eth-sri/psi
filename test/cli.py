@@ -23,6 +23,51 @@ def check():
     posterior = "test/bertrand.psi"
     mixed = "test/qsym/assert-observe.psi"
     bounds = "test/negativeBoundsCheck.psi"
+    assert run(mean) == "p[r] = δ(1)[r]"
+    assert run(marginal) == "p[r] = δ(1/4·δ(0)+1/2·δ(1)+1/4·δ(2))[r]"
+    assert run("--outcomes", marginal) == "δ(1/4·δ(0)+1/2·δ(1)+1/4·δ(2))"
+    assert run("test/typeAnnotation.psi") == "p[x] = δ(y+z)[x]"
+    assert run("test/tupleRet.psi") == "p[c₁,c₂] = δ(1)[c₁]·δ(2)[c₂]"
+    assert run("test/parameterized2.psi") == (
+        "p[|arg1,arg2] = [arg1=arg2]\nPr[error|arg1,arg2] = [arg1≠arg2]")
+    assert run("test/qsym/boolean-walk.psi") == "p[r] = 2/3·δ(0)[r]+1/3·δ(1)[r]"
+    assert run("test/qsym/defective-tree.psi") == "p[r] = δ(7)[r]"
+    for path in ("test/parameterized.psi", "test/parameterized2.psi",
+                 "test/qsym/boolean-walk.psi", "test/qsym/defective-tree.psi"):
+        answer = run(path)
+        assert run("--pdf", path) == answer
+        assert run("--raw", path) == answer.splitlines()[0].split(" = ", 1)[1]
+    assert run("test/zeroweightobs.psi") == "p[x] = 0\nPr[error] = 1"
+    density = run("test/add_gauss.psi")
+    assert density.startswith("p[x₃] = ") and density.endswith("·λ[x₃]")
+    assert run("--pmf", "test/geometric5.psi") == (
+        "p[r] = 389/768·[r=0]+241/768·[r=1]\nPr[error] = 23/128")
+    assert run("--raw", "--expectation", "test/geometric5.psi") == "241/630"
+    assert run("--pmf", "test/degpoisson.psi") == "p[r] = [r=0]"
+    assert run("--pmf", "test/poisson.psi") == "p[x] = [x∈ℕ]·exp(-2)·2^x/x!"
+    assert run("--pmf", "test/waitingForTwo.psi") == "p[r] = [r∈ℕ]·1/4·(r+1)·(1/2)^r"
+    for name, value in (("combinedCounts", "4"), ("batchArrivals", "17"),
+                        ("waitingForTwo", "2"), ("waitingForThree", "3")):
+        assert run("--raw", "--expectation", f"test/{name}.psi") == value
+    assert run("--raw", "--expectation", "test/coin_bias.psi") == "3/5"
+    assert run("--raw", "--expectation", "test/coin_bias_small_nice.psi") == "4/7"
+    assert run("--raw", "--expectation", "test/posteriorOdds.psi") == "3/7"
+    assert run("--pmf", "--raw", "--nonormalize", "test/betaForecast.psi") == (
+        "1/5·[first=1]·[next₁=0]·[next₂=0]+1/5·[first=1]·[next₁=1]·[next₂=1]")
+    assert run("--raw-error", "test/conflictingEvidence.psi") == "1"
+    assert run("--raw", "--nonormalize", "test/coin_bias_small.psi") == (
+        "([0≤p∧p≤1]·((-p+1)·p^4))·λ[p]")
+    assert run("--pmf", mean) == "p[r] = [r=1]"
+    assert run("--pmf", marginal) == "p[r] = [r=1/4·δ(0)+1/2·δ(1)+1/4·δ(2)]"
+    assert run("--pmf", "--raw", "test/tupleRet.psi") == "[c₁=1]·[c₂=2]"
+    assert run("--pmf", posterior) == "p[whichBox] = 2/3·[whichBox=1]+1/3·[whichBox=3]"
+    assert run("--pmf", "--nonormalize", posterior) == "p[whichBox] = 1/3·[whichBox=1]+1/6·[whichBox=3]"
+    assert run("--pmf", mixed) == "p[r] = 1/3·[r=5]\nPr[error] = 2/3"
+    assert run("--pmf", "--raw", "test/geometricStride.psi") == "[(r-4)/2∈ℕ]·1/3·(2/3)^((r-4)/2)"
+    assert run("--pmf", "--raw", "test/geometric.psi") == "[x∈ℕ∧x<11]·59049/175099·(2/3)^x"
+    assert "discrete distribution" in run("--pmf", "test/add_gauss.psi", error=True)
+    for switch in ("--pdf", "--cdf", "--expectation", "--raw-error", "--simulate", "--python"):
+        assert "--pmf" in run("--pmf", switch, mean, error=True)
     assert run("--raw", mean) == "δ(1)[r]"
     assert run("--raw", marginal) == "δ(1/4·δ(0)+1/2·δ(1)+1/4·δ(2))[r]"
     assert run("--expectation", mean) == "𝔼[r] = 1"
@@ -30,13 +75,27 @@ def check():
     assert run("--raw", "--expectation", "test/bernoulli_comp.psi") == "(1,1/2)"
     assert run("--expectation", "test/assertExp.psi") == "𝔼[x|¬error] = 2\nPr[error] = 1/2"
     assert run("--pdf", posterior) == "p[whichBox] = 2/3·δ(1)[whichBox]+1/3·δ(3)[whichBox]"
+    assert run(posterior) == run("--pdf", posterior)
+    assert run("--nonormalize", posterior) == "p[whichBox] = 1/3·δ(1)[whichBox]+1/6·δ(3)[whichBox]"
+    assert run(mixed) == "p[r] = 1/3·δ(5)[r]\nPr[error] = 2/3"
+    assert run("--outcomes", mixed) == "1/4·δ(δ(5:ℝ))+1/2·δ(Λ(x:ℝ). 0)"
+    assert run("--nointegrate", posterior).startswith("unnormalized outcomes[whichBox] = ")
     assert run("--raw", "--expectation", "--nonormalize", posterior) == "5/6"
+    assert run("--raw", "--nonormalize", "test/cobserveSum.psi") == (
+        "([0≤x∧x≤1/2])·λ[x]·δ(-x+1/2)[y]")
+    assert run("--raw", "--nonormalize", "test/condExponential.psi") == "(exp(-2))·δ(18)[r]"
+    assert run("--raw", "--nonormalize", "test/conditionalWaitMoment.psi") == "(exp(-4))·δ(7/2)[r]"
+    assert run("--raw", "--nonormalize", "test/renormalizeMarginal.psi") == "1/2·δ(1/2)[r]"
     assert run("--raw-error", mixed) == "2/3"
     assert run("--raw-error", "--nonormalize", mixed) == "1/2"
     assert run("--raw-error", bounds) == "1"
     assert run("--raw-error", "--noboundscheck", bounds) == "0"
     assert run("--raw-error", "--noboundscheck", mixed) == "2/3"
     assert run("--raw", "--expectation", "test/zeroweightobs.psi") == "⊥"
+    assert run("--raw", "--expectation", "--nocheck", "test/zeroweightobs.psi") == "0"
+    assert run("--raw", "--expectation", "test/qsym/finite-empty-interval.psi") == "⊥"
+    assert run("--raw", "--expectation", mixed) == "5"
+    assert run("--raw", "--expectation", "--nonormalize", mixed) == "5/2"
     assert run("--expectation", "test/typeAnnotation.psi") == "𝔼[x] = y+z"
     assert run("--kill", mean) == run(mean)
     assert "statement: " in run("--trace", posterior)
@@ -45,18 +104,100 @@ def check():
     assert "∫" in run("--raw", "--expectation", "--nointegrate", posterior)
     assert "∫" in run("--raw", "--expectation", "--integratedeltas", "test/add_gauss.psi")
     assert "choose one" in run("--raw", "--raw-error", mean, error=True)
+    assert "choose" in run("--outcomes", "--pdf", mean, error=True)
+    assert "--outcomes" in run("--outcomes", "--presentation", mean, error=True)
     assert "real numbers" in run("--expectation", marginal, error=True)
     assert "unknown option" in run("--dp", mean, error=True)
     with tempfile.TemporaryDirectory() as tmp:
         proof = Path(tmp) / "Marginal.lean"
-        assert run("--lean", proof, marginal) == run(marginal)
+        assert run("--lean", proof, marginal) == run("--outcomes", marginal)
         assert proof.stat().st_size and "theorem" in proof.read_text(encoding="utf-8")
-        assert run("--presentation", marginal) != run(marginal)
+        assert run("--presentation", marginal) != run("--outcomes", marginal)
+        assert run("--lean", proof, "--presentation", marginal) == run("--presentation", marginal)
         case = Path(tmp) / "coin.psi"
+        case.write_text("def main() ⇒ if flip(1/2) then 0 else 1+main();", encoding="utf-8")
+        assert run(case) == "p[r] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[r]"
+        assert run("--pmf", case) == "p[r] = [r∈ℕ]·(1/2)^(r+1)"
+        assert run("--pdf", case) == run(case)
+        assert run("--raw", "--cdf", case) == "[0≤r]·(1-(1/2)^(⌊r⌋+1))"
+        assert run("--expectation", case) == "𝔼[r] = 1"
+        assert run("--raw", "--expectation", "test/geometricStride.psi") == "8"
+        assert run("--raw", "--expectation", "test/qsym/geometric-while.psi") == "1"
+        assert run("--raw", "--nonormalize", "test/geometric.psi") == "∑(i:ℕ). [i<11]·1/3·(2/3)^i·δ(i)[x]"
+        stages = "test/geometricStages.psi"
+        assert run("--pmf", stages) == "p[r] = [r∈ℕ]·((2/3)^(r+1)-(1/2)^(r+1))"
+        assert run("--cdf", stages) == "p[r] = if r<0 then 0 else 1-2·(2/3)^(⌊r⌋+1)+(1/2)^(⌊r⌋+1)"
+        case.write_text("def main(){ observe(flip(1/3)); return geometric(1/2)+geometric(1/3); }")
+        assert run("--raw", "--nonormalize", case) == "∑(i:ℕ). (2/9·(2/3)^i-1/6·(1/2)^i)·δ(i)[r]"
+        assert run("--raw", "--expectation", "--nonormalize", case) == "1"
         case.write_text("def main(){ x:=flip(1/2); return Marginal(x+x); }", encoding="utf-8")
-        assert run(case) == "δ(1/2·δ(0)+1/2·δ(2))"
+        assert run(case) == "p[r] = δ(1/2·δ(0)+1/2·δ(2))[r]"
         case.write_text("def main() ⇒ sample(Marginal(flip(1/2)+flip(1/2)));", encoding="utf-8")
         assert run("--success", case) == "1/4·δ(0)+1/2·δ(1)+1/4·δ(2)"
+        case.write_text("def affine(x:ℝ){ y:=x+2; return (x,y); }\n"
+                        "def pick(x:ℝ,y:ℝ){ return y; }", encoding="utf-8")
+        assert run(case) == ("affine:\np[x',y|x] = δ(x)[x']·δ(x+2)[y]\n"
+                             "pick:\np[y'|x,y] = δ(y)[y']")
+        case.write_text("def main(x:ℝ){ observe(x>0); return x; }", encoding="utf-8")
+        assert run(case) == "p[x'|x] = ([0<x])·δ(x)[x']\nPr[error|x] = [x≤0]"
+        case.write_text("def main(p:ℝ){ return flip(p); }", encoding="utf-8")
+        assert run(case) == ("p[r|p] = ([0≤p∧p≤1]·(-p+1))·δ(0)[r]+([0≤p∧p≤1]·p)·δ(1)[r]"
+                             "\nPr[error|p] = [p<0∨1<p]")
+        case.write_text("def main(x:ℝ){ return uniform(0,x); }", encoding="utf-8")
+        assert run(case) == ("p[r|x] = if 0≤x then if x=0 then δ(0)[r] else "
+                             "([0≤r∧r≤x]·x⁻¹)·λ[r] else 0\nPr[error|x] = [x<0]")
+        assert run("--raw-error", case) == "[x<0]"
+        uniform_mean = run("--raw", "--expectation", case)
+        assert "x·(1/2)" in uniform_mean and "∫" not in uniform_mean
+        uniform_cdf = run("--raw", "--cdf", case)
+        assert "if x=0 then [0≤r]" in uniform_cdf and "∫" not in uniform_cdf
+        case.write_text("def main(x:ℝ){ assert(x>0); return uniform(0,x); }", encoding="utf-8")
+        assert run(case) == "p[r|x] = if 0<x then ([0≤r∧r≤x]·x⁻¹)·λ[r] else 0\nPr[error|x] = [x≤0]"
+        case.write_text("def main(x:ℝ){ return uniform(0,1/x); }", encoding="utf-8")
+        assert run(case) == "p[r|x] = if 0<x then ([0≤r∧r≤x⁻¹]·x)·λ[r] else 0\nPr[error|x] = [x≤0]"
+        assert run("--raw-error", case) == "[x≤0]"
+        case.write_text("def main(x:ℝ){ if flip(1/2) { assert(x>0); } return uniform(0,1); }", encoding="utf-8")
+        assert run("--raw-error", case) == "[x≤0]·(1/2)"
+        case.write_text("def main(a:ℝ,b:ℝ){ y:=gauss(a,b); return y; }", encoding="utf-8")
+        gaussian = run(case)
+        assert gaussian.startswith("p[y|a,b] = if 0≤b then if b=0 then δ(a)[y] else ")
+        assert "exp(" in gaussian and gaussian.endswith("·λ[y] else 0\nPr[error|a,b] = [b<0]")
+        assert "∫" not in gaussian
+        assert run("--expectation", case) == "𝔼[y|¬error,a,b] = if 0≤b then a else 0\nPr[error] = [b<0]"
+        assert "if b=0 then [a≤y]" in run("--raw", "--cdf", case)
+        assert run("--expectation", "test/binomial2.psi") == (
+            "𝔼[r|¬error,p] = if 0≤p∧p≤1 then 3·p else 0\nPr[error] = [p<0∨1<p]")
+        tail = "test/exponential2.psi"
+        assert run("--raw-error", tail) == "[β≤0]"
+        assert run("--raw", "--expectation", tail) == "if 0<β then [0<X]·exp(-β·X)+[X≤0] else 0"
+        tail_cdf = run("--raw", "--cdf", tail)
+        assert "0≤r∧r<1" in tail_cdf and "[1≤r]" in tail_cdf and "∫" not in tail_cdf
+        case.write_text("def main(p:ℝ){ return if flip(p) { 5 } else { 7 }; }", encoding="utf-8")
+        choice = run(case)
+        masses = run("--pmf", case)
+        assert "[r=7]" in masses and "[r=5]" in masses and "δ" not in masses
+        assert choice.startswith("p[r|p] = if 0≤p∧p≤1 then ")
+        assert "δ(7)[r]" in choice and "δ(5)[r]" in choice and "∫" not in choice
+        case.write_text("def main(x:ℝ){ observe(x>0); return uniform(0,1); }", encoding="utf-8")
+        assert run("--raw-error", case) == "[x≤0]"
+        assert run("--nonormalize", "--raw-error", case) == "0"
+        square = "test/cobserveSquare2.psi"
+        assert run("--raw", square) == "1/2·δ(-1)[x]+1/2·δ(1)[x]"
+        assert run("--raw", "--pmf", square) == "1/2·[x=-1]+1/2·[x=1]"
+        assert "exp(" in run("--nonormalize", "--raw", square)
+        # A zero derivative at c=0 leaves the observation undefined. Keep
+        # the domain explicit in both the returned measure and error mass.
+        symbolic = "test/cobserveSquareArgument.psi"
+        roots = "1/2·δ(-sqrt(c))[x]+1/2·δ(sqrt(c))[x]"
+        assert run("--raw", symbolic) == f"guard(c≠0,if 0<c then {roots} else 0)"
+        assert run("--raw-error", symbolic) == "guard(c≠0,[c≤0])"
+        fixed = "test/qsym/cobserve-fixed-input.psi"
+        assert run("--raw", fixed) == f"guard(c≠0,if 0<c∧c≤4 then {roots} else 0)"
+        assert run("--raw-error", fixed) == "guard(c≠0,[c≤0∨4<c])"
+        assert run("--raw", "--expectation", fixed) == "guard(c≠0,0)"
+        fixed_cdf = run("--raw", "--cdf", fixed)
+        assert fixed_cdf.startswith("guard(c≠0,if 0<c∧c≤4 then ")
+        assert "[-sqrt(c)≤x]" in fixed_cdf and "[sqrt(c)≤x]" in fixed_cdf
 
 
 if __name__ == "__main__":

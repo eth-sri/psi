@@ -426,7 +426,7 @@ def check_case(psi, qsym, path, observations, check_lean):
             normal = checked([psi, "--success", "--lean", proof, path])
             if normal != checked([psi, "--success", path]):
                 raise ValueError("enabling proof export changed the normal form")
-            if path.stem.startswith("retry") and normal not in (["δ((7:ℝ))"], ["δ(7)"]):
+            if path.stem.startswith("retry") and normal not in (["δ(7:ℝ)"], ["δ(7)"]):
                 raise ValueError(f"expected the point mass at 7, got {normal}")
             if path.stem in {"cobserve-retry-callback", "recursive-closure-exit"} and any(op in normal[0] for op in ("μ", "∫", "bindD(", "maskedGraphD(")):
                 raise ValueError(f"expected a finite atomic distribution, got {normal}")
@@ -469,7 +469,9 @@ OPEN_OBSERVATIONS = {
 
 def check_open_observation(psi, qsym, path, positive_mass):
     term, = checked([psi, "--emit-qsym", path], cwd=ROOT)
-    normal, = checked([psi, path], cwd=ROOT)
+    normal, error = checked([psi, path], cwd=ROOT)
+    if not normal.startswith("p[x|c] = guard(c≠0,") or not error.startswith("Pr[error|c] = guard(c≠0,"):
+        raise ValueError(f"expected a guarded law and error for the open kernel, got {normal}, {error}")
     if any(op in normal for op in ("∫", "bindD(", "maskedGraphD(")):
         raise ValueError(f"expected explicit inverse branches in the open kernel, got {normal}")
     at = lambda value: f"({term})(({value}:ℝ))"
@@ -504,7 +506,7 @@ def check_symbolic_parameters(psi, qsym):
     path = ROOT / "test" / "liftSymbolic.psi"
     term, = checked([psi, "--emit-qsym", path], cwd=ROOT)
     normal, = checked([qsym], term + "\n")
-    if not re.fullmatch(r"λ\(\w+:ℝ\)\. δ\((?:6|\(6:ℝ\))\)", normal):
+    if not re.fullmatch(r"λ\(\w+:ℝ\)\. δ\(6(?::ℝ)?\)", normal):
         raise ValueError(f"expected the constant third derivative of x³, got {normal}")
 
     # PSI ?rate, the literal's rate and its sym_rate parameter are all distinct.

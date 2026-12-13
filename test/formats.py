@@ -48,7 +48,7 @@ def check_formats():
         assert all(token in text for token in tokens), (target, text)
 
     assert "cannot represent" in run("--python", expression="λ(x:ℝ). x\n", error=True)
-    mixed = "Λ(t:ℝ). [0≤t∧t≤1]·λ[t]+δ((1:ℝ))[t]\n"
+    mixed = "Λ(t:ℝ). [0≤t∧t≤1]·λ[t]+δ(1:ℝ)[t]\n"
     assert "mixed measure" in run("--python", expression=mixed, error=True)
 
     check_python(ROOT / "test/add_uniform.psi", "z", [(-1, 0), (0.25, 0.25), (1, 1), (1.75, 0.25), (3, 0)])
