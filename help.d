@@ -6,10 +6,13 @@ import util : tryImport;
 enum helpText = `PSI with the qsym distribution backend
 Usage: psi [OPTION]... FILE.psi...
 
-With a main function, print its simplified qsym translation. Otherwise,
-translate each top-level function in source order.
+Print the joint result with named coordinates and any error probability.
+Normalize main by the mass surviving observations. If normalization would
+leave an unresolved law, show the unnormalized outcomes explicitly.
+Without main, report each top-level function in source order.
 
---pdf                show the PSI result with named coordinates and error mass
+--pdf                request the full named result even for unresolved laws
+--pmf                show masses on discrete support using indicator functions
 --expectation        compute the conditional expectation of numeric results
 --cdf                compute the joint cumulative distribution function
 --nonormalize        leave the result query unnormalized
@@ -29,8 +32,9 @@ translate each top-level function in source order.
 --plot-file=FILE     write the plot to FILE
 
 --emit-qsym, --qsym   print the type-checked qsym input before simplification
+--outcomes           show the unnormalized qsym law with final atoms collected
 --presentation       show the exact qsym presentation before collecting final atoms
---lean FILE          write the simplification certificate for a single entry
+--lean FILE          certify --presentation and display --outcomes by default
 --success            keep the successful outcomes of a nullary PSI program
 --error-mass         compute the mass of its error outcomes
 --stages             return a function of the finite unfolding depth

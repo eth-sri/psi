@@ -23,12 +23,15 @@ import util.terminal : isATTy;
 static this(){ astopt.importPath ~= buildPath(dirName(file.thisExePath),"library"); }
 
 private struct Command{
-	bool emitSource, presentation, jsonErrors, dexpr, successOnly, errorOnly, stages;
-	bool expectation, cdf, raw, rawError, noNormalize, pdf;
+	bool emitSource, presentation, outcomes, jsonErrors, dexpr, successOnly, errorOnly, stages;
+	bool expectation, cdf, raw, rawError, noNormalize, pdf, pmf;
 	ulong samples;
 	IntegrationLevel integration;
 	Formats formats;
-	bool query() const { return expectation||cdf||raw||rawError||noNormalize||pdf; }
+	bool query() const { return expectation||cdf||raw||rawError||noNormalize||pdf||pmf; }
+	bool translation() const {
+		return emitSource||presentation||outcomes||successOnly||errorOnly||stages||leanPath.length;
+	}
 	string leanPath;
 	string[] summarize, files;
 }
@@ -45,9 +48,9 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 		simulate(entry,cmd.samples,cmd.expectation,cmd.cdf,cmd.raw,cmd.rawError);
 		return;
 	}
-	if(cmd.query()||cmd.formats.active()&&!cmd.successOnly&&!cmd.errorOnly){
+	if(!cmd.translation()){
 		writeln(queryResult(entry,cmd.expectation,cmd.cdf,cmd.raw,cmd.rawError,
-			cmd.noNormalize,cmd.formats,path,cmd.integration));
+			cmd.noNormalize,cmd.formats,path,cmd.integration,!cmd.query()&&!cmd.formats.active(),cmd.pmf));
 		return;
 	}
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
@@ -139,6 +142,7 @@ int main(string[] args){
 				case "--integratedeltas": cmd.integration=IntegrationLevel.deltas; break;
 				case "--expectation": cmd.expectation=true; break;
 				case "--pdf": cmd.pdf=true; break;
+				case "--pmf": cmd.pmf=true; break;
 				case "--cdf": cmd.cdf=true; break;
 				case "--raw": cmd.raw=true; break;
 				case "--raw-error": cmd.rawError=true; break;
@@ -152,6 +156,7 @@ int main(string[] args){
 				case "--dexpr": cmd.dexpr=true; break;
 				case "--stages": cmd.stages=true; break;
 				case "--presentation": cmd.presentation=true; break;
+				case "--outcomes": cmd.outcomes=true; break;
 				case "--success": cmd.successOnly=true; break;
 				case "--error-mass": cmd.errorOnly=true; break;
 				case "--lean":
@@ -175,15 +180,20 @@ int main(string[] args){
 			}
 		}
 		astopt.deferIntegration=cmd.integration!=IntegrationLevel.full;
+		if(cmd.pmf)
+			enforce(!cmd.pdf&&!cmd.cdf&&!cmd.expectation&&!cmd.rawError&&!cmd.samples&&!cmd.formats.active(),
+				"--pmf requires a discrete PSI query without another result view or external format");
 		enforce(!(cmd.raw&&cmd.rawError),"choose one of --raw and --raw-error");
 		enforce(!(cmd.cdf&&cmd.expectation),"choose one of --cdf and --expectation");
 		enforce(!cmd.formats.plotFile.length||cmd.files.length==1,"--plot-file requires a single PSI input");
 		if(cmd.samples) enforce(!cmd.formats.active()&&!cmd.noNormalize&&!astopt.deferIntegration,
 			"simulation requires normalized sampling without a symbolic output format");
 		if(cmd.query()||cmd.samples)
-			enforce(!cmd.leanPath.length&&!cmd.emitSource&&!cmd.successOnly&&!cmd.errorOnly&&
-				!cmd.stages&&!cmd.dexpr&&!cmd.presentation&&!cmd.summarize.length,
+			enforce(!cmd.translation()&&!cmd.dexpr&&!cmd.summarize.length,
 				"choose a PSI result query or a qsym translation view");
+		if(cmd.outcomes)
+			enforce(!cmd.presentation&&!cmd.emitSource&&!cmd.dexpr&&!cmd.formats.active()&&!cmd.summarize.length,
+				"--outcomes requires the collected qsym view");
 		if(cmd.formats.active()) enforce(!cmd.emitSource&&!cmd.presentation&&!cmd.summarize.length,
 			"external formats require a simplified result");
 		enforce(!(cmd.successOnly&&cmd.errorOnly),"choose one of --success and --error-mass");
