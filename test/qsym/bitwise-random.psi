@@ -1,0 +1,6 @@
+def bit(a:ℤ,b:ℤ):ℤ{ return a ⊕ b; }
+
+def main(){
+    n := uniformInt(-2,1);
+    return bit(n,3); // expected: 1/4·δ(-3)[r]+1/4·δ(-4)[r]+1/4·δ(3)[r]+1/4·δ(2)[r]
+}

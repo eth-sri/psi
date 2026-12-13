@@ -298,6 +298,7 @@ mixin template QExpressions(){
 				}
 			}
 			if(!builtin) if(auto d=finiteTailCall(c,env)) return d;
+			if(!builtin) if(auto d=bitwiseCall(c,env)) return d;
 			auto ft=cast(FunTy)c.e.type;
 			enforce(ft !is null,text("qsym cannot apply ",c.e," at ",c.loc));
 			auto chart=inferredSource(c.arg,env);
@@ -385,6 +386,36 @@ mixin template QExpressions(){
 		throw new Exception(text("unsupported qsym expression ",e.kind," at ",e.loc));
 	}
 
+	// Specialize direct integer helpers at their actual operands. Only use
+	// this for nonrecursive bodies and keep the ordinary call-by-value bind
+	// even when the resulting kernel does not mention all its arguments.
+	private string bitwiseCall(CallExp call,Env env){
+		auto id=cast(Identifier)call.e;
+		if(!id || !id.meaning || call.isSquare || call.arg in methodOperands) return null;
+		auto fd=cast(FunctionDef)id.meaning.canonicalSource;
+		if(!fd || fd in env || !fd.body_ || fd.isSquare || fd.context || fd.isConstructor ||
+				fd.capturedDecls.length || !fd.params.length) return null;
+		auto tuple=cast(TupleExp)call.arg;
+		if(fd.isTuple && !tuple) return null;
+		auto args=fd.isTuple ? tuple.e : [call.arg];
+		if(args.length!=fd.params.length) return null;
+		bool bits;
+		if(containsInScope(fd.body_,(Expression e){
+			if(cast(BitAndExp)e || cast(BitOrExp)e || cast(BitXorExp)e ||
+					cast(BitAndAssignExp)e || cast(BitOrAssignExp)e || cast(BitXorAssignExp)e) bits=true;
+			return !!cast(CallExp)e;
+		}) || !bits) return null;
+		IntegerBound[] inputs;
+		foreach(i,p;fd.params){
+			if(p.vtype !is ℕt() && p.vtype !is ℤt()) return null;
+			IntegerBound n;
+			if(!integerSupport(args[i],env,n) || n.first!=n.last) return null;
+			inputs~=n;
+		}
+		auto fn=functionValue(fd,env,false,false,GenericClosure.init,inputs);
+		return bindAs(call.arg,fd.ftype.dom,env,(v)=>"("~fn~")("~v~")");
+	}
+
 	// Arithmetic right shift reaches 0 or -1. At that point all remaining
 	// bits equal the sign bit, including for operands of opposite signs.
 	private string bitwiseValue(string op,string left,string right){
@@ -448,6 +479,11 @@ mixin template QExpressions(){
 		}
 		if(cast(BitAndExp)b || cast(BitOrExp)b || cast(BitXorExp)b){
 			auto op=cast(BitAndExp)b?"∧":cast(BitOrExp)b?"∨":"≠";
+			IntegerBound fixed;
+			if(integerSupport(b,env,fixed) && fixed.first==fixed.last){
+				if(b.type is Bool()) return point(fixed.first==0?"false":"true");
+				return point(text("(",fixed.first,":",typeName(b.type,env),")"));
+			}
 			auto value=bitwiseValue(op,x,y);
 			if(b.type is Bool()) value="("~value~"≠0)";
 			if(b.type is ℕt()) value="floorN("~value~")";
@@ -524,6 +560,18 @@ mixin template QExpressions(){
 		if(staticNatural(e,env,n)){
 			bound=IntegerBound(BigInt(n),BigInt(n));
 			return true;
+		}
+		if(cast(BitAndExp)e || cast(BitOrExp)e || cast(BitXorExp)e){
+			auto b=cast(ABinaryExp)e;
+			IntegerBound x,y;
+			if(b.e1 !in methodOperands && b.e2 !in methodOperands &&
+					integerSupport(b.e1,env,x) && x.first==x.last &&
+					integerSupport(b.e2,env,y) && y.first==y.last){
+				auto value=cast(BitAndExp)b ? x.first & y.first :
+					cast(BitOrExp)b ? x.first | y.first : x.first ^ y.first;
+				bound=IntegerBound(value,value,e);
+				return true;
+			}
 		}
 		if(e.type is Bool()){
 			bound=IntegerBound(BigInt(0),BigInt(1),e);

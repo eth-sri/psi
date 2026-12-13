@@ -538,7 +538,7 @@ final class Translator {
     // Expanding mutually recursive declarations builds nested fixed points in
     // lexical scope, so a closure can still refer to the outer approximation.
     string functionValue(FunctionDef fd, Env env, bool enter = false, bool external = false,
-                         GenericClosure source = GenericClosure.init) {
+                         GenericClosure source = GenericClosure.init, IntegerBound[] inputs = null) {
         if (auto bound = fd in env) {
             if (*bound in templates)
                 throw new Exception(text("first-class type abstraction needs a concrete instantiation at ", fd.loc));
@@ -564,6 +564,8 @@ final class Translator {
             inner[p] = fd.isTuple && fd.params.length == 1 ? "get(" ~ arg ~ ",0)"
                                                           : argAt(arg, i, fd.params.length);
         }
+        foreach (i, bound; inputs) drawBounds[inner[fd.params[i]]] = bound;
+        scope(exit) foreach (i; 0 .. inputs.length) drawBounds.remove(inner[fd.params[i]]);
         if (source.function_ && fd.params.length == 1 && !fd.isTuple)
             inferredSources[arg] = source;
         scope(exit) inferredSources.remove(arg);
@@ -576,8 +578,9 @@ final class Translator {
         if (auto distribution = sampledRetry(fd, inner, self))
             return enter ? distribution : "(λ(" ~ arg ~ ":" ~ dom ~ ")." ~ distribution ~ ")";
         auto body = external && fd.params.length ? fixedInputBody(fd, inner, self) : functionBody(fd, inner);
-        // Recursive invocations may supply different distributions.
-        if (recursive[self] && arg in inferredSources) {
+        // Recursive invocations may supply different arguments.
+        if (recursive[self] && (inputs.length || arg in inferredSources)) {
+            foreach (i; 0 .. inputs.length) drawBounds.remove(inner[fd.params[i]]);
             inferredSources.remove(arg);
             body = functionBody(fd, inner);
         }

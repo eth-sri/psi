@@ -3,7 +3,6 @@
 add_uniform_with_counter.psi
 array4.psi
 arrayCellUpdate2D.psi
-bitwiseOps.psi
 cobserveIndependent.psi
 constraints.psi
 datMethodCall2.psi
