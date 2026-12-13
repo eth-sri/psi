@@ -18,13 +18,11 @@ hmm.psi
 inferError2.psi
 inferExpectation.psi
 list.psi
-methods.psi
 more_or_less_simple_trueskill.psi
 mult_gauss.psi
 mult_gauss_uniform.psi
 negstddev.psi
 nestedarray.psi
-nonUnitNoReturn.psi
 nonlinear2.psi
 polygon.psi
 polygon2.psi

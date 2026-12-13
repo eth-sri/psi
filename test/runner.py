@@ -31,7 +31,7 @@ if path.stem == "warning":
     print("unexpected warning", file=sys.stderr)
 if path.stem == "extra":
     print("unexpected output")
-if path.stem in {"series", "nested", "constant", "partial", "guarded", "axis", "fixed"}:
+if path.stem in {"series", "nested", "constant", "partial", "guarded", "axis", "fixed", "closure", "openbody"}:
     print(path.read_text(encoding="utf-8").split("expected: ")[1])
     sys.exit(0)
 if path.stem == "residual":
@@ -110,6 +110,9 @@ return x; // expected: different legacy spelling
     case("guarded.psi", "// expected: guard(c≠0,massD(d))")
     case("axis.psi", "// expected: δ(3)[μ]")
     assert "passed: 1" in run("axis.psi")
+    case("closure.psi", "// expected: δ(λ(x:ℝ). δ(x))[f]")
+    assert "passed: 1" in run("closure.psi")
+    case("openbody.psi", "// expected: δ(λ(x:ℝ). massD(d))[f]")
     case("fixed.psi", "// expected: μ₀(d:Distribution(ℝ)). d")
     case("nested.psi", "// expected: ∑(i:ℕ). (∑(j:ℕ). f(i,j))·δ(i)[x]")
     case("constant.psi", "// expected: ∑(i:ℕ). (1/2)^i·δ(3)[x]")
@@ -123,7 +126,7 @@ return x; // expected: different legacy spelling
     case("badfile.psi", "// compilation error")
     case("typo.psi", "// qsym expect: 1")
     report = run("--timeout=1", "--bad", status=1)
-    assert "regressions: 19" in report and "test/qsym/a.psi" not in report, report
+    assert "regressions: 20" in report and "test/qsym/a.psi" not in report, report
     for message in ("expected 2", "timed out", "residual operation", "duplicate",
                     "unknown view", "expected a source error", "unexpected warning",
                     "unexpected error on line 3", "missing errors on lines", "expected different",

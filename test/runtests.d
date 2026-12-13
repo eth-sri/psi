@@ -128,6 +128,9 @@ bool residual(string output) {
 	// to scan its body and reject unevaluated definedness queries.
 	auto domain = output.matchFirst(regex(`^guard\([\p{L}_][\w']*≠0,`));
 	if (!domain.empty && output[$-1]==')') output = output[domain.hit.length..$-1];
+	// A program may return a function as its value. Accept its binder
+	// only directly inside an atom, scanning the entire body as usual.
+	if (output.startsWith("δ(λ(")) output = output["δ(λ".length..$];
 	// λ[x] denotes Lebesgue measure, which is valid in a closed density.
 	return !output.matchFirst(regex(`[∫∑∏⊥]|(?:λ|μ₀?|\b(?:fix|sumD|bindD|massD|maskedGraphD|defined|undefined|guard|seq|domain))\s*\(`)).empty;
 }
