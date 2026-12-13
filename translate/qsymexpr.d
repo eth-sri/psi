@@ -110,9 +110,21 @@ mixin template QExpressions(){
 			if(cast(LiteralExp)e && staticNatural(e,env,n)) naturalArguments[v]=n;
 			return k(v);
 		}
-		if(auto call=cast(CallExp)observationOperand(e)) if(isPreludeCall(call)=="uniformInt")
-			if(auto result=finiteUniform(call,env,k)) return result;
+		if(thresholdDraws.length) if(auto call=cast(CallExp)observationOperand(e))
+			if(auto law=call in thresholdDraws) return bindThreshold(*law,k);
 		auto d=expr(e,env);
+		// Refine the successful continuation only. The key is its fresh SSA
+		// value, so reassignment cannot inherit a previous draw's support.
+		IntegerBound bound;
+		if((e.type is ℕt() || e.type is ℤt()) && integerSupport(e,env,bound)){
+			if(e.type is ℕt() && bound.first<0) bound.first=0;
+			if(bound.first>bound.last) return sequence(d,typeName(e.type,env),answerType,k);
+			return sequence(d,typeName(e.type,env),answerType,(string v){
+				drawBounds[v]=bound;
+				scope(exit) drawBounds.remove(v);
+				return k(v);
+			});
+		}
 		return sequence(d,typeName(e.type,env),answerType,k);
 	}
 
@@ -285,6 +297,7 @@ mixin template QExpressions(){
 					return liftRaw(raw,"𝔹");
 				}
 			}
+			if(!builtin) if(auto d=finiteTailCall(c,env)) return d;
 			auto ft=cast(FunTy)c.e.type;
 			enforce(ft !is null,text("qsym cannot apply ",c.e," at ",c.loc));
 			auto chart=inferredSource(c.arg,env);
@@ -392,9 +405,12 @@ mixin template QExpressions(){
 		if(cast(CatExp)b){
 			if(b.e1.type is unit) return point(r);
 			if(b.e2.type is unit) return point(l);
-			if(auto target=cast(ArrayTy)b.type)
+			if(auto target=cast(ArrayTy)b.type){
+				if(emptyArray(b.e1)) return point(coerceValue(r,b.e2.type,target,env));
+				if(emptyArray(b.e2)) return point(coerceValue(l,b.e1.type,target,env));
 				return point(arrayConcat(arrayCoercion(l,b.e1.type,target,env),
 					arrayCoercion(r,b.e2.type,target,env),typeName(target.next,env)));
+			}
 			auto lhs=b.e1.type.isTupleTy, rhs=b.e2.type.isTupleTy;
 			if(lhs && rhs){
 				string[] items;
@@ -426,7 +442,10 @@ mixin template QExpressions(){
 			return t is Bool()?coerceValue(v,t,ℕt(),env):v;
 		}
 		auto x=number(l,b.e1.type), y=number(r,b.e2.type);
-		if(cmp) return point("("~x~cmp~y~")");
+		if(cmp){
+			if(auto known=arraySizeComparison(b.e1,b.e2,cmp,env)) return point(known);
+			return point("("~x~cmp~y~")");
+		}
 		if(cast(BitAndExp)b || cast(BitOrExp)b || cast(BitXorExp)b){
 			auto op=cast(BitAndExp)b?"∧":cast(BitOrExp)b?"∨":"≠";
 			auto value=bitwiseValue(op,x,y);
@@ -480,47 +499,101 @@ mixin template QExpressions(){
 	private struct IntegerBound {
 		import qsym.number : BigInt;
 		BigInt first, last;
-		string key;
-		string term(){ return key?key:text(first); }
+		Expression operand;
 	}
 
 	private IntegerBound[string] drawBounds;
 
-	private bool integerBound(Expression e, Env env, bool lower, out IntegerBound bound){
+	private enum Rounding { exact, down, up }
+
+	private bool integerBound(Expression e,Env env,bool lower,out IntegerBound bound){
+		return integerSupport(e,env,bound,lower?Rounding.up:Rounding.down);
+	}
+
+	// Bound integer-valued operands before expanding a finite sampler. A
+	// nonconstant operand must still be evaluated, even for a singleton
+	// range: it can fail, and different uses must see the same draw.
+	private bool integerSupport(Expression e, Env env, out IntegerBound bound, Rounding rounding=Rounding.exact){
 		import qsym.number : BigInt;
 		e=observationOperand(e);
-		if(auto id=cast(Identifier)e){
-			auto v=splitValue(id.meaning,env);
-			if(auto support=v in drawBounds){
-				bound=*support;
-				return true;
-			}
+		if(auto id=cast(Identifier)e) if(auto support=splitValue(id.meaning,env) in drawBounds){
+			bound=IntegerBound(support.first,support.last,e);
+			return true;
+		}
+		size_t n;
+		if(staticNatural(e,env,n)){
+			bound=IntegerBound(BigInt(n),BigInt(n));
+			return true;
+		}
+		if(e.type is Bool()){
+			bound=IntegerBound(BigInt(0),BigInt(1),e);
+			return true;
+		}
+		if(auto c=cast(CallExp)e){
+			auto name=isPreludeCall(c);
+			auto args=cast(TupleExp)observationOperand(c.arg);
+			IntegerBound l,r;
+			if(name=="uniformInt" && args && args.e.length==2 &&
+					integerBound(args.e[0],env,true,l) && integerBound(args.e[1],env,false,r) && l.first<=r.last)
+				bound=IntegerBound(l.first,r.last,e);
+			else if(name=="binomial" && args && args.e.length==2 && integerSupport(args.e[0],env,l) && l.last>=0)
+				bound=IntegerBound(BigInt(0),l.last,e);
+			else if(name=="categorical"){
+				auto fields=tupleFields(c.arg.type,env);
+				if(!fields || !fields.length) return false;
+				bound=IntegerBound(BigInt(0),BigInt(fields.length-1),e);
+			}else return false;
+			return true;
+		}
+		IntegerBound l,r;
+		if(auto a=cast(TypeAnnotationExp)e) if(integerSupport(a.e,env,l)){
+			// Keep the conversion itself: narrowing may reject a branch.
+			bound=IntegerBound(l.first,l.last,e);
+			return true;
+		}
+		if(auto u=cast(UMinusExp)e) if(integerSupport(u.e,env,l)){
+			bound=IntegerBound(-l.last,-l.first,l.operand?e:null);
+			return true;
+		}
+		auto b=cast(ABinaryExp)e;
+		if(b && (cast(SubExp)b || cast(AddExp)b) && integerSupport(b.e1,env,l) && integerSupport(b.e2,env,r)){
+			auto operand=l.operand || r.operand ? e : null;
+			bound=cast(SubExp)b ? IntegerBound(l.first-r.last,l.last-r.first,operand)
+				: IntegerBound(l.first+r.first,l.last+r.last,operand);
+			return true;
 		}
 		BigInt value;
-		size_t n, m;
 		auto f=cast(FieldExp)e;
-		auto b=cast(ABinaryExp)e;
-		if(staticNatural(e,env,n)) value=n;
-		else if(b && (cast(SubExp)b || cast(AddExp)b) && staticNatural(b.e1,env,n) && staticNatural(b.e2,env,m))
-			value=cast(SubExp)b?BigInt(n)-m:BigInt(n)+m;
-		else if(f && !f.f.meaning && f.f.name=="length" && cast(Identifier)f.e &&
+		ArraySizes sizes;
+		if(f && !f.f.meaning && f.f.name=="length" && cast(Identifier)f.e &&
+				cast(ArrayTy)f.e.type && arraySizeRange(f.e,env,sizes)){
+			bound=IntegerBound(BigInt(sizes.first),BigInt(sizes.last),e);
+			return true;
+		}
+		if(f && !f.f.meaning && f.f.name=="length" && cast(Identifier)f.e &&
 				splitValue((cast(Identifier)f.e).meaning,env) && f.e.type.isTupleTy)
 			value=f.e.type.isTupleTy.length;
 		else{
 			auto scalar=observedScalar(e,env);
 			if(!scalar.constant) return false;
-			auto r=scalar.value;
-			value=r.numerator/r.denominator;
-			if(!r.integral){
-				if(lower && r.numerator>0) ++value;
-				if(!lower && r.numerator<0) --value;
+			auto q=scalar.value;
+			value=q.numerator/q.denominator;
+			if(!q.integral){
+				if(rounding==Rounding.exact) return false;
+				if(rounding==Rounding.up && q.numerator>0) ++value;
+				if(rounding==Rounding.down && q.numerator<0) --value;
 			}
 		}
 		bound=IntegerBound(value,value);
 		return true;
 	}
 
-	private string finiteUniform(CallExp call, Env env, string delegate(string) k=null){
+	private string withIntegerBound(IntegerBound bound,Env env,string delegate(string) k){
+		if(!bound.operand) return k(text(bound.first));
+		return bindValue(bound.operand,env,(v)=>k(bound.operand.type is Bool()?"["~v~"]":v));
+	}
+
+	private string finiteUniform(CallExp call, Env env){
 		import astopt : noCheck;
 		auto args=cast(TupleExp)observationOperand(call.arg);
 		if(!args || args.e.length!=2) return null;
@@ -531,24 +604,19 @@ mixin template QExpressions(){
 		// if no such assertion is available.
 		auto mayBeEmpty=lo.last>hi.first;
 		if(lo.first>hi.last || hi.last-lo.first>=maxFiniteAtoms || (mayBeEmpty && noCheck)) return null;
-		string[] atoms;
-		for(auto i=lo.first; i<=hi.last; ++i){
-			auto atom=text("δ((",i,":ℤ))");
-			if(i<lo.last) atom=text("(if ",lo.key,"≤",i," then ",atom," else zeroD(ℤ))");
-			if(i>hi.first) atom=text("(if ",i,"≤",hi.key," then ",atom," else zeroD(ℤ))");
-			atoms~=atom;
-		}
-		auto size=lo.key || hi.key ? text("(",hi.term,"-(",lo.term,")+1)") : text(atoms.length);
-		auto d=liftRaw(atoms.length==1?atoms[0]:text("scaleD(1/",size,",",addAtoms(atoms),")"),"ℤ");
-		if(mayBeEmpty) d=text("(if ",lo.term,"≤",hi.term," then ",d," else ",fault("ℤ"),")");
-		if(!k) return d;
-		// A dependent draw can use the first draw's support only while its
-		// bound value remains in scope. Assignments get new SSA values.
-		return sequence(d,"ℤ",answerType,(string v){
-			drawBounds[v]=IntegerBound(lo.first,hi.last,v);
-			scope(exit) drawBounds.remove(v);
-			return k(v);
-		});
+		return withIntegerBound(lo,env,(l)=>withIntegerBound(hi,env,(h){
+			string[] atoms;
+			for(auto i=lo.first; i<=hi.last; ++i){
+				auto atom=text("δ((",i,":ℤ))");
+				if(i<lo.last) atom=text("(if ",l,"≤",i," then ",atom," else zeroD(ℤ))");
+				if(i>hi.first) atom=text("(if ",i,"≤",h," then ",atom," else zeroD(ℤ))");
+				atoms~=atom;
+			}
+			auto size=lo.operand || hi.operand ? text("(",h,"-(",l,")+1)") : text(atoms.length);
+			auto d=liftRaw(atoms.length==1?atoms[0]:text("scaleD(1/",size,",",addAtoms(atoms),")"),"ℤ");
+			if(mayBeEmpty) d=text("(if ",l,"≤",h," then ",d," else ",fault("ℤ"),")");
+			return d;
+		}));
 	}
 
 	private string finiteCategorical(CallExp call, Env env){
@@ -577,13 +645,12 @@ mixin template QExpressions(){
 		import qsym.number : BigInt, Rational;
 		auto args=cast(TupleExp)observationOperand(call.arg);
 		if(!args || args.e.length!=2) return null;
-		auto size=observedScalar(args.e[0],env);
-		if(!size.constant || !size.value.small) return null;
-		auto n=size.value.integer;
-		if(n<0 || n>=maxFiniteAtoms) return null;
+		IntegerBound support;
+		if(!integerSupport(args.e[0],env,support) || support.last<0 ||
+			support.last>=maxFiniteAtoms || (support.first<0 && noCheck)) return null;
 		auto chance=observedScalar(args.e[1],env);
 		auto valid=chance.constant && chance.nonnegative && chance.value<=Rational(1);
-		string sample(string p){
+		string row(long n,string p){
 			string[] atoms;
 			// C(n,k+1) = C(n,k)*(n-k)/(k+1). Only include nonzero
 			// exponents, so p=0 and p=1 do not require evaluating 0^0.
@@ -595,12 +662,25 @@ mixin template QExpressions(){
 				atoms~=text("scaleD(",weight,",δ((",k,":ℕ)))");
 				choose=choose*(n-k)/(k+1);
 			}
-			auto d=liftRaw(addAtoms(atoms),"ℕ");
+			return addAtoms(atoms);
+		}
+		string sample(string n,string p){
+			// Select the row by its already evaluated count. Balanced tests
+			// keep nesting logarithmic even at the finite support limit.
+			string choose(long lo,long hi){
+				if(lo==hi) return row(lo,p);
+				auto m=(lo+hi)/2;
+				return text("(if ",n,"≤",m," then ",choose(lo,m)," else ",choose(m+1,hi),")");
+			}
+			auto d=liftRaw(choose(support.first<0?0:support.first.toLong(),support.last.toLong()),"ℕ");
+			if(support.first<0) d=text("(if 0≤",n," then ",d," else ",fault("ℕ"),")");
 			if(noCheck || valid) return d;
 			return "(if 0≤"~p~"∧"~p~"≤1 then "~d~" else "~fault("ℕ")~")";
 		}
-		if(valid) return sample("("~chance.value.toString~":ℝ)");
-		return bindAs(args.e[1],ℝ(),env,&sample);
+		return withIntegerBound(support,env,(n){
+			if(valid) return sample(n,"("~chance.value.toString~":ℝ)");
+			return bindAs(args.e[1],ℝ(),env,(p)=>sample(n,p));
+		});
 	}
 
     private struct CoinWeights {

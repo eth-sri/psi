@@ -6,7 +6,7 @@ module qsymarrays;
 // outside that length, so identical finite arrays have identical lookups.
 mixin template QArrays() {
     import ast.declaration : Declaration;
-    import ast.expression : Expression, FieldExp, ForExp, Identifier, IndexExp, VectorExp;
+    import ast.expression : Expression, FieldExp, ForExp, Identifier, IndexExp, TypeAnnotationExp, TypeAnnotationType, VectorExp;
     import ast.type : ArrayTy, VectorTy, ℕt, isSubtype;
     import std.conv : text;
 
@@ -36,6 +36,144 @@ mixin template QArrays() {
             return loc;
         }
         return ArrayLocation.init;
+    }
+
+    private static Expression arraySource(Expression e){
+        while(auto annotation=cast(TypeAnnotationExp)e){
+            if(annotation.annotationType!=TypeAnnotationType.annotation) break;
+            e=annotation.e;
+        }
+        return e;
+    }
+
+    private static bool emptyArray(Expression e){
+        auto vector=cast(VectorExp)arraySource(e);
+        return vector && !vector.e.length;
+    }
+
+    // Associate a length with the already evaluated SSA value, not its
+    // declaration. A branch with an unknown size invalidates a joined
+    // range. Only a singleton range may determine the loop trip count.
+    private struct ArraySizes {
+        size_t first,last;
+
+        void include(ArraySizes other){
+            import std.algorithm : min,max;
+            first=min(first,other.first);
+            last=max(last,other.last);
+        }
+    }
+    private ArraySizes[string] arraySizes;
+
+    private bool staticArraySize(Expression e, Env env, out size_t n){
+        ArraySizes range;
+        if(!arraySizeRange(e,env,range) || range.first!=range.last) return false;
+        n=range.first;
+        return true;
+    }
+
+    private bool arraySizeRange(Expression e, Env env, out ArraySizes sizes){
+        import ast.expression : CallExp, CatExp, TupleExp;
+        import ast.semantic_ : isPreludeSymbol;
+        e=arraySource(e);
+        if(auto id=cast(Identifier)e){
+            if(auto length=splitValue(id.meaning,env) in arraySizes){
+                sizes=*length;
+                return true;
+            }
+        }
+        if(auto fields=e.type.isTupleTy){
+            sizes=ArraySizes(fields.length,fields.length);
+            return true;
+        }
+        if(auto vector=cast(VectorExp)e){
+            sizes=ArraySizes(vector.e.length,vector.e.length);
+            return true;
+        }
+        if(auto cat=cast(CatExp)e){
+            ArraySizes l,r;
+            if(!arraySizeRange(cat.e1,env,l) || !arraySizeRange(cat.e2,env,r) || l.last>size_t.max-r.last)
+                return false;
+            sizes=ArraySizes(l.first+r.first,l.last+r.last);
+            return true;
+        }
+        auto call=cast(CallExp)e;
+        if(!call || call.isSquare || !cast(ArrayTy)e.type) return false;
+        auto callee=call.e;
+        if(auto inst=cast(CallExp)callee) if(inst.isSquare) callee=inst.e;
+        auto id=cast(Identifier)callee;
+        if(!id) return false;
+        // The checker's zero-filled one-argument array has no declaration.
+        auto args=cast(TupleExp)call.arg;
+        size_t n;
+        if(!id.meaning && id.name=="array"){
+            if(!staticNatural(call.arg,env,n)) return false;
+        }else if(isPreludeSymbol(id)!="array" || !args || args.e.length!=2 ||
+                 !staticNatural(args.e[0],env,n)) return false;
+        sizes=ArraySizes(n,n);
+        return true;
+    }
+
+    // Compare sums of array lengths after both operands have been evaluated.
+    // The lookup functions play no part in the size. Keep multiplicity and
+    // use SSA identities so two draws or two versions of an array cannot be
+    // identified just because their source text is the same.
+    private string arraySizeComparison(Expression left, Expression right, string cmp, Env env){
+        import ast.expression : AddExp, CatExp;
+        // A mutating method can change the receiver between two cached
+        // operands. Its final environment need not describe the left side.
+        if(left in methodOperands || right in methodOperands) return null;
+        struct Size {
+            ArrayLocation[] arrays;
+            size_t fixed;
+            bool add(size_t n){
+                if(n > size_t.max-fixed) return false;
+                fixed+=n;
+                return true;
+            }
+        }
+        bool length(Expression e, ref Size size){
+            e=arraySource(e);
+            if(auto cat=cast(CatExp)e)
+                return length(cat.e1,size) && length(cat.e2,size);
+            if(auto vec=cast(VectorExp)e) return size.add(vec.e.length);
+            if(auto fields=e.type.isTupleTy) return size.add(fields.length);
+            if(!cast(ArrayTy)e.type) return false;
+            auto loc=arrayLocation(e,env);
+            if(!loc.root) return false;
+            size.arrays~=loc;
+            return true;
+        }
+        bool sum(Expression e, ref Size size){
+            if(auto field=cast(FieldExp)e)
+                return field.f.name=="length" && !field.f.meaning && length(field.e,size);
+            if(auto add=cast(AddExp)e)
+                return sum(add.e1,size) && sum(add.e2,size);
+            size_t n;
+            return staticNatural(e,env,n) && size.add(n);
+        }
+        Size a,b;
+        if(!sum(left,a) || !sum(right,b) || !(a.arrays.length || b.arrays.length)) return null;
+        size_t common;
+        foreach(x;a.arrays) foreach(i,y;b.arrays) if(x==y){
+            b.arrays[i]=b.arrays[$-1];
+            b.arrays.length--;
+            common++;
+            break;
+        }
+        bool le=common==a.arrays.length && a.fixed<=b.fixed;
+        bool ge=!b.arrays.length && b.fixed<=a.fixed;
+        bool lt=le && a.fixed<b.fixed;
+        bool gt=ge && b.fixed<a.fixed;
+        if(cmp=="=" || cmp=="≠"){
+            if(le && ge) return cmp=="=" ? "true" : "false";
+            if(lt || gt) return cmp=="=" ? "false" : "true";
+        }
+        if(cmp=="≤" && (le || gt)) return le ? "true" : "false";
+        if(cmp=="≥" && (ge || lt)) return ge ? "true" : "false";
+        if(cmp=="<" && (lt || ge)) return lt ? "true" : "false";
+        if(cmp==">" && (gt || le)) return gt ? "true" : "false";
+        return null;
     }
 
     // A unit-step range starting at a nonnegative integer visits precisely
