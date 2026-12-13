@@ -37,6 +37,10 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
         program = translator.countedSum.posterior;
         translator.hasNormalizedDensity = true;
     }
+    if (normalize && translator.clippedPosterior.length) {
+        program = translator.clippedPosterior;
+        translator.hasNormalizedDensity = true;
+    }
     // The innovation variances prove the likelihood is strictly positive.
     // Its product still scales the original, unnormalized kernel.
     if (normalize && translator.gaussianPosterior.length) {

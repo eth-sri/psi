@@ -270,10 +270,9 @@ mixin template QConvolution() {
             return ContinuousLaw(Token.uniform,"0","1").distribution("t");
         if (auto law = independentReturnLaw(entry)) return law;
         if (auto law = conditionedGaussian(entry)) return law;
-        if (preferPushforward) return null;
-        auto law = monotoneUniform(entry);
+        auto law = preferPushforward ? null : monotoneUniform(entry);
         if (!law) law = piecewiseReturn(entry);
-        if (law) hasNormalizedDensity = true;
+        if (law && !clippedPosterior.length) hasNormalizedDensity = true;
         return law;
     }
 

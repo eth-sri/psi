@@ -2,7 +2,6 @@
 # --raw output. Remove each path when validating its inline expectation.
 array4.psi
 cobserveIndependent.psi
-constraints.psi
 datMethodCall2.psi
 dependence_example.psi
 diracObserve.psi

@@ -1,0 +1,13 @@
+def main(){
+    x := gauss(1,2);
+    if (x-2)*(x+2) < 0 {
+        x = x+3;
+    } else {
+        x = -1;
+    }
+    observe(x*x==1);
+    return x; // expected: δ(-1)[x]
+}
+// qsym success: Λ(x:ℝ). (1/2·erf(-3/2)-1/2·erf(1/2)+1)·δ(-1)[x]
+// qsym raw-error: 0
+// qsym expectation: -1

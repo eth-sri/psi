@@ -84,6 +84,9 @@ def check():
     assert run("--outcomes", mixed) == "1/4·δ(δ(5:ℝ))+1/2·δ(Λ(x:ℝ). 0)"
     assert run("--nointegrate", posterior).startswith("unnormalized outcomes[whichBox] = ")
     assert run("--raw", "--expectation", "--nonormalize", posterior) == "5/6"
+    assert run("--raw", "--nonormalize", "test/constraints.psi") == (
+        "(1/2·erf(3/2·sqrt(2))-1/2·erf(sqrt(2)))·δ(0)[x]")
+    assert run("--raw", "--cdf", "test/gaussianTailAtom.psi") == "[-1≤x]"
     assert run("--pmf", "test/stick.psi") == "p[r] = [r=2·log(2)-1]"
     assert run("--nonormalize", "test/constantAfterObservation.psi") == (
         "p[r] = 1/2·δ(log(2))[r]\nPr[error] = 1/4")

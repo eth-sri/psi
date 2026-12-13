@@ -29,21 +29,43 @@ struct MapBranch {
     QuadraticMap test; // test(x) < 0, or ≤ 0
     bool closed, split;
 
+    // For a positive Gaussian variance every nonempty open interval
+    // has positive mass. A quadratic with two distinct roots selects the
+    // interval between them, or its complement for a negative leading term.
+    string gaussianMass() {
+        if (!split || source != Token.gauss) return null;
+        string halfErf(string x) {
+            return text("(erf((",x,"-(",a,"))/sqrt((",Rational(2)*b,")))/2)");
+        }
+        auto q = test.quadratic, m = test.slope;
+        if (q.zero) {
+            if (m.zero) return null;
+            auto cdf = halfErf(text("(", -test.offset/m, ")"));
+            return text("(1/2",m < Rational(0) ? "-" : "+",cdf,")");
+        }
+        auto d = m*m - Rational(4)*q*test.offset;
+        if (d <= Rational(0)) return null;
+        auto center = -m/(q+q);
+        auto radius = text("sqrt((",d/(Rational(4)*q*q),"))");
+        auto upper = halfErf(text("(",center,")+",radius));
+        auto lower = halfErf(text("(",center,")-",radius));
+        auto inside = text("(",upper,"-",lower,")");
+        return q < Rational(0) ? "(1-" ~ inside ~ ")" : inside;
+    }
+
     string push(QuadraticMap f) {
         auto law = ContinuousLaw(source,text("(",a,")"),text("(",b,")"));
         string factor, extra;
         if (f.constant) {
-            if (!split || !test.quadratic.zero || test.slope.zero) return null;
             // Clipping a whole interval to a constant creates an atom.
-            auto cut = -test.offset / test.slope;
-            string cdf;
-            if (source == Token.gauss) {
-                cdf = text("((1+erf((",cut-a,")/sqrt((",Rational(2)*b,"))))/2)");
-            } else {
+            auto cdf = gaussianMass();
+            if (source == Token.uniform) {
+                if (!split || !test.quadratic.zero || test.slope.zero) return null;
+                auto cut = -test.offset/test.slope;
                 auto p = cut <= a ? Rational(0) : cut >= b ? Rational(1) : (cut-a)/(b-a);
-                cdf = text("(",p,":ℝ)");
+                cdf = text("(",test.slope < Rational(0) ? Rational(1)-p : p,":ℝ)");
             }
-            if (test.slope < Rational(0)) cdf = "(1-" ~ cdf ~ ")";
+            if (!cdf) return null;
             return text("scaleD(",cdf,",δ((",f.offset,":ℝ)))");
         }
         if (f.quadratic.zero) {
@@ -99,6 +121,8 @@ mixin template QPiecewise() {
     import qsympiecewise : QuadraticMap, MapBranch;
     import qsym.number : Rational;
     import samplefrom : Token;
+
+    string clippedPosterior;
 
     private string piecewiseReturn(FunctionDef entry) {
         alias Values = QuadraticMap[Declaration];
@@ -166,11 +190,27 @@ mixin template QPiecewise() {
             return result.offset.words <= 32 && result.slope.words <= 32 && result.quadratic.words <= 32;
         }
 
+        bool observed;
+        string posterior;
         string path(bool yes) {
+            bool rejected;
             values = null;
             branch = MapBranch.init;
             foreach (s; body[0..$-1]) {
                 auto e = unscopedStatement(s);
+                if (auto observation = cast(ObserveExp)e) {
+                    // On a continuous source a nonzero polynomial vanishes
+                    // only on a null set. Check this separately after each
+                    // branch has applied its assignments.
+                    auto eq = cast(EqExp)observationOperand(observation.e);
+                    QuadraticMap l, r;
+                    if (!branch.split || !eq || !read(eq.e1,l) || !read(eq.e2,r) ||
+                        l.reciprocal || r.reciprocal) return null;
+                    observed = true;
+                    auto p = l.plus(r.times(Rational(-1)));
+                    rejected |= !p.constant || !p.offset.zero;
+                    continue;
+                }
                 auto decision = cast(IteExp)e;
                 if (!decision) {
                     if (!updateCoordinate(e,values,&read)) return null;
@@ -216,11 +256,26 @@ mixin template QPiecewise() {
                 result = yes ? r : l;
             } else if (!read(expr,result)) return null;
             if (branch.source == Token.none || (!branch.split && result.quadratic.zero)) return null;
+            if (observed) {
+                if (rejected) return "zeroD(ℝ)";
+                if (!result.constant || !branch.gaussianMass()) return null;
+                posterior = text("δ((",result.offset,":ℝ))");
+            }
             return branch.push(result);
         }
         auto first = path(true);
-        if (!first || !branch.split) return first;
+        if (!first || (preferPushforward && !observed)) return null;
+        if (!branch.split) return first;
         auto second = path(false);
-        return second ? "addD(" ~ first ~ "," ~ second ~ ")" : null;
+        if (!second) return null;
+        if (observed) {
+            // Exactly one surviving branch, of strictly positive mass.
+            // Keep the mass in the source. Only the normalized observer
+            // may replace this kernel with a point of unit weight.
+            if ((first == "zeroD(ℝ)") == (second == "zeroD(ℝ)")) return null;
+            clippedPosterior = posterior;
+            return first == "zeroD(ℝ)" ? second : first;
+        }
+        return "addD(" ~ first ~ "," ~ second ~ ")";
     }
 }
