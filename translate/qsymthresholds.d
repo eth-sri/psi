@@ -16,12 +16,17 @@ mixin template QThresholds(){
 	private string[][string] thresholdValues;
 
 	// Only closed arithmetic may be erased along with the sampler.
-	private bool thresholdConstant(Expression e,out Rational value){
+	private bool thresholdConstant(Expression e,out Rational value,Rational[Declaration] captures=null){
 		e=observationOperand(e);
 		if(!e) return false;
+		if(captures.length) if(auto id=cast(Identifier)e){
+			for(auto d=id.meaning;d;d=d.splitFrom)
+				if(auto q=d in captures){ value=*q; return true; }
+			return false;
+		}
 		if(auto a=cast(TypeAnnotationExp)e){
 			auto f=isNumericTy(a.e.type), t=isNumericTy(a.type);
-			return f && f<=t && t<=NumericType.ℝ && thresholdConstant(a.e,value);
+			return f && f<=t && t<=NumericType.ℝ && thresholdConstant(a.e,value,captures);
 		}
 		if(auto lit=cast(LiteralExp)e){
 			auto n=observedScalar(lit,null);
@@ -30,13 +35,13 @@ mixin template QThresholds(){
 			return true;
 		}
 		if(auto minus=cast(UMinusExp)e){
-			if(!thresholdConstant(minus.e,value)) return false;
+			if(!thresholdConstant(minus.e,value,captures)) return false;
 			value= -value;
 			return true;
 		}
 		auto b=cast(ABinaryExp)e;
 		Rational l,r;
-		if(!b || !thresholdConstant(b.e1,l) || !thresholdConstant(b.e2,r)) return false;
+		if(!b || !thresholdConstant(b.e1,l,captures) || !thresholdConstant(b.e2,r,captures)) return false;
 		if(cast(AddExp)b) value=l+r;
 		else if(cast(SubExp)b) value=l-r;
 		else if(cast(MulExp)b) value=l*r;

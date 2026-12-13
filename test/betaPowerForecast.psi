@@ -1,0 +1,16 @@
+// The cube root has a Beta(6,1) prior. The two observations constrain
+// the same draw, so the next draw uses Beta(6,2) with evidence 1/7.
+def main(){
+    degree := 3;
+    x := beta(2,1);
+    p := x^(1/degree);
+    aliasP := p;
+    trial := flip(aliasP);
+    saved := trial;
+    outcome := 0;
+    observe(trial==outcome);
+    observe(!saved);
+    next := bernoulli(p);
+    return (saved,next,next); // expected: 1/4·δ(0)[saved]·δ(0)[next₁]·δ(0)[next₂]+3/4·δ(0)[saved]·δ(1)[next₁]·δ(1)[next₂]
+}
+// qsym success: 1/28·δ(false,false,false)+3/28·δ(false,true,true)

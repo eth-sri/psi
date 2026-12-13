@@ -25,33 +25,73 @@ mixin template QTrials() {
     private string trialLaw(FunctionDef fd) {
         auto body = fd.body_.s;
         if (trace || deferIntegration || body.length < 3) return null;
-        auto first = cast(DefineExp)unscopedStatement(body[0]);
         auto ret = cast(ReturnExp)unscopedStatement(body[$-1]);
-        if (!first || !ret || !ret.e) return null;
-        auto p = cast(Identifier)first.e1;
-        auto prior = cast(CallExp)observationOperand(first.e2);
-        if (!p || !prior) return null;
-        auto name = isPreludeCall(prior);
-        if (name != "uniform" && name != "beta") return null;
-        auto args = cast(TupleExp)observationOperand(prior.arg);
-        Rational a,b;
-        if (!args || args.e.length != 2 || !thresholdConstant(args.e[0],a) ||
-            !thresholdConstant(args.e[1],b) || !a.small || !b.small) return null;
-        if (name == "uniform") {
-            if (!a.zero || !b.one) return null;
-            a = Rational(1);
+        if (!ret || !ret.e) return null;
+        Rational[Declaration] captures, powers;
+        bool constant(Expression e, out Rational q) {
+            return thresholdConstant(e,q,captures);
         }
-        if (a.integer < 1 || b.integer < 1 ||
-            a.integer > 64 || b.integer > 64) return null;
-        auto alpha = a.integer, beta = b.integer;
-        auto initial = inverseBeta(alpha,beta);
-        auto parameter = destination(p,first.replacements);
         Declaration variable(Expression e) {
             auto id = cast(Identifier)observationOperand(e);
             return id ? id.meaning : null;
         }
         bool same(Declaration d, Declaration key) {
             return d && key && (d is key || d.isSplitFrom(key));
+        }
+        // Track powers of one sampled coordinate by declaration. A second
+        // sampler, even with identical parameters, is an independent draw.
+        Rational a,b;
+        bool coordinate(Expression e, out Rational power, bool allowPrior = false) {
+            e = observationOperand(e);
+            for (auto d = variable(e); d; d = d.splitFrom)
+                if (auto exponent = d in powers) {
+                    power = *exponent;
+                    return true;
+                }
+            if (auto op = cast(PowExp)e) {
+                Rational exponent;
+                if (isNumericTy(op.type) != NumericType.ℝ || !constant(op.e2,exponent) ||
+                    exponent <= Rational(0) || !coordinate(op.e1,power,allowPrior)) return false;
+                power = power * exponent;
+                return power.words <= 8;
+            }
+            auto prior = cast(CallExp)e;
+            if (!allowPrior || !a.zero || !prior) return false;
+            auto name = isPreludeCall(prior);
+            if (name != "uniform" && name != "beta") return false;
+            auto args = cast(TupleExp)observationOperand(prior.arg);
+            Rational left,right;
+            if (!args || args.e.length != 2 || !constant(args.e[0],left) ||
+                !constant(args.e[1],right) || !left.small || !right.small) return false;
+            if (name == "uniform") {
+                if (!left.zero || !right.one) return false;
+                left = Rational(1);
+            }
+            if (left.integer < 1 || right.integer < 1 ||
+                left.integer > 64 || right.integer > 64) return false;
+            a = left;
+            b = right;
+            power = Rational(1);
+            return true;
+        }
+
+        // For X ~ Beta(a,1), Pr[X^r ≤ t] = t^(a/r) on the unit
+        // interval. Use the transformed normalization constant exactly
+        // once. Mixing trials of X and X^r needs a different likelihood.
+        long alpha,beta;
+        Rational chosen,initial;
+        bool parameter(Expression e) {
+            Rational power;
+            if (!coordinate(e,power)) return false;
+            if (!chosen.zero) return chosen == power;
+            if (!power.one && !b.one) return false;
+            auto shape = a / power;
+            if (!shape.small || shape.integer < 1 || shape.integer > 64) return false;
+            chosen = power;
+            alpha = shape.integer;
+            beta = b.integer;
+            initial = inverseBeta(alpha,beta);
+            return true;
         }
         int[Declaration] draws;
         int[] fixed; // -1 for a free draw
@@ -61,9 +101,9 @@ mixin template QTrials() {
                 return -1;
             }
             auto sample = cast(CallExp)observationOperand(e);
-            if (!sample || !same(variable(sample.arg),parameter) || fixed.length >= 64) return -1;
+            if (!sample || fixed.length >= 64) return -1;
             auto kind = isPreludeCall(sample);
-            if (kind != "flip" && kind != "bernoulli") return -1;
+            if ((kind != "flip" && kind != "bernoulli") || !parameter(sample.arg)) return -1;
             fixed ~= -1;
             return cast(int)fixed.length-1;
         }
@@ -82,7 +122,7 @@ mixin template QTrials() {
                 return false;
             }
             Rational n;
-            if (!thresholdConstant(e,n) || !n.zero && !n.one) return false;
+            if (!constant(e,n) || !n.zero && !n.one) return false;
             value = n.one;
             return true;
         }
@@ -121,11 +161,11 @@ mixin template QTrials() {
                 }
             }
             Rational q;
-            if (!thresholdConstant(e,q) || !q.small || q.integer < 0 || q.integer > 64) return false;
+            if (!constant(e,q) || !q.small || q.integer < 0 || q.integer > 64) return false;
             n = q.integer;
             return true;
         }
-        foreach (raw; body[1..$-1]) {
+        foreach (raw; body[0..$-1]) {
             auto stmt = unscopedStatement(raw);
             if (auto discard = cast(ForgetExp)stmt) {
                 if (discard.val) return null;
@@ -135,7 +175,10 @@ mixin template QTrials() {
                 auto target = destination(id,d.replacements);
                 auto rhs = observationOperand(d.e2);
                 auto v = cast(VectorExp)rhs; auto t = cast(TupleExp)rhs;
-                if (v || t) {
+                Rational q;
+                if (constant(rhs,q)) captures[target] = q;
+                else if (coordinate(rhs,q,true)) powers[target] = q;
+                else if (v || t) {
                     auto fields = v ? v.e : t.e;
                     if (fields.length > 64) return null;
                     foreach (field; fields) {
@@ -162,9 +205,9 @@ mixin template QTrials() {
             } else if (!observe(stmt)) return null;
         }
         auto result = observationOperand(ret.e);
-        if (same(variable(result),parameter)) {
+        if (parameter(result)) {
             if (isNumericTy(fd.ret) != NumericType.ℝ) return null;
-            if (alpha+beta == a.integer+b.integer || alpha+beta > 32) return null;
+            if ((chosen.one && alpha+beta == a.integer+b.integer) || alpha+beta > 32) return null;
             if (impossible) return "zeroD(ℝ)";
             return text("weightD(λ(t:ℝ).[0≤t∧t≤1]*(",initial,")*t^",alpha-1,
                         "*(1-t)^",beta-1,",lebesgueD())");
