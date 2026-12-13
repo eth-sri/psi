@@ -5,6 +5,5 @@ def main(){
 	return 0^(x-y); // expected: 1/2·δ(1)[r]+1/4·δ(0)[r]
 }
 
-// qsym expected: 1/2·δ(δ((1:ℚ)))+1/4·δ(Λ(x:ℚ). 0)+1/4·δ(δ((0:ℚ)))
-// qsym success: 1/2·δ((1:ℚ))+1/4·δ((0:ℚ))
+// qsym success: 1/2·δ(1:ℚ)+1/4·δ(0:ℚ)
 // qsym error-mass: 1/4

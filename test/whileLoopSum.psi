@@ -1,5 +1,4 @@
-// skipped
-// TODO
+// Pr(i>k) = 1/k! by the unit simplex volume. Summing the tails gives e.
 // https://www.quora.com/A-machine-outputs-random-real-numbers-between-0-and-1-until-their-sum-exceeds-1-How-many-numbers-will-it-need-to-generate-on-average
 
 def main(){
@@ -9,5 +8,7 @@ def main(){
 		x += uniform(0,1);
 		i += 1;
 	}
-	return i;
+	return i; // expected: ∑(i':ℕ). i'/(i'+1)!·δ(1+i')[i]
 }
+
+// qsym expectation: exp(1)

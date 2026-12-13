@@ -1,6 +1,3 @@
-// skipped
-// TODO: fix nondeterminism
-
 def id1[a](x:a)=>x;
 def id2[a]=>(x:a)=>x;
 
@@ -11,7 +8,7 @@ def main(){
     def id3[a,b,c](x:a → b,y:a,z:c){ return x(y); }
     xs:=id3[ℝ,(ℝ×ℝ),𝟙]((x:ℝ)=>(x+1,231),2,());
     k := [a](x:a)=>x;
-    return (id1(1),id2[ℝ](2),k(3)); // expected: δ(0)[-r₁+1]·δ(0)[-r₂+2]·δ(0)[-r₃+3]
+    return (id1(1),id2[ℝ](2),k(3)); // expected: δ(1)[r₁]·δ(2)[r₂]·δ(3)[r₃]
     //k := (a × b);
     //return 2 → 3;
 }

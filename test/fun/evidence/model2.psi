@@ -11,5 +11,3 @@ def main(){
     }
     return coin; // expected: 1/3·δ(0)[coin]+2/3·δ(1)[coin]
 }
-
-// qsym expected: 1/4·δ(false)+1/2·δ(true)

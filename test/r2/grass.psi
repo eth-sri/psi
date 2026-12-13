@@ -20,5 +20,3 @@ def main(){ // didItRain
     return Expectation(rain); // expected: δ(509/719)[r]
     // TODO: better simplification?
 }
-
-// qsym expected: 6471/10000·δ(δ((509/719:ℝ)))

@@ -5,7 +5,9 @@ def main(){
     perf1 := gauss(skill1,15);
     perf2 := gauss(skill2,15);
     observe(perf1 > perf2);
-    return (skill1,skill2); // expected: TODO: simplify better
+    return (skill1,skill2); // expected: ((erf((skill1-skill2)·(1/30)·sqrt(15))+1)·π⁻¹·(1/20)·exp(-1/20·(skill1-100)^2-1/20·(skill2-100)^2))·λ[skill1]·λ[skill2]
     //p := skill1 > skill2;
     //return p;
 }
+
+// qsym expectation: (100+2·sqrt(π)⁻¹,100-2·sqrt(π)⁻¹)

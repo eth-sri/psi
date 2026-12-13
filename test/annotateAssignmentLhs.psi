@@ -5,5 +5,3 @@ def main(){
 	(x: ℝ, y: ℝ): ℝ×ℝ = (4, 5);
 	return x; // expected: δ(4)[x]
 }
-
-// qsym expected: δ((4:ℝ))

@@ -8,7 +8,5 @@ def main(){
     maryWakes := flip(if alarm { if earthquake { 8/10 } else { 6/10 } } else { 2/10 });
     called := maryWakes && phoneWorking;
     observe(called);
-    return burglary; // expected: 2969983/992160802·δ(1)[burglary]+989190819/992160802·δ(0)[burglary]
+    return burglary; // expected: 989190819/992160802·δ(0)[burglary]+2969983/992160802·δ(1)[burglary]
 }
-
-// qsym expected: 989190819/5000000000·δ(δ(false))+2969983/5000000000·δ(δ(true))

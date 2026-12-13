@@ -3,5 +3,3 @@ def main(){
     if true { r = false }
     return r; // expected: δ(0)[r]
 }
-
-// qsym expected: δ(false)

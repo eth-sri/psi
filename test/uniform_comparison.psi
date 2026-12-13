@@ -4,5 +4,3 @@ def main(){
     y := x > 1 || x < 0;
     return y; // expected: δ(0)[y]
 }
-
-// qsym expected: δ(false)

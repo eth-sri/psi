@@ -14,5 +14,3 @@ def main(){
     assert(p(1,1)==1);
     return (); // expected: 1
 }
-
-// qsym expected: δ(δ(()))

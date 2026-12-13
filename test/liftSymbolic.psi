@@ -1,5 +1,3 @@
-// skipped
-
 def differentiate(f: ℝ → ℝ)(x)⇒
     if __NOCHECK__
     then sampleFrom("(r;f,x)=>δ(d/dx[(∫dy f(x)[y]·y)](x))[r]",f,x):ℝ
@@ -50,7 +48,7 @@ def main(x){
 	//return (nn(5,5,5)(1,2,3)-1)^2+(nn(5,5,5)(3,2,1)-0)^2;
 	//return grad3((x,y,z)⇒ x*y*z)(x,y,z);
 	//return differentiate((x)=>exp(x^2))(x);
-	return differentiate(differentiate(differentiate((x)⇒ x^3)))(x);
+	return differentiate(differentiate(differentiate((x)⇒ x^3)))(x); // expected: δ(6)[r]
 	//return limInf(gaussInt);
 	//return gaussInt(x);
 	//return integrate2((x,y)=>x*y*(0<=x&&x<=1&&0<=y&&y<=1));

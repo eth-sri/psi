@@ -9,6 +9,5 @@ def main(){
     return x; // expected: 2/9·δ(-1)[x]+2/9·δ(1)[x]
 }
 
-// qsym expected: 2/9·δ(δ((-1:ℚ)))+5/9·δ(Λ(x:ℚ). 0)+2/9·δ(δ((1:ℚ)))
-// qsym success: 2/9·δ((-1:ℚ))+2/9·δ((1:ℚ))
+// qsym success: 2/9·δ(-1:ℚ)+2/9·δ(1:ℚ)
 // qsym error-mass: 5/9

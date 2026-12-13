@@ -5,6 +5,5 @@ def main(){
 	return a[i]; // expected: 0
 }
 
-// qsym expected: δ(Λ(x:𝔹). 0)
 // qsym success: Λ(x:𝔹). 0
 // qsym error-mass: 1

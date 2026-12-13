@@ -1,5 +1,3 @@
-// skipped
-
 def main() {
     isSmall := flip(0.5);
 
@@ -24,5 +22,7 @@ def main() {
         }
     }
 
-    return isSmall;
+    return isSmall; // expected: 3/8·δ(0)[isSmall]+5/8·δ(1)[isSmall]
 }
+
+// qsym success: 1/10·δ(false)+1/6·δ(true)

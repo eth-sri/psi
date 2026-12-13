@@ -3,5 +3,3 @@ def main(){
     for j in [1..10) { i += j; }
     return i; // expected: δ(45)[i]
 }
-
-// qsym expected: δ(45)

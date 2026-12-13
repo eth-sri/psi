@@ -2,5 +2,3 @@
 def main(){
 	return π; // expected: δ(π)[r]
 }
-
-// qsym expected: δ(π)

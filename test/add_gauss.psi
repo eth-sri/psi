@@ -3,9 +3,8 @@ def main(){
     x₁ := gauss(1,2);
     x₂ := gauss(2,3);
     x₃ := x₁+x₂;
-    return x₃; // expected: 1/2·e^(-1/10·x₃²+-9/10+3/5·x₃)·λ[x₃]·⅟√π̅·√2̅/̅5̅
+    return x₃; // expected: (sqrt(10·π)⁻¹·exp(-1/10·(x₃-3)^2))·λ[x₃]
     // TODO: more simplifications possible
 }
 
-// qsym expected: Λ(t:ℝ). (sqrt(10·π)⁻¹·exp(-1/10·(t-3)^2))·λ[t]
 // qsym expectation: 3

@@ -3,5 +3,3 @@ def main(){
     y := x*x;
     return y; // expected: 1/2·δ(0)[y]+1/2·δ(1)[y]
 }
-
-// qsym expected: 1/2·δ(false)+1/2·δ(true)

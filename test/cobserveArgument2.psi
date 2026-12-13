@@ -7,5 +7,5 @@ def main(){
 	a := uniform(0,2);
 	b := g(a);
 	c := gauss(b,1);
-	return c; // expected: e^(-1/2+-1/2·c²+c)·λ[c]·⅟√2̅·⅟√π̅
+	return c; // expected: (sqrt(2·π)⁻¹·exp(-1/2·(c-1)^2))·λ[c]
 }

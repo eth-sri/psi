@@ -1,6 +1,4 @@
 def main(){
 	y := infer((){ assert(false); });
-	return y; // expected: δ(Λξ₁. δ(⊥)[ξ₁])[y]
+	return y; // expected: δ(δ(Λ(x:Empty). 0))[y]
 }
-
-// qsym expected: δ(δ(δ(Λ(x:Empty). 0)))

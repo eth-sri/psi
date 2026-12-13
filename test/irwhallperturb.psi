@@ -3,5 +3,7 @@ def main(){
     eps := 10^(-10);
     observe(x==0+eps || x==2-eps);
     if x < 1 { x = x - eps } else { x = x + eps }
-    return x; // expected: TODO: δ(0)[-x+2]·⅟2+δ(0)[-x]·⅟2
+    return x; // expected: 0
 }
+
+// qsym raw-error: 1

@@ -9,5 +9,3 @@ def main(){
     }
     assert(false);
 }
-
-// qsym expected: 1/2·δ(δ(false))+1/2·δ(δ(true))

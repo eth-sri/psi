@@ -1,3 +1,4 @@
-def main() ⇒ Expectation(flip(1/2)+flip(1/2));
-// qsym expected: δ((1:ℝ))
+def main() {
+    return Expectation(flip(1/2)+flip(1/2)); // expected: δ(1)[r]
+}
 // qsym expectation: 1

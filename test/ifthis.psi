@@ -15,7 +15,5 @@ dat Cell{
 def main(){
 	(a,b) := (Cell(0),Cell(0));
 	(if flip(1/2) { a } else { b }).inc();
-	return (a,b); // expected: TODO: 1/2·δ_a[{.x ↦ 0}]·δ_b[{.x ↦ 1}]+1/2·δ_a[{.x ↦ 1}]·δ_b[{.x ↦ 0}]
+	return (a,b); // expected: 1/2·δ(0:ℝ,)[a]·δ(1:ℝ,)[b]+1/2·δ(1:ℝ,)[a]·δ(0:ℝ,)[b]
 }
-
-// qsym expected: 1/2·δ((((0:ℝ),),((1:ℝ),)))+1/2·δ((((1:ℝ),),((0:ℝ),)))

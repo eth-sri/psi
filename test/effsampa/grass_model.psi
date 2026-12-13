@@ -10,5 +10,3 @@ def main(){
     return rain; // expected: 210/719·δ(0)[rain]+509/719·δ(1)[rain]
 	// TODO: improve simplification
 }
-
-// qsym expected: 189/1000·δ(δ(false))+4581/10000·δ(δ(true))

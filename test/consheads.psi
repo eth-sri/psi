@@ -1,6 +1,5 @@
-// skipped
 // https://www.quora.com/A-coin-lands-60-heads-and-tails-40-of-the-time-Whats-probability-that-there-will-be-at-least-5-consecutive-heads-within-18-coin-flips
-// TODO: make fast without --dp
+// Surviving runs have lengths zero through four.
 
 def main(){
 	(n,p) := (18,0.6);
@@ -15,6 +14,5 @@ def main(){
 			return 1;
 		}
 	}
-	return 0;
+	return 0; // expected: 2151757211824/3814697265625·δ(0)[r]+1662940053801/3814697265625·δ(1)[r]
 }
-		   

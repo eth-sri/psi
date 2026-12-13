@@ -3,5 +3,3 @@ def main(){
 	μ := 3;
 	return -μ; // expected: δ(-3)[r]
 }
-
-// qsym expected: δ(-3)

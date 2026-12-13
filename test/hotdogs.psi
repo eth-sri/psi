@@ -1,4 +1,3 @@
-// skipped
 // AnW SS 2019 sheet 5 1b)
 
 def main(){
@@ -6,5 +5,7 @@ def main(){
 	hotdog := hotdogs[uniformInt(0,2)];
 	end := hotdog[flip(1/2)];
 	observe(end==1);
-	return hotdog[0]==1 && hotdog[1]==1;
+	return hotdog[0]==1 && hotdog[1]==1; // expected: 1/3·δ(0)[r]+2/3·δ(1)[r]
 }
+
+// qsym success: 1/6·δ(false)+1/3·δ(true)

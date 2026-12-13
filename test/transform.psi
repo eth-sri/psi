@@ -1,5 +1,3 @@
-// skipped
-
 def P(x){
     if x == 0 { return 0; }
     if x == 1 { return 1; }
@@ -14,5 +12,5 @@ def P(x){
 
 def main(){
     x := uniformInt(0,19);
-    return P(x);
+    return P(x); // expected: 13/20·δ(0)[r]+1/20·δ(1)[r]+1/20·δ(2)[r]+1/20·δ(3)[r]+1/20·δ(4)[r]+1/20·δ(5)[r]+1/20·δ(6)[r]+1/20·δ(7)[r]
 }

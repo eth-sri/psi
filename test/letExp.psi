@@ -4,7 +4,5 @@ def main(){
 	y sub= 2;
 	z := let a := x + y in a * 2;
 	w := (let b := flip(1/2) in b) + 1;
-	return (x,y,z,w); // expected: (1/2·δ(1)[w]+1/2·δ(2)[w])·δ(12)[z]·δ(3)[x]·δ(3)[y]
+	return (x,y,z,w); // expected: 1/2·δ(3)[x]·δ(3)[y]·δ(12)[z]·δ(1)[w]+1/2·δ(3)[x]·δ(3)[y]·δ(12)[z]·δ(2)[w]
 }
-
-// qsym expected: 1/2·δ(δ((3,3,12,1)))+1/2·δ(δ((3,3,12,2)))

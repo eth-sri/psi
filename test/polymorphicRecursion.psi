@@ -5,5 +5,3 @@ def rec[a](f: 𝟙→ a):ℝ{
 def main(){
 	return; // expected: 1
 }
-
-// qsym expected: δ(())

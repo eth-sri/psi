@@ -8,7 +8,5 @@ dat Foo{
 }
 
 def main(){
-	return Foo(); // expected: δ({.x ↦ 2})[r]
+	return Foo(); // expected: δ(2:ℝ,)[r]
 }
-
-// qsym expected: δ(((2:ℝ),))

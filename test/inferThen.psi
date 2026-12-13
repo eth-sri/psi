@@ -1,12 +1,10 @@
-// skipped
-// TODO: make shape of output deterministic
-
+// Both samples share the captured x. Only the first output retains the inner coin.
 def main(){
 	x := flip(1/2);
 	y := infer(()=>x+1);
-	k := then((x)=>(x,x+flip(1/2)))(y);
-	return (sample(then((a,b)=>a+b)(k)),sample(k)[0]); // expected: (δ(0)[-1+-2·r₂+r₁]·⅟2+δ(0)[-2·r₂+r₁]·⅟2)·(δ(0)[-r₂+1]·⅟2+δ(0)[-r₂+2]·⅟2)
-	//return (sample(then((x:ℝ×ℝ)=>x[0]+x[1])(k)),sample(k)[0]);
+	k := mapDist((x)=>(x,x+flip(1/2)))(y);
+	return (sample(mapDist((a,b)=>a+b)(k)),sample(k)[0]); // expected: 1/4·δ(2)[r₁]·δ(1)[r₂]+1/4·δ(3)[r₁]·δ(1)[r₂]+1/4·δ(4)[r₁]·δ(2)[r₂]+1/4·δ(5)[r₁]·δ(2)[r₂]
+	//return (sample(mapDist((x:ℝ×ℝ)=>x[0]+x[1])(k)),sample(k)[0]);
 }
 
-def then[a,b](f: a→ b)(d: Distribution[a])=>infer(()=>f(sample(d)));
+def mapDist[a,b](f: a→ b)(d: Distribution[a])=>infer(()=>f(sample(d)));

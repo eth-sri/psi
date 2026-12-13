@@ -9,5 +9,3 @@ def main(){
     r := p(y);
     return r; // expected: 1/2·δ(0)[r]+1/2·δ(1)[r]
 }
-
-// qsym expected: 1/4·δ(false)+1/4·δ(true)

@@ -1,23 +1,20 @@
-// skipped
-// TODO: make shape of result deterministic
-// TODO: solve integrals
-
-def then[a,b](d: Distribution[a],f: a→ b){
+// Scaling one draw by two multiplies its variance by four. Adding an independent draw doubles it.
+def mapDist[a,b](d: Distribution[a],f: a→ b){
 	return infer(()=>f(sample(d)));
 }
 
 def variance(d: Distribution[ℝ]){
-	return expectation(then(d,(x)=>x^2))-expectation(d)^2;
+	return expectation(mapDist(d,(x)=>x^2))-expectation(d)^2;
 }
 
 def main(){
 	k := infer(()=>gauss(2,3));
-	d := variance(then(k,(x)=>x+sample(k)));
+	d := variance(mapDist(k,(x)=>x+sample(k)));
 	(a,b,c) :=
 		(expectation(k),
 		 variance(k),
-		 variance(then(k,(x)=>x+x)));
-	return (a,b,c,d); // expected: δ(0)[-a+2]·δ(0)[-b+3]·δ(0)[-c+12]·δ(0)[-d+6]
+		 variance(mapDist(k,(x)=>x+x)));
+	return (a,b,c,d); // expected: δ(2)[a]·δ(3)[b]·δ(12)[c]·δ(6)[d]
 }
 
 /+def main(a,b){

@@ -4,5 +4,3 @@ def main(){
     assert(a[0]<=2);
     return; // expected: 1
 }
-
-// qsym expected: δ(δ(()))

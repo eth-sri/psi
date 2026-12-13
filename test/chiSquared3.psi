@@ -1,3 +1,3 @@
 def main(){
-	return chiSquared(2); // expected: 1/2·[-r≤0]·λ[r]·⅟e^(1/2·r)
+	return chiSquared(2); // expected: ([0≤r]·(1/2·exp(-r·(1/2))))·λ[r]
 }

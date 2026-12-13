@@ -11,6 +11,5 @@ def main(){
     return (); // expected: 13/14
 }
 
-// qsym expected: 13/14·δ(δ(()))+1/14·δ(Λ(x:Unit). 0)
-// qsym success: 13/14·δ(())
+// qsym success: 13/14·δ()
 // qsym error-mass: 1/14

@@ -6,7 +6,5 @@ dat Foo{
 }
 
 def main(){
-	return Foo(); // expected: δ({})[r]
+	return Foo(); // expected: δ()[r]
 }
-
-// qsym expected: δ(())

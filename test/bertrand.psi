@@ -4,8 +4,7 @@ def main(){
     whichBox := uniformInt(1,3);
     isRed := if whichBox==1 { true } else { if whichBox==2 { false } else { flip(1/2); } };
     observe(isRed);
-    return whichBox; // expected: 1/3·δ(3)[whichBox]+2/3·δ(1)[whichBox]
+    return whichBox; // expected: 2/3·δ(1)[whichBox]+1/3·δ(3)[whichBox]
 }
 
-// qsym expected: 1/3·δ((1:ℤ))+1/6·δ((3:ℤ))
 // qsym expectation: 5/3

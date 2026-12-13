@@ -1,7 +1,5 @@
 
 def main(){
 	k := if flip(1/2) { infer } else { [a](f:𝟙 → a)=>Dirac(f()) };
-	return k(()=>flip(1/2)); // expected: 1/2·δ(Λξ₁. 1/2·δ(val(0))[ξ₁]+1/2·δ(val(1))[ξ₁])[r]+1/4·δ(Λξ₁. δ(val(0))[ξ₁])[r]+1/4·δ(Λξ₁. δ(val(1))[ξ₁])[r]
+	return k(()=>flip(1/2)); // expected: 1/4·δ(δ(δ(false)))[r]+1/4·δ(δ(δ(true)))[r]+1/2·δ(1/2·δ(δ(false))+1/2·δ(δ(true)))[r]
 }
-
-// qsym expected: 1/4·δ(δ(δ(δ(false))))+1/4·δ(δ(δ(δ(true))))+1/2·δ(δ(1/2·δ(δ(false))+1/2·δ(δ(true))))

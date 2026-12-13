@@ -1,6 +1,4 @@
 def main(){
     x:=exp(1)^100;
-    return log(exp(2*log(x)))+log(2)+exp(0.5); // expected: δ(200+log(2)+√e̅)[r]
+    return log(exp(2*log(x)))+log(2)+exp(0.5); // expected: δ(exp(1/2)+log(2)+200)[r]
 }
-
-// qsym expected: δ(δ(exp(1/2)+log(2)+200))

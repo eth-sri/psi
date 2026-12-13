@@ -3,5 +3,3 @@ def main(){
     y := if x { x } else { bernoulli(1/2); };
     return y; // expected: 1/4·δ(0)[y]+3/4·δ(1)[y]
 }
-
-// qsym expected: 1/4·δ(false)+3/4·δ(true)

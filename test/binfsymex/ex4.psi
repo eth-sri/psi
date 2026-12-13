@@ -1,11 +1,13 @@
-// skipped
-// Example 4. Unsupported!
+// After n stages, the unreached mass is (1/4)^n.
 
 def main(){
     c1 := flip(1/2);
     c2 := flip(1/2);
-    while !(c1||c2){ // unsupported
+    while !(c1||c2){
         c1 = flip(1/2);
         c2 = flip(1/2);
     }
+    return (); // expected: 1
 }
+
+// qsym success: δ()

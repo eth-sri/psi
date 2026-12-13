@@ -3,8 +3,7 @@ def main(){
     repeat 4{
         r *= uniform(0,1);
     }
-    return r; // expected: -1/6·[-1+r≤0]·[-r≤0]·[r≠0]·log(r)³·λ[r]
-    // TODO: confirm that this is correct
+    return r; // expected: ([0<r∧r≤1]·(-1/6·log(r)^3))·λ[r]
 }
 
 // qsym expectation: 1/16

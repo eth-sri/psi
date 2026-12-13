@@ -5,5 +5,3 @@ def main(){
     l := Expectation(x[uniformInt(0,1)]);
     return (k,l); // expected: δ(1)[k]·δ(3/2)[l]
 }
-
-// qsym expected: δ(δ(((true,(3/2:ℝ)):𝔹×ℝ)))

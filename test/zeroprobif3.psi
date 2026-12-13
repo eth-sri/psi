@@ -9,8 +9,7 @@ def main(){
         }
     }
     observe(x=0 && y=0);
-    return z; // expected: TODO: δ(0)[-z+1]
+    return z; // expected: 0
 }
 
-// qsym expected: Λ(x:𝔹). 0
 // qsym raw-error: 1

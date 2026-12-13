@@ -1,7 +1,5 @@
 
 def main(){
     x := uniformInt(1,5);
-    return x % 2; // expected: 2/5·δ(0)[r]+3/5·δ(1)[r]
+    return x % 2; // expected: 3/5·δ(1)[r]+2/5·δ(0)[r]
 }
-
-// qsym expected: 3/5·δ(1)+2/5·δ(0)

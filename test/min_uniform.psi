@@ -1,13 +1,14 @@
-// skipped
 def main(){
 	k := 11;
 	x := 1:ℝ;
 	repeat k{
 		x = min(x, uniform(0,1));
 	}
-	return x;
+	return x; // expected: ([0≤x∧x≤1]·(11·(-x+1)^10))·λ[x]
 }
-// TODO: allow the following reasoning to be performed automatically:
+// qsym expectation: 1/12
+
+// Derivation using the minimum of k independent uniform draws
 // p(k)[x] = μ(λf. λ(x,k). Λr. [k≤0]·δ(x,k)[r]+[1≤k]·∫dx`∫dy [0≤y≤1]·([y<x]·δ(y)[x`]+[x≤y]·δ(x)[x`])·δ(f(x`,k`-1))[r])(1,11)[x]
 // TODO: the previous expression is decomposed into multiple summands under simplification. This should ideally not happen.
 // p(k)[x] = μ(λf. λ(x,k). Λr. [k≤0]·δ(x,k)[r]+[1≤k]·∫dy [0≤y≤1]·([y<x]·δ(f(y,k`-1))[r]+[x≤y]·δ(f(x,k`-1))[r]))(1,11)[x,_]

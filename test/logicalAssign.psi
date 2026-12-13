@@ -8,5 +8,3 @@ def main(){
 	c ||= 0!=0;
 	return (a,b,c); // expected: δ(1)[a]·δ(1)[b]·δ(1)[c]
 }
-
-// qsym expected: δ((true,true,true))

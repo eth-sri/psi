@@ -6,8 +6,6 @@ def main(){
 	z := expectation(Gauss(3,4));
 	w := sample(Dirac([1,2,3]))[2];
 	y = sample(Dirac(y));
-	return (x,y,z,w); // expected: δ(2/3)[y]·δ(3)[w]·δ(3·⅟2^(3/2)·√8̅)[z]·δ(Λξ₁. δ(val(5))[ξ₁])[x]
+	return (x,y,z,w); // expected: δ(Λ(x:Distribution(ℕ)). 1·δ(δ(5))[x])[x]·δ(2/3)[y]·δ(3)[z]·δ(3)[w]
 	// TODO: simplify ⅟2^(3/2)·√8̅ to 1.
 }
-
-// qsym expected: δ(δ(((Λ(x:Distribution(ℕ)). 1·δ(δ(5))[x],(2/3:ℝ),(3:ℝ),3):Distribution(Distribution(ℕ))×ℝ×ℝ×ℕ)))

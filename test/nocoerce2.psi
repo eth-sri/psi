@@ -1,6 +1,6 @@
 // compilation errors
 
-def coerce[b][a'](x:a'){
+def castType[b][a'](x:a'){
 	a := 3;
 	def foo[a]=>x;
 	def bar[a']=>x;
@@ -10,6 +10,6 @@ def coerce[b][a'](x:a'){
 }
 
 def main(){
-	x := coerce[ℝ[]](3);
-	return x[0];
+	x := castType[ℝ[]](3);
+	return x[0]; // error: not indexable
 }

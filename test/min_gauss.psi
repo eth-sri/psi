@@ -4,7 +4,7 @@ def main_(){
 	repeat k-1{
 		x = min(x, gauss(0,1));
 	}
-	return x; // expected: ((d/dx)⁻¹[e^(-x²)](x·⅟√2̅))²·λ[x]·⅟e^(1/2·x²)·⅟π^(3/2)·⅟√2̅+(-(d/dx)⁻¹[e^(-x²)](x·⅟√2̅)·⅟π^(3/2)+⅟π)·(-(d/dx)⁻¹[e^(-x²)](x·⅟√2̅)·√2̅+√2̅·√π̅)·λ[x]·⅟e^(1/2·x²)+-(d/dx)⁻¹[e^(-x²)](x·⅟√2̅)·λ[x]·⅟e^(1/2·x²)·⅟π·√2̅+-λ[x]·⅟e^(1/2·x²)·⅟√2̅·⅟√π̅+λ[x]·⅟e^(1/2·x²)·⅟√π̅·√2̅
-	// TODO: evaluate normalization constant
-	// TODO: gnuplot bug report? (the plotted result has negative values)
+	return x; // expected: (3·sqrt(2·π)⁻¹·(-1/2·erf(x·(1/2)·sqrt(2))+1/2)^2·exp(-1/2·x^2))·λ[x]
 }
+
+// qsym expectation: -3/2·sqrt(π⁻¹)

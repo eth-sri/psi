@@ -1,4 +1,3 @@
-// skipped
 // interesting case: learning something about daughter reveals nothing about father.
 
 A := 0, B := 1; // alleles
@@ -8,5 +7,7 @@ def main(){
 	carolallele0 := flip(1/2);
 	carolallele1 := if flip(1/2) then boballele1 else boballele0;
 	observe(carolallele0==0 && carolallele1==1||carolallele1==0&&carolallele0==1);
-	return ((boballele0,boballele1),);
+	return ((boballele0,boballele1),); // expected: 1/100·δ((false,false),)[r]+9/100·δ((false,true),)[r]+9/100·δ((true,false),)[r]+81/100·δ((true,true),)[r]
 }
+
+// qsym success: 1/200·δ((false,false),)+9/200·δ((false,true),)+9/200·δ((true,false),)+81/200·δ((true,true),)

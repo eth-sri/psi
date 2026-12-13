@@ -1,3 +1,3 @@
 def main(){
-	return floor(exponential(1))==0; // expected: TODO: (-⅟e+1)·δ(0)[-r₁+1]+δ(0)[-r₁]·⅟e
+	return floor(exponential(1))==0; // expected: (exp(-1))·δ(0)[r]+(-exp(-1)+1)·δ(1)[r]
 }

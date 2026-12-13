@@ -2,7 +2,7 @@
 def main(){
     X := gauss(0,1);
     Y := gauss(0,1);
-    return X/Y; // expected: [∫dξ₁ λ[ξ₁]·⅟(1/2·ξ₁²·π+1/2·π)≠0]·λ[r]·⅟((∫dξ₁ λ[ξ₁]·⅟(1/2·ξ₁²·π+1/2·π))·1/2·r²·π+(∫dξ₁ λ[ξ₁]·⅟(1/2·ξ₁²·π+1/2·π))·1/2·π)
-    // TODO: evaluate normalization constant
-	// TODO: simplify better
+    return X/Y; // expected: ((r^2+1)⁻¹·π⁻¹)·λ[r]
 }
+
+// qsym raw-error: 0

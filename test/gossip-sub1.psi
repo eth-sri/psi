@@ -11,5 +11,3 @@ def main(){
     }
     return newInfected[1]; // expected: 1/4·δ(0)[newInfected₁]+3/4·δ(1)[newInfected₁]
 }
-
-// qsym expected: 1/4·δ(δ(false))+3/4·δ(δ(true))

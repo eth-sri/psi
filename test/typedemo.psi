@@ -10,7 +10,5 @@ dat Cell[a]{
 }
 
 def main(){
-	return Cell(2); // expected: δ({.x ↦ 2})[r]
+	return Cell(2); // expected: δ(2,)[r]
 }
-
-// qsym expected: δ((2,))

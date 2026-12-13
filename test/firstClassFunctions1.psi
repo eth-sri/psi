@@ -14,6 +14,5 @@ def main(){
     return y; // expected: 99/200·δ(2)[y]
 }
 
-// qsym expected: 101/200·δ(Λ(x:ℝ). 0)+99/200·δ(δ((2:ℝ)))
-// qsym success: 99/200·δ((2:ℝ))
+// qsym success: 99/200·δ(2:ℝ)
 // qsym error-mass: 101/200

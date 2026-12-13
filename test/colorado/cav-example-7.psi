@@ -1,4 +1,4 @@
-// skipped: this contains unbounded loops
+// The ten visits cap the waiting time for four advances.
 
 def main(){
     count := 0;
@@ -11,7 +11,7 @@ def main(){
             i = i + 1;
         }
     }}
-    return count;
+    return count; // expected: 24/625·δ(4)[count]+48/625·δ(5)[count]+312/3125·δ(6)[count]+336/3125·δ(7)[count]+40824/390625·δ(8)[count]+37296/390625·δ(9)[count]+37301/78125·δ(10)[count]
     /*estimateProb(count <= 0);
       estimateProb(count <= 10);
       estimateProb(count <= 25);

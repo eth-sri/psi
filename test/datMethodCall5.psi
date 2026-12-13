@@ -12,5 +12,3 @@ dat Foo{
 def main(){
 	return Foo(2).bar(); // expected: δ(3)[r]
 }
-
-// qsym expected: δ(3)

@@ -1,9 +1,9 @@
-// skipped
-
 def main(x){
     female := flip(0.49);
     length := if female { gauss(89,0.2) } else { gauss(92,0.2) };
     cobserve(length,x);
     assert(!female);
-    return length;
+    return length; // expected: ((sqrt(10·π)⁻¹·(51/20)·exp(-5/2·(x-92)^2)+sqrt(10·π)⁻¹·(49/20)·exp(-5/2·(x-89)^2))⁻¹·sqrt(10·π)⁻¹·(51/20)·exp(-5/2·(x-92)^2))·δ(x)[length]
 }
+
+// qsym raw-error: (sqrt(10·π)⁻¹·(51/20)·exp(-5/2·(x-92)^2)+sqrt(10·π)⁻¹·(49/20)·exp(-5/2·(x-89)^2))⁻¹·sqrt(10·π)⁻¹·(49/20)·exp(-5/2·(x-89)^2)

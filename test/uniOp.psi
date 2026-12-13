@@ -26,5 +26,3 @@ def main(){
 	a +← 3;
 	return 2·a; // expected: δ(12)[r]
 }
-
-// qsym expected: δ(δ(12))

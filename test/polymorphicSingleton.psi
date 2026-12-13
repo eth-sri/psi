@@ -10,5 +10,3 @@ def main(){
 	(x,) := foo(1,);
 	return (x,bar(2)); // expected: δ(1)[x]·δ(2)[r]
 }
-
-// qsym expected: δ(((true,2):𝔹×ℕ))

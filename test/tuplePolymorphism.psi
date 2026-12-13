@@ -1,7 +1,5 @@
 def id[a](x:a)=>x;
 
 def main(){
-	return (id(),id(3),id(1,[2])); // expected: δ()[r₁]·δ(1,(2,))[r₃]·δ(3)[r₂]
+	return (id(),id(3),id(1,[2])); // expected: δ()[r₁]·δ(3)[r₂]·δ((true,(2,)):𝔹×ℕ^1)[r₃]
 }
-
-// qsym expected: δ((((),3,((true,(2,)):𝔹×ℕ^1)):Unit×ℕ×(𝔹×ℕ^1)))

@@ -1,7 +1,7 @@
 def main(){
 	d := Exponential(1);
 	x := sample(d);
-	return expectation(infer(()=>sample(d)<=x)); // expected: [-1+r≤0]·[-r+1≠0]·[-r≤0]·λ[r]
+	return expectation(infer(()=>sample(d)<=x)); // expected: [0≤r∧r≤1]·λ[r]
 }
 
 // qsym expectation: 1/2

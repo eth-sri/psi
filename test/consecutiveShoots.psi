@@ -1,6 +1,3 @@
-// skipped
-// TODO: loops
-
 def main(){
 	count := 0;
 	for i in [0..10){
@@ -13,7 +10,7 @@ def main(){
 			return 1;
 		}
 	}
-	return 0;
+	return 0; // expected: 2771/32768·δ(0)[r]+29997/32768·δ(1)[r]
 }
 /*
 def throw() ⇒ flip(0.75);

@@ -498,5 +498,7 @@ def main(){
     x = x + gauss(0,5);
     x = x + gauss(0,5);
     x = x + gauss(0,5);+/
-    return x; // expected: λ[x]·⅟e^(1/200·x²)·⅟√2̅0̅0̅·⅟√π̅
+    return x; // expected: (sqrt(2·π)⁻¹·(1/10)·exp(-1/200·x^2))·λ[x]
 }
+
+// qsym expectation: 0

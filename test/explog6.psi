@@ -1,5 +1,3 @@
-
 def mains(){
-	return log(uniform(0,10)+exp(uniform(0,5))); // expected: (-1/50·[-e^r+11≤0]·log(-10+e^r)+1/10·[-r+5≤0]+1/50·[-5+r≤0]·[-r+5≠0]·r)·[-10+-e⁵+e^r≤0]·[-r≤0]·e^r·λ[r]
-	// TODO: compute normalization constant
+	return log(uniform(0,10)+exp(uniform(0,5))); // expected: (([0<r]·([r<5]·(r·(1/5))+[5≤r])+[11<exp(r)]·([exp(r)-10<exp(5)]·(-1/5·log(exp(r)-10))+[exp(5)≤exp(r)-10]·-1))·(1/10)·exp(r))·λ[r]
 }

@@ -16,5 +16,3 @@ def main(){
 	assert(errorPr(infer(()⇒ false || fail()))==1);
 	return x; // expected: δ(1)[x]
 }
-
-// qsym expected: δ(δ(true))

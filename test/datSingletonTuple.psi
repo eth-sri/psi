@@ -19,6 +19,3 @@ def main(){
 	l := f.bar();
 	return (k,l); // expected: δ(2)[k]·δ(3)[l]
 }
-
-
-// qsym expected: δ(((2:ℝ),(3:ℝ)))

@@ -1,5 +1,3 @@
-// skipped
-
 def main(){
-	return log(4/3)/log(8/3); // TODO: simplify more nicely?
+	return log(4/3)/log(8/3); // expected: ([3·log(2)≠log(3)])·δ((2·log(2)-log(3))·(3·log(2)-log(3))⁻¹)[r]
 }

@@ -1,2 +1,3 @@
-def main() ⇒ Marginal(flip(1/2)+flip(1/2));
-// qsym expected: δ(1/4·δ(0)+1/2·δ(1)+1/4·δ(2))
+def main() {
+    return Marginal(flip(1/2)+flip(1/2)); // expected: δ(1/4·δ(0)+1/2·δ(1)+1/4·δ(2))[r]
+}

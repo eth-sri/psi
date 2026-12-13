@@ -7,5 +7,3 @@ def main(){
     posterior := aliceDunnit;
     return posterior; // expected: 560/569·δ(0)[posterior]+9/569·δ(1)[posterior]
 }
-
-// qsym expected: 14/25·δ(δ(false))+9/1000·δ(δ(true))

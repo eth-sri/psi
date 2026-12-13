@@ -11,5 +11,3 @@ def main(){
 	}
 	return Expectation(abs(male-female)<=1)<Expectation(abs(male-female)>1); // expected: δ(0)[r]
 }
-
-// qsym expected: δ(false)

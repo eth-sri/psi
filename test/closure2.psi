@@ -8,9 +8,7 @@ def main(){
 	}
 	r := (0,0);
 	for j in [2..10){
-		return (f(),(()=>j)()); // expected: δ(2)[r₂]·δ(6)[r₁]
+		return (f(),(()=>j)()); // expected: δ(6)[r₁]·δ(2)[r₂]
 	}
 	assert(false);
 }
-
-// qsym expected: δ(δ((6,2)))

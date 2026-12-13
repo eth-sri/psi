@@ -4,7 +4,5 @@ def Swapped(a,b){
 
 def main(){
     (x,y) := Swapped(1,2);
-    return (x,y); // expected: δ(1)[y]·δ(2)[x]
+    return (x,y); // expected: δ(2)[x]·δ(1)[y]
 }
-
-// qsym expected: δ(((2:ℝ),(1:ℝ)))

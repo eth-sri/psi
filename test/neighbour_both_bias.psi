@@ -10,7 +10,5 @@ def main(){
     }
     observe(isGirlAnnounce);
     bothAreGirls := isGirl1 && isGirl2;
-    return bothAreGirls; // expected: 5/11·δ(1)[bothAreGirls]+6/11·δ(0)[bothAreGirls]
+    return bothAreGirls; // expected: 6/11·δ(0)[bothAreGirls]+5/11·δ(1)[bothAreGirls]
 }
-
-// qsym expected: 3/10·δ(δ(false))+1/4·δ(δ(true))

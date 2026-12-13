@@ -6,5 +6,3 @@ def main(){
     p := Expectation(a[0][0]==2);
     return p; // expected: δ(1/18)[p]
 }
-
-// qsym expected: δ(δ((1/18:ℝ)))

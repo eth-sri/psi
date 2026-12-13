@@ -3,5 +3,3 @@ def main(){
 	cobserve(x^2,1);
 	return x; // expected: 1/2·δ(-1)[x]+1/2·δ(1)[x]
 }
-
-// qsym expected: 1/2·((sqrt(2·π)⁻¹·exp(-1/2))·δ((-1:ℝ)))+1/2·((sqrt(2·π)⁻¹·exp(-1/2))·δ((1:ℝ)))

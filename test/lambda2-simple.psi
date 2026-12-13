@@ -7,7 +7,5 @@ def map(lambda: 𝟙→ ℝ){
 
 def main(){
     r:=map(()=>flip(1/2));
-    return r[0]+r[1]; // expected: 1/2·δ(1)[r]+1/4·δ(0)[r]+1/4·δ(2)[r]
+    return r[0]+r[1]; // expected: 1/4·δ(0)[r]+1/2·δ(1)[r]+1/4·δ(2)[r]
 }
-
-// qsym expected: 1/4·δ((0:ℝ))+1/2·δ((1:ℝ))+1/4·δ((2:ℝ))

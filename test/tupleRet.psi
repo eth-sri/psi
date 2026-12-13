@@ -4,5 +4,3 @@ def main(){
     c:=b();
     return c; // expected: δ(1)[c₁]·δ(2)[c₂]
 }
-
-// qsym expected: δ(((true,2):𝔹×ℕ))

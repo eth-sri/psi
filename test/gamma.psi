@@ -1,4 +1,6 @@
 def main(){
     r := gamma(9,1/2);
-    return r; // expected: 1/20643840·[-r≤0]·r⁸·λ[r]·⅟e^(1/2·r)
+    return r; // expected: ([0≤r]·(1/20643840·r^8·exp(-r·(1/2))))·λ[r]
 }
+
+// qsym expectation: 18

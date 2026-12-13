@@ -8,7 +8,5 @@ def main(){
 	l := uniformInt(0,a.length);
 	r := uniformInt(l,a.length);
 	assert(0<=l&&l<=r&&r<=a.length);
-	return a[l..r].length; // expected: 1/49·δ(6)[length]+107/1470·δ(4)[length]+13/294·δ(5)[length]+153/980·δ(2)[length]+223/980·δ(1)[length]+319/2940·δ(3)[length]+363/980·δ(0)[length]
+	return a[l..r].length; // expected: 363/980·δ(0)[length]+223/980·δ(1)[length]+153/980·δ(2)[length]+319/2940·δ(3)[length]+107/1470·δ(4)[length]+13/294·δ(5)[length]+1/49·δ(6)[length]
 }
-
-// qsym expected: 363/980·δ(δ(0))+223/980·δ(δ(1))+153/980·δ(δ(2))+319/2940·δ(δ(3))+107/1470·δ(δ(4))+13/294·δ(δ(5))+1/49·δ(δ(6))

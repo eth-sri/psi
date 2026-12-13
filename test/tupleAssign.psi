@@ -3,7 +3,5 @@ def main(){
 	(x,y,z,w) := (1,2,3,4);
 	(x,(y,z))[1] = (z,y);
 	(x,y) = (y,x);
-	return (x,y,z,w); // expected: δ(1)[y]·δ(2)[z]·δ(3)[x]·δ(4)[w]
+	return (x,y,z,w); // expected: δ(3)[x]·δ(1)[y]·δ(2)[z]·δ(4)[w]
 }
-
-// qsym expected: δ(((3,true,2,4):ℕ×𝔹×ℕ×ℕ))

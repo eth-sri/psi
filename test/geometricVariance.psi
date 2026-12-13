@@ -1,9 +1,10 @@
-// skipped
 def main(p){
-	//p := 1/3;
 	observe(0≤p∧p≤1);
 	x := geometric(p);
 	μ := Expectation(x);
 	ν := Expectation((x-μ)^2);
-	return (μ,ν); // TODO: (1/p-1,(1-p)/p²).
+	return (μ,ν); // expected: if 0<p∧p≤1 then δ((1-p)/p)[μ]·δ((1-p)/p^2)[ν] else 0
 }
+
+// qsym raw-error: [p≤0∨1<p]
+// qsym expectation: if 0<p∧p≤1 then ((1-p)/p,(1-p)/p^2) else (0,0)
