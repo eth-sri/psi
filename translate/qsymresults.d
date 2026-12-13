@@ -436,6 +436,12 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
                 result = symbolicMass(arena,display,law,names);
             if (!pmf && !result.length && !law.exhausted && names.length == 1)
                 result = densitySum(arena,display,law,names[0]);
+            if (!pmf && !result.length && scalarLaw && returnKind == NumericType.ℝ && !aliases.length) {
+                if (auto sum = Translator.boundUniformSum(arena,original,translator.hasOutcomeMarkers)) {
+                    auto image = evaluate(sum);
+                    if (!image.exhausted) result = densitySum(arena,display,image,names[0]);
+                }
+            }
             auto fields = entry.ret.isTupleTy;
             bool realImage = fields ? names.length == fields.length && names.length >= 2 :
                 scalarLaw && returnKind == NumericType.ℝ;

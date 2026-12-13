@@ -1,7 +1,6 @@
 # Programs with // expected: results still awaiting comparison with native
 # --raw output. Remove each path when validating its inline expectation.
 array4.psi
-arrayCellUpdate2D.psi
 cobserveIndependent.psi
 constraints.psi
 datMethodCall2.psi

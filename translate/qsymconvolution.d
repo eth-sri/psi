@@ -75,6 +75,80 @@ mixin template QConvolution() {
         return "weightD(λ(t:ℝ)." ~ score ~ ",lebesgueD())";
     }
 
+    import qsym.ir : Arena;
+    import qsym.functional : FunctionResult;
+    // A loop or nested update can hide the linear combination at source
+    // level. Read the simplified terminal kernel: each bind must be an
+    // independent, normalized uniform, and the final outcome must be an
+    // unconditional successful affine point. Beta reduction at fresh
+    // real variables discharges only guards proved total by qsym.
+    static string boundUniformSum(Arena arena, FunctionResult law, bool tagged) {
+        import qsym.ir : Sort, Term, Op;
+        import qsym.binding : BoundOp;
+        import qsym.integration : IntegralBounds, integralAffine, integralBounds;
+        auto b = law.bindings;
+        auto t = law.reduction.output;
+        if (law.exhausted || b is null || b.context(t) != b.empty()) return null;
+        Term[] axes;
+        IntegralBounds[] cells;
+        while (b.node(t).op == BoundOp.distributionBind) {
+            if (axes.length == 6) return null;
+            auto bind = b.node(t);
+            auto source = b.node(b.at(bind.a));
+            auto k = b.node(b.at(bind.b));
+            if (k.op != BoundOp.lambda || source.op != BoundOp.distributionWeight ||
+                b.node(b.at(source.b)).op != BoundOp.distributionLebesgue) return null;
+            if (!axes.length && b.node(b.at(k.a)).op != BoundOp.distributionBind) return null;
+            auto density = b.node(b.at(source.a));
+            if (density.op != BoundOp.lambda) return null;
+            auto x = arena.variable(Sort.real_,cast(uint)axes.length);
+            auto input = b.scalar(b.empty(),x);
+            auto weight = b.normalize(b.beta(b.at(density.a),input),512,true);
+            if (weight.exhausted || b.node(weight.output).op != BoundOp.scalar) return null;
+            IntegralBounds bounds;
+            if (!integralBounds(arena,arena.at(b.node(weight.output).data),x,bounds) ||
+                bounds.zero || !bounds.hasLower || !bounds.hasUpper || bounds.lower >= bounds.upper ||
+                !(bounds.coefficient*(bounds.upper-bounds.lower)).one) return null;
+            auto after = b.normalize(b.beta(b.at(k.a),input),1024,true);
+            if (after.exhausted) return null;
+            t = after.output;
+            axes ~= x;
+            cells ~= bounds;
+        }
+        if (axes.length < 2) return null;
+        foreach (i; 0 .. (tagged ? 2 : 1)) {
+            if (b.node(t).op != BoundOp.distributionDirac) return null;
+            t = b.at(b.node(t).a);
+        }
+        if (b.node(t).op != BoundOp.scalar) return null;
+        // Each additive term must depend affinely on at most one draw.
+        // Combine aliases before taking the absolute widths.
+        Rational low;
+        auto slopes = new Rational[axes.length];
+        uint budget = 128;
+        bool collect(Term part) {
+            if (!budget) return false;
+            --budget;
+            if (arena.view(part).op == Op.add)
+                return collect(arena.viewChild(part,0)) && collect(arena.viewChild(part,1));
+            Rational slope, offset;
+            foreach (i,x; axes) if (integralAffine(arena,part,x,slope,offset)) {
+                slopes[i] = slopes[i] + slope;
+                low = low + offset;
+                return true;
+            }
+            return false;
+        }
+        if (!collect(arena.at(b.node(t).data))) return null;
+        Rational[] widths;
+        foreach (i,s; slopes) if (!s.zero) {
+            auto a = s*cells[i].lower, z = s*cells[i].upper;
+            low = low + (a < z ? a : z);
+            widths ~= a < z ? z-a : a-z;
+        }
+        return widths.length ? uniformSum(low,widths) : null;
+    }
+
     // A unit uniform U has -log(U) ~ Exponential(1). The negative log
     // of the product of n independent unit uniforms is therefore Gamma(n,1).
     // Changing variables back leaves (-log u)^(n-1)/(n-1)! on (0,1].
