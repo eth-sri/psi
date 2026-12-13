@@ -46,7 +46,6 @@ productTyRenaming.psi
 samplefrom.psi
 samplefrom2.psi
 squid.psi
-stick.psi
 sve/tracking_query0.psi
 sve_sub.psi
 tt_ssa.psi

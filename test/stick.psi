@@ -8,5 +8,5 @@ def main(){
 		x = y;
 		y = t;
 	}
-	return Expectation(x/y); // expected: δ(-1+2·log(2))[r]
+	return Expectation(x/y); // expected: δ(2·log(2)-1)[r]
 }

@@ -1,0 +1,8 @@
+// The successful half and failing quarter both contribute to the normalizer.
+def main(){
+    x := uniform(-1,1);
+    assert(x<=1/2);
+    observe(-1/2<=x);
+    return log(2); // expected: 2/3·δ(log(2))[r]
+}
+// qsym raw-error: 1/3

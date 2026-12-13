@@ -81,6 +81,9 @@ def check():
     assert run("--outcomes", mixed) == "1/4·δ(δ(5:ℝ))+1/2·δ(Λ(x:ℝ). 0)"
     assert run("--nointegrate", posterior).startswith("unnormalized outcomes[whichBox] = ")
     assert run("--raw", "--expectation", "--nonormalize", posterior) == "5/6"
+    assert run("--pmf", "test/stick.psi") == "p[r] = [r=2·log(2)-1]"
+    assert run("--nonormalize", "test/constantAfterObservation.psi") == (
+        "p[r] = 1/2·δ(log(2))[r]\nPr[error] = 1/4")
     assert run("--raw", "--nonormalize", "test/cobserveSum.psi") == (
         "([0≤x∧x≤1/2])·λ[x]·δ(-x+1/2)[y]")
     assert run("--raw", "--nonormalize", "test/condExponential.psi") == "(exp(-2))·δ(18)[r]"

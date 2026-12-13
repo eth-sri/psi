@@ -275,7 +275,7 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
     // over a guard and a second copy of the guard in its normalizer.
     if (plain && !costly && integration == IntegrationLevel.full && !original.exhausted) {
         auto display = printer();
-        auto atom = soleSuccess(original,translator.hasOutcomeMarkers);
+        auto atom = soleSuccess(original,translator.hasOutcomeMarkers,arena);
         string weighted(FunctionResult probability, string point) {
             if (equals(probability,1)) return point;
             auto weight = show(probability);
@@ -894,9 +894,12 @@ private string densitySum(Arena arena, ref FunctionSyntax syntax, FunctionResult
     return terms.length ? terms.join("+") : "0";
 }
 
-// Walk only non-binding constructors. A point inside a binder could depend
-// on the sample being integrated out and cannot be moved to the top level.
-private BoundTerm soleSuccess(FunctionResult law, bool tagged) {
+// At a terminal query a bind may hide a point independent of every
+// sample. Only a scalar node can cross a scope here. Bound variables
+// have their own node kind, and an open primitive cannot be hoisted.
+// Compute the probability from the whole original kernel, including all
+// guards, likelihoods and errors. A branch need never emit its candidate.
+private BoundTerm soleSuccess(FunctionResult law, bool tagged, Arena arena = null) {
     auto b = law.bindings;
     auto stack = [law.reduction.output.id];
     BoundTerm point;
@@ -909,14 +912,27 @@ private BoundTerm soleSuccess(FunctionResult law, bool tagged) {
         auto n = b.node(b.at(id));
         switch (n.op) {
             case BoundOp.distributionZero: break;
-            case BoundOp.distributionScale: stack ~= n.b; break;
+            case BoundOp.distributionScale, BoundOp.distributionWeight: stack ~= n.b; break;
+            case BoundOp.distributionBind, BoundOp.distributionIntegral: {
+                if (!arena) return BoundTerm.init;
+                auto fn = b.node(b.at(n.op == BoundOp.distributionBind ? n.b : n.a));
+                if (fn.op != BoundOp.lambda) return BoundTerm.init;
+                stack ~= fn.a;
+                break;
+            }
             case BoundOp.distributionAdd: stack ~= [n.a,n.b]; break;
             case BoundOp.conditional: stack ~= [n.b,n.c]; break;
             case BoundOp.distributionDirac:
                 auto atom = b.at(tagged ? n.a : id);
                 if (b.node(atom).op == BoundOp.distributionZero) break;
-                if (b.node(atom).op != BoundOp.distributionDirac ||
-                    point != BoundTerm.init && point != atom) return BoundTerm.init;
+                if (b.node(atom).op != BoundOp.distributionDirac) return BoundTerm.init;
+                if (b.context(atom) != b.empty()) {
+                    auto value = b.node(b.at(b.node(atom).a));
+                    if (!arena || value.op != BoundOp.scalar) return BoundTerm.init;
+                    auto scalar = b.scalar(b.empty(),arena.at(value.data));
+                    atom = b.distribution(b.empty(),BoundOp.distributionDirac,[scalar]);
+                }
+                if (point != BoundTerm.init && point != atom) return BoundTerm.init;
                 point = atom;
                 break;
             default: return BoundTerm.init;
