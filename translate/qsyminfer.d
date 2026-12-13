@@ -37,26 +37,36 @@ mixin template QInfer(){
         auto cmp=result && result.e ? cast(ABinaryExp)observationOperand(result.e) : null;
         if(!cmp || !(cast(LeExp)cmp || cast(LtExp)cmp || cast(GeExp)cmp || cast(GtExp)cmp)) return false;
 
-        // Erase only total, atomless prelude constructors and draws from them.
-        bool atomless(CallExp c){
-            auto name=isPreludeCall(c);
-            if(name=="Exponential"){
-                auto rate=observedScalar(c.arg,null);
-                return rate.constant && rate.value>Rational(0);
-            }
-            if(name!="Gauss" && name!="Laplace" && name!="Cauchy" && name!="Uniform") return false;
-            auto args=cast(TupleExp)c.arg;
-            if(!args || args.e.length!=2) return false;
-            auto a=observedScalar(args.e[0],null), b=observedScalar(args.e[1],null);
-            return a.constant && b.constant && b.value>(name=="Uniform"?a.value:Rational(0));
+        // Compare the distributions of two draws by value. Check that
+        // constructing and sampling either law is total and atomless.
+        struct Law {
+            string name;
+            Rational a,b;
         }
-        bool[Declaration] laws;
-        Declaration[Declaration] draws;
-        Declaration sampled(Expression e){
+        Law atomless(CallExp call, bool constructor){
+            if(!call) return Law.init;
+            auto name=isPreludeCall(call);
+            import std.ascii : toLower, isUpper;
+            if(!name.length || isUpper(name[0])!=constructor) return Law.init;
+            name=toLower(name[0])~name[1..$];
+            Rational a,b;
+            if(name=="exponential")
+                return thresholdConstant(call.arg,a) && a>Rational(0) ? Law(name,a) : Law.init;
+            if(name!="gauss" && name!="laplace" && name!="cauchy" && name!="uniform") return Law.init;
+            auto args=cast(TupleExp)observationOperand(call.arg);
+            if(!args || args.e.length!=2 || !thresholdConstant(args.e[0],a) ||
+                    !thresholdConstant(args.e[1],b)) return Law.init;
+            return b>(name=="uniform"?a:Rational(0)) ? Law(name,a,b) : Law.init;
+        }
+        Law[Declaration] laws,draws;
+        Law sampled(Expression e){
             auto call=cast(CallExp)observationOperand(e);
-            if(!call || inferenceName(call,null)!="sample") return null;
-            auto id=cast(Identifier)observationOperand(call.arg);
-            return id && id.meaning in laws ? id.meaning : null;
+            if(!call) return Law.init;
+            if(inferenceName(call,null)!="sample") return atomless(call,false);
+            auto value=observationOperand(call.arg);
+            if(auto id=cast(Identifier)value)
+                if(auto d=id.meaning in laws) return *d;
+            return atomless(cast(CallExp)value,true);
         }
         foreach(s;body[0..$-1]){
             auto d=cast(DefineExp)unscopedStatement(s);
@@ -64,13 +74,17 @@ mixin template QInfer(){
             auto call=d?cast(CallExp)observationOperand(d.e2):null;
             if(!id || !call) return false;
             auto dest=destination(id,d.replacements);
-            if(atomless(call)) laws[dest]=true;
-            else if(auto law=sampled(call)) draws[dest]=law;
-            else return false;
+            auto law=atomless(call,true);
+            if(law.name) laws[dest]=law;
+            else{
+                auto draw=sampled(call);
+                if(!draw.name) return false;
+                draws[dest]=draw;
+            }
         }
         bool ranks(Expression draw, Expression fresh){
             auto id=cast(Identifier)observationOperand(draw);
-            return id && id.meaning in draws && draws[id.meaning] is sampled(fresh);
+            return id && id.meaning in draws && draws[id.meaning]==sampled(fresh);
         }
         return ranks(cmp.e1,cmp.e2) || ranks(cmp.e2,cmp.e1);
     }
@@ -90,7 +104,54 @@ mixin template QInfer(){
         });
     }
 
+    // Ratios of adjacent gamma integrals give shape/rate. The same
+    // identity for the Poisson mixture of a negative binomial gives
+    // shape*(1-p)/p. Geometric is the shape-one case. Preserve argument
+    // evaluation and the checked constructor domains, including the empty
+    // law at p=0, whose normalization fails inside infer.
+    private string familyMean(CallExp call,Env env){
+        import ast.semantic_ : isPreludeCall;
+        import astopt : deferIntegration,trace;
+        if(noCheck || sourceStage || trace || deferIntegration || isPreludeCall(call)!="expectation")
+            return null;
+        auto law=cast(CallExp)observationOperand(call.arg);
+        if(!law) return null;
+        auto name=isPreludeCall(law);
+        bool waiting=name=="Geometric" || name=="NegBinomial";
+        if(!waiting && name!="ChiSquared" && name!="Gamma") return null;
+        auto tuple=cast(TupleExp)observationOperand(law.arg);
+        auto args=tuple?tuple.e:[law.arg];
+        if(args.length!=(name=="Gamma" || name=="NegBinomial" ? 2 : 1)) return null;
+        return bindValues(args,env,[],(values){
+            string param(size_t i){ return "("~coerceValue(values[i],args[i].type,ℝ(),env)~")"; }
+            string valid,mean;
+            if(waiting){
+                auto p=param(args.length-1);
+                valid="0<"~p~"∧"~p~"≤1";
+                mean="(1-"~p~")/"~p;
+                if(args.length==2){
+                    auto shape=param(0);
+                    valid="0<"~shape~"∧"~valid;
+                    mean=shape~"*("~mean~")";
+                }
+            }else{
+                auto a=param(0);
+                valid="0≤"~a;
+                if(name=="ChiSquared"){
+                    valid~="∧"~a~"=floor("~a~")";
+                    mean=a;
+                }else{
+                    auto rate=param(1);
+                    valid~="∧0<"~rate;
+                    mean=a~"/"~rate;
+                }
+            }
+            return "(if "~valid~" then "~point("("~mean~":ℝ)")~" else "~fault("ℝ")~")";
+        });
+    }
+
     private string inferenceCall(CallExp call,Env env){
+        if(auto mean=familyMean(call,env)) return mean;
         auto op=inferenceName(call,env);
         if(op=="infer") return normalizeCallback(call,env,false);
         if(op=="errorPr"){

@@ -4,7 +4,6 @@ add_uniform_with_counter.psi
 array4.psi
 arrayCellUpdate2D.psi
 bitwiseOps.psi
-chiSquared2.psi
 cobserveIndependent.psi
 constraints.psi
 datMethodCall2.psi
@@ -31,7 +30,6 @@ mult_gauss_uniform.psi
 mult_uniform5.psi
 mult_uniform_observe.psi
 mult_uniform_observe2.psi
-negBinomial.psi
 negstddev.psi
 nestedarray.psi
 nonUnitNoReturn.psi

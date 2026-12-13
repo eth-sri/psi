@@ -1,0 +1,5 @@
+// The constructor and the sampler denote independent copies of one law.
+def main(){
+    x := sample(Uniform(-1,1));
+    return expectation(infer(()=>uniform(-1,1)>x)); // expected: [0≤r∧r≤1]·λ[r]
+}

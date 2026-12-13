@@ -1,4 +1,5 @@
 
 def main(k){
-	return expectation(ChiSquared(k)); // expected: TODO: δ(0)[-r₁+k]
+	return expectation(ChiSquared(k)); // expected: ([0≤k∧k=floor(k)])·δ(k)[r]
 }
+// qsym raw-error: [k<0∨k≠floor(k)]
