@@ -5,6 +5,6 @@ def tree(): ℝ {
     right := tree();
     return 7;
 }
-def main(): ℝ => tree();
-
-// qsym expected: Λ(x:ℝ). (-sqrt(3)+2)·δ(7)[x]
+def main(): ℝ {
+    return tree(); // expected: δ(7)[r]
+}

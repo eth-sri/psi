@@ -1,6 +1,4 @@
 def main(): ℝ {
     cobserve(uniform(0,1),uniform(0,2));
-    return 8;
+    return 8; // expected: δ(8)[r]
 }
-
-// qsym expected: 1/2·δ((8:ℝ))

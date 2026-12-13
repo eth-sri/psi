@@ -1,8 +1,6 @@
 def main(){
-    return binomial(2,flip(1/2)+1);
+    return binomial(2,flip(1/2)+1); // expected: 1/2·δ(2)[r]
 }
 
 // qsym success: 1/2·δ(2)
 // qsym error-mass: 1/2
-
-// qsym expected: 1/2·δ(δ(2))+1/2·δ(Λ(x:ℕ). 0)

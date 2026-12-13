@@ -8,7 +8,5 @@ def main():ℝ{
     right := Tree(8,[left]);
     node := Tree(5,[left,right]);
     if flip(1/2) { return node.children[1].children[0].n; }
-    return node.children[1].n+node.children[0].children.length;
+    return node.children[1].n+node.children[0].children.length; // expected: 1/2·δ(8)[n]+1/2·δ(3)[n]
 }
-
-// qsym expected: 1/2·δ(δ((8:ℝ)))+1/2·δ(δ((3:ℝ)))

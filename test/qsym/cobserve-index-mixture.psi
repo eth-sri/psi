@@ -3,5 +3,7 @@ def main(): ℝ {
     i := if flip(1/2) { 0 } else { 1 };
     x := if flip(1/2) { 1+2*uniform(-1,1) } else { 4*uniform(-1,1) };
     cobserve(x,data[i]);
-    return x;
+    return x; // expected: 3/19·δ(0)[x]
 }
+
+// qsym raw-error: 16/19

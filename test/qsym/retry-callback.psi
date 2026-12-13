@@ -3,6 +3,6 @@ def retry(f: ℝ → ℝ): ℝ {
     return retry(f);
 }
 
-def main(): ℝ => retry((x: ℝ) => x + 3);
-
-// qsym expected: δ((7:ℝ))
+def main(): ℝ {
+    return retry((x: ℝ) => x + 3); // expected: δ(7)[r]
+}

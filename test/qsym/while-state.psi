@@ -5,7 +5,5 @@ def main(): ℝ {
         total += i;
         i += 1;
     }
-    return total;
+    return total; // expected: δ(6)[total]
 }
-
-// qsym expected: δ((6:ℝ))

@@ -1,8 +1,6 @@
 def main(){
-    return categorical([flip(1/2),0]);
+    return categorical([flip(1/2),0]); // expected: 1/2·δ(0)[r]
 }
 
 // qsym success: 1/2·δ(0)
 // qsym error-mass: 1/2
-
-// qsym expected: 1/2·δ(Λ(x:ℕ). 0)+1/2·δ(δ(0))

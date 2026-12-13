@@ -2,7 +2,5 @@ def main():ℝ {
     common := flip(1/2);
     values := [common+flip(1/2) for i in [0..2)];
     mapped := [2*v for v in values];
-    return mapped[0]+mapped[1];
+    return mapped[0]+mapped[1]; // expected: 1/8·δ(0)[r]+1/4·δ(2)[r]+1/4·δ(4)[r]+1/4·δ(6)[r]+1/8·δ(8)[r]
 }
-
-// qsym expected: 1/8·δ((0:ℝ))+1/4·δ((2:ℝ))+1/4·δ((4:ℝ))+1/4·δ((6:ℝ))+1/8·δ((8:ℝ))

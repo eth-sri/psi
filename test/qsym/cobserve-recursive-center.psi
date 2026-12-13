@@ -5,7 +5,5 @@ def retry(): ℝ {
 
 def main(): ℝ {
     cobserve(retry()-uniform(-1,1),4);
-    return 8;
+    return 8; // expected: δ(8)[r]
 }
-
-// qsym expected: 1/2·δ((8:ℝ))

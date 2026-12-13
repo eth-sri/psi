@@ -1,3 +1,5 @@
+// compilation error
+
 import observingStep;
 
-def main(): ℝ => step(() => main());
+def main(): ℝ => step(() => main()); // error: a recursive kernel may sample its calls but cannot inspect an approximation

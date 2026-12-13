@@ -2,7 +2,5 @@ def pick(xs:(ℝ→ℝ)[], i:ℕ):ℝ→ℝ { return xs[i]; }
 def main():ℝ {
     def shift(x:ℝ):ℝ { return x+3; }
     fs := array(2,shift);
-    return pick(fs,1)(4);
+    return pick(fs,1)(4); // expected: δ(7)[r]
 }
-
-// qsym expected: δ(δ((7:ℝ)))

@@ -8,7 +8,5 @@ def sensor(c:ℝ): ℝ {
 def main(): ℝ {
     c := if flip(1/2) { 0 } else { 1 };
     cobserve(sensor(c),1);
-    return c;
+    return c; // expected: δ(0)[c]
 }
-
-// qsym expected: 1/8·δ((0:ℝ))

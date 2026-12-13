@@ -2,7 +2,5 @@ def main(): ℝ {
     x := uniform(0,1);
     y := uniformInt(0,2)/2;
     cobserve(y,x);
-    return 2*x+y;
+    return 2*x+y; // expected: 1/3·δ(0)[r]+1/3·δ(3/2)[r]+1/3·δ(3)[r]
 }
-
-// qsym expected: 1/3·δ((0:ℝ))+1/3·δ((3/2:ℝ))+1/3·δ((3:ℝ))

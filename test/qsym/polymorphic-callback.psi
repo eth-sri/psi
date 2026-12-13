@@ -2,6 +2,6 @@ def id[a](v:a):a { return v; }
 def choose(k:Π[a:*](x:a).a,v:ℝ):ℝ {
     return if flip(1/2) { k[ℝ](v) } else { choose(k,v) };
 }
-def main():ℝ { return choose(id,6); }
-
-// qsym expected: δ((6:ℝ))
+def main():ℝ {
+    return choose(id,6); // expected: δ(6)[r]
+}

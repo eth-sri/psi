@@ -7,7 +7,5 @@ dat Counter{
 def main():ℝ{
     c:=Counter(3);
     c.up();
-    return c.x;
+    return c.x; // expected: δ(4)[x]
 }
-
-// qsym expected: δ((4:ℝ))

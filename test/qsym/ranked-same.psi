@@ -1,3 +1,5 @@
+// compilation error
+
 def probe(n: ℕ): ℝ {
     if n == 0 { return 0; }
     p := errorPr(infer(() {
@@ -7,4 +9,4 @@ def probe(n: ℕ): ℝ {
     if p == 0 { assert(false); }
     return 0;
 }
-def main(): ℝ => probe(3);
+def main(): ℝ => probe(3); // error: a recursive kernel may sample its calls but cannot inspect an approximation

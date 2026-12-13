@@ -1,7 +1,5 @@
 def main(): ℝ {
     xs := [2]:ℝ[];
     a := sampleFrom("(a;xs)=>δ([i↦ xs@[i]](2))[a]",xs):ℝ[];
-    return a.length;
+    return a.length; // expected: δ(2)[length]
 }
-
-// qsym expected: δ((2:ℝ))

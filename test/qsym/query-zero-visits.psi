@@ -1,7 +1,5 @@
 def main(): ℝ {
     x := 3:ℝ;
     repeat 0 { x=Expectation(7); }
-    return x;
+    return x; // expected: δ(3)[x]
 }
-
-// qsym expected: δ((3:ℝ))

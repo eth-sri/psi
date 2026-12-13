@@ -6,4 +6,7 @@ def odd(): ℝ {
     if flip(1/2) { return 1; }
     return even();
 }
-def main(): ℝ => even();
+def main(): ℝ {
+    return even(); // expected: 1/3·δ(1)[r]+2/3·δ(0)[r]
+}
+// qsym expectation: 1/3

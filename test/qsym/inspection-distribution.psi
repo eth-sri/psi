@@ -7,6 +7,6 @@ def inspect(d:Distribution[ℝ]):Distribution[ℝ] {
     if p==0 { observe(false); }
     return d;
 }
-def main():ℝ => sample(inspect(Dirac(7:ℝ)));
-
-// qsym expected: 3/4·δ(δ((7:ℝ)))+1/4·δ(Λ(x:ℝ). 0)
+def main():ℝ {
+    return sample(inspect(Dirac(7:ℝ))); // expected: 3/4·δ(7)[r]
+}

@@ -1,3 +1,5 @@
+// compilation error
+
 def inspect(f:ℝ→ℝ,x:ℝ):ℝ {
     p := errorPr(infer(() {
         if flip(1/2) { return x; }
@@ -7,4 +9,4 @@ def inspect(f:ℝ→ℝ,x:ℝ):ℝ {
     if p==0 { return -1/2; }
     return x;
 }
-def main():ℝ => inspect((v:ℝ) => v+1,5);
+def main():ℝ => inspect((v:ℝ) => v+1,5); // error: a recursive kernel may sample its calls but cannot inspect an approximation

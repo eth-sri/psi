@@ -5,7 +5,5 @@ def sum[n:ℕ](xs: ℝ^n): ℝ {
 def main(): ℝ {
     n := if flip(1/2) { 1:ℕ } else { 2:ℕ };
     xs := (2,3);
-    return sum(xs[0..n]);
+    return sum(xs[0..n]); // expected: 1/2·δ(5)[r]+1/2·δ(2)[r]
 }
-
-// qsym expected: 1/2·δ(δ((5:ℝ)))+1/2·δ(δ((2:ℝ)))

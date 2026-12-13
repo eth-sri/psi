@@ -22,7 +22,5 @@ dat Outer {
 def main(): ℝ {
     a := Outer(2);
     next := a.advance();
-    return 100*a.first.read() + 10*next.Deep().read() + a.x;
+    return 100*a.first.read() + 10*next.Deep().read() + a.x; // expected: δ(233)[r]
 }
-
-// qsym expected: δ((233:ℝ))

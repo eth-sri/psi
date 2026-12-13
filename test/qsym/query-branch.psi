@@ -4,7 +4,5 @@ def main(): ℝ {
         y := flip(1/4);
         return Expectation(x+y);
     }
-    return Expectation(x);
+    return Expectation(x); // expected: 1/2·δ(0)[r]+1/2·δ(5/4)[r]
 }
-
-// qsym expected: 1/2·δ((0:ℝ))+1/2·δ((5/4:ℝ))

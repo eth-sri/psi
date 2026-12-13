@@ -4,5 +4,5 @@ def main(): ℝ {
     a := sampleFrom("(x)=>δ(rate+sym_rate)[x]");
     b := sampleFrom("(x;rate)=>δ(rate)[x]",rate);
     c := sampleFrom("(x)=>δ((λ(rate:ℝ).rate)(4))[x]");
-    return a+independent()+b+c+?rate;
+    return a+independent()+b+c+?rate; // expected: δ(rate+2·rate'+sym_rate+104)[r]
 }

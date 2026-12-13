@@ -1,7 +1,5 @@
 def main(): ℝ {
     x := 3-2*exponential(-1);
     cobserve(x,2);
-    return 4;
+    return 4; // expected: 0
 }
-
-// qsym expected: δ(Λ(x:ℝ). 0)

@@ -5,6 +5,6 @@ def walk(n: ℝ): ℝ {
     return walk(n-1);
 }
 
-def main(): ℝ => walk(1);
-
-// qsym expected: 1/3·δ((7:ℝ))
+def main(): ℝ {
+    return walk(1); // expected: δ(7)[r]
+}

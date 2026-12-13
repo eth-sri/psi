@@ -7,7 +7,5 @@ def sensor(rate:ℝ): ℝ {
 def main(): ℝ {
     rate := if flip(1/2) { -1 } else { 1 };
     cobserve(sensor(rate),0);
-    return rate;
+    return rate; // expected: 0
 }
-
-// qsym expected: 1/2·δ(Λ(x:ℝ). 0)

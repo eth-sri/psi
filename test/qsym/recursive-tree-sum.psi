@@ -11,7 +11,5 @@ dat Tree{
 def main():ℝ{
     empty := []:Tree[];
     root := Tree(4,[Tree(3,empty),Tree(5,empty)]);
-    return root.sum();
+    return root.sum(); // expected: δ(12)[r]
 }
-
-// qsym expected: δ((12:ℝ))

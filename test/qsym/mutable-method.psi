@@ -13,7 +13,5 @@ def main(): ℝ {
     saved := c.bump;
     sum := c.bump(1) + c.bump(2);
     v := c.maybe();
-    return 100*sum + 10*v + c.n + saved(1) + saved(1);
+    return 100*sum + 10*v + c.n + saved(1) + saved(1); // expected: 1/2·δ(435)[r]+1/2·δ(468)[r]
 }
-
-// qsym expected: 1/2·δ((435:ℝ))+1/2·δ((468:ℝ))

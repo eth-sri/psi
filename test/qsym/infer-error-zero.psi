@@ -2,7 +2,5 @@ def main(): ℝ {
     return errorPr(infer(() {
         observe(false);
         return 5;
-    }));
+    })); // expected: 0
 }
-
-// qsym expected: δ(Λ(x:ℝ). 0)

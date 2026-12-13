@@ -1,6 +1,4 @@
 def main(): ℝ {
     xs := [7]:ℝ[];
-    return sampleFrom("(r;xs)=>δ(xs@[1])[r]",xs);
+    return sampleFrom("(r;xs)=>δ(xs@[1])[r]",xs); // expected: δ(0)[r]
 }
-
-// qsym expected: δ((0:ℝ))

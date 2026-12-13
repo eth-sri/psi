@@ -9,7 +9,5 @@ def main():ℝ{
     a := Node(3,empty,empty);
     b := Node(8,empty,empty);
     root := Node(0,[a],[b]);
-    return 10*root.left[0].n+root.right[0].n;
+    return 10*root.left[0].n+root.right[0].n; // expected: δ(38)[r]
 }
-
-// qsym expected: δ(δ((38:ℝ)))

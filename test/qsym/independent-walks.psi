@@ -8,5 +8,5 @@ def ruin(i: ℝ): ℝ {
 def main(): ℝ {
     x := ruin(1);
     y := ruin(1);
-    return x+y;
+    return x+y; // expected: 4/9·δ(0)[r]+4/9·δ(1)[r]+1/9·δ(2)[r]
 }

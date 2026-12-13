@@ -1,3 +1,5 @@
+// compilation error
+
 def main(): ℝ {
-    return sampleFrom("(x;x)=>delta(x)[x]",1:ℝ);
+    return sampleFrom("(x;x)=>delta(x)[x]",1:ℝ); // error: duplicate sampleFrom variable 'x'
 }

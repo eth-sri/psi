@@ -1,5 +1,5 @@
 import observingStep;
 
-def main(): ℝ => step(() { assert(false); return 0; });
-
-// qsym expected: δ(δ((0:ℝ)))
+def main(): ℝ {
+    return step(() { assert(false); return 0; }); // expected: δ(0)[r]
+}

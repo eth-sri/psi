@@ -2,7 +2,5 @@ def main(): ℝ {
     n := if flip(1/2) { 0:ℕ } else { 1:ℕ };
     v := vector(n,4:ℝ);
     v[0] += 2;
-    return v[0];
+    return v[0]; // expected: 1/2·δ(6)[v₀]
 }
-
-// qsym expected: 1/2·δ(δ((6:ℝ)))+1/2·δ(Λ(x:ℝ). 0)

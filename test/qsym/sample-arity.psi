@@ -1,3 +1,5 @@
+// compilation error
+
 def main(): ℝ {
-    return sampleFrom("(x;p,q)=>delta(p+q)[x]",1:ℝ);
+    return sampleFrom("(x;p,q)=>delta(p+q)[x]",1:ℝ); // error: expected 2 additional arguments to sampleFrom
 }

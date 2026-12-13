@@ -12,7 +12,5 @@ def main(): ℝ {
     draw := flip(1/2);
     k := maker(draw)(2);
     draw = 1 - draw;
-    return k(draw);
+    return k(draw); // expected: δ(3)[r]
 }
-
-// qsym expected: δ((3:ℝ))

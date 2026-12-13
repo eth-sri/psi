@@ -6,7 +6,5 @@ def main():ℝ {
     if flip(1/2) { if p==0 { return -1/2; } return -0.50; }
     if p!=0 { assert(false); }
     observe(false);
-    return 0;
+    return 0; // expected: δ(-1/2)[r]
 }
-
-// qsym expected: 1/2·δ(δ((-1/2:ℝ)))

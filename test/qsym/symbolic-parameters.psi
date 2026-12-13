@@ -2,5 +2,7 @@ def readY(): ℝ { return ?y; }
 def main(): ℝ {
     y := 100;
     assert(?z >= 0);
-    return y + 2*readY() - ?y + 3*?z;
+    return y + 2*readY() - ?y + 3*?z; // expected: ([0≤z])·δ(y+3·z+100)[r]
 }
+
+// qsym raw-error: [z<0]

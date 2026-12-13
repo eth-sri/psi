@@ -1,5 +1,3 @@
 def main(): ℝ {
-    return sampleFrom("(r;μ,μlong,kernelParam1)=>δ((d/dx)⁻¹[e^(-x²)](μ)+μlong-kernelParam1)[r]",0:ℝ,3:ℝ,3:ℝ);
+    return sampleFrom("(r;μ,μlong,kernelParam1)=>δ((d/dx)⁻¹[e^(-x²)](μ)+μlong-kernelParam1)[r]",0:ℝ,3:ℝ,3:ℝ); // expected: δ(1/2·sqrt(π))[r]
 }
-
-// qsym expected: δ(1/2·sqrt(π))

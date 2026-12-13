@@ -1,4 +1,6 @@
-def main(): ℝ {
+// compilation error
+
+def main(): ℝ { // error: cobserve needs a fresh continuous coordinate in its incoming joint
     x := uniform(0,1);
     cobserve(1/x,2);
     return x;

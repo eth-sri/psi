@@ -5,7 +5,5 @@ def main():ℝ{
         xs=[]:ℝ[];
         s+=xs[i];
     }
-    return s;
+    return s; // expected: 0
 }
-
-// qsym expected: δ(Λ(x:ℝ). 0)

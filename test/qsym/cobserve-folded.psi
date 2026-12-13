@@ -2,7 +2,5 @@ def main(): ℝ {
     x := uniform(-1,1);
     y := if x>0 { x } else { -x };
     cobserve(y,1/2);
-    return x;
+    return x; // expected: 1/2·δ(-1/2)[x]+1/2·δ(1/2)[x]
 }
-
-// qsym expected: 1/2·δ((-1/2:ℝ))+1/2·δ((1/2:ℝ))

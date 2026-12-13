@@ -1,10 +1,12 @@
+// compilation error
+
 def conditioned(c:ℝ): ℝ {
     x := uniform(-1,1);
     cobserve(x^2,c);
     return x;
 }
 
-def main(): ℝ {
+def main(): ℝ { // error: cobserve needs a fresh continuous coordinate in its incoming joint
     c := uniform(-1,1);
     return conditioned(c);
 }

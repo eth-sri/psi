@@ -1,3 +1,5 @@
+// compilation error
+
 def inspect(n:ℕ,j:ℕ,k:ℕ):ℝ {
     if k<=j && j<=n {
         p := errorPr(infer(() {
@@ -9,4 +11,4 @@ def inspect(n:ℕ,j:ℕ,k:ℕ):ℝ {
     return 0;
 }
 
-def main():ℝ => inspect(1,0,0);
+def main():ℝ => inspect(1,0,0); // error: a recursive kernel may sample its calls but cannot inspect an approximation

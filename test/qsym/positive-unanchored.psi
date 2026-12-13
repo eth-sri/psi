@@ -1,4 +1,6 @@
-def main():ℝ {
+// compilation error
+
+def main():ℝ { // error: a recursive kernel may sample its calls but cannot inspect an approximation
     observe(0<errorPr(infer(() => main())));
     assert(false);
     return 7;

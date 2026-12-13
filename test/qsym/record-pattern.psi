@@ -8,7 +8,5 @@ def main(): ℝ {
     (first,) ~ tail := (b, 2, 3);
     p := Pair(tail[0], tail[1]);
     (p.y, p.x) = (p.x, p.y);
-    return 10*p.x + p.y + first;
+    return 10*p.x + p.y + first; // expected: 1/2·δ(32)[r]+1/2·δ(33)[r]
 }
-
-// qsym expected: 1/2·δ((32:ℝ))+1/2·δ((33:ℝ))

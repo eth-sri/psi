@@ -2,5 +2,7 @@ def main(): ℝ {
     s := if flip(1/2) { 0 } else { -2 };
     x := uniform(0,4);
     cobserve((2*x-1)/s,-1/2);
-    return x;
+    return x; // expected: 1/5·δ(1)[x]
 }
+
+// qsym raw-error: 4/5

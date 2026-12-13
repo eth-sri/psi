@@ -2,7 +2,5 @@ def main(): ℝ {
     x := if flip(1/2) { 3 } else { 1 };
     f := (b:𝔹) { assert(b); return x; };
     cobserve(f(flip(1/2))+uniform(-1,1),0);
-    return x;
+    return x; // expected: 1/5·δ(1)[x]
 }
-
-// qsym expected: 1/2·δ(Λ(x:ℝ). 0)+1/8·δ(δ((1:ℝ)))

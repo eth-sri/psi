@@ -8,7 +8,5 @@ def main():ℝ {
         pair := (true, (v:ℝ)=>v);
         return first(xs[i..xs.length],0) + first(pair[0..1],0);
     }
-    return length(xs,0,4);
+    return length(xs,0,4); // expected: 1/2·δ(8)[r]
 }
-
-// qsym expected: 1/2·δ(Λ(x:ℝ). 0)+1/2·δ(δ((8:ℝ)))

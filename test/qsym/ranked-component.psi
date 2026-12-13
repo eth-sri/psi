@@ -8,6 +8,6 @@ def inspect(value:ℝ,n:ℕ):ℝ {
     return value;
 }
 
-def main():ℝ => inspect(7,2);
-
-// qsym expected: δ(δ((7:ℝ)))
+def main():ℝ {
+    return inspect(7,2); // expected: δ(7)[r]
+}

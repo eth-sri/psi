@@ -8,6 +8,6 @@ def oddStep(n: ℝ): ℝ {
     return evenStep(n - 1);
 }
 
-def main(): ℝ => evenStep(3 + flip(1/2));
-
-// qsym expected: 1/2·δ((0:ℝ))+1/2·δ((1:ℝ))
+def main(): ℝ {
+    return evenStep(3 + flip(1/2)); // expected: 1/2·δ(0)[r]+1/2·δ(1)[r]
+}

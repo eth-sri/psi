@@ -1,5 +1,7 @@
+// compilation error
+
 // This map has an atom at zero from the whole negative half interval.
-def main(): ℝ {
+def main(): ℝ { // error: cobserve needs a fresh continuous coordinate in its incoming joint
     x := uniform(-1, 1);
     cobserve((x>0)*x, 0);
     return x;

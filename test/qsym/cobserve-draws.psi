@@ -5,7 +5,5 @@ def sensor(): ℝ {
 
 def main(): ℝ {
     cobserve(sensor(),uniform(0,2));
-    return 8;
+    return 8; // expected: 1/5·δ(8)[r]
 }
-
-// qsym expected: 1/2·δ(Λ(x:ℝ). 0)+1/8·δ(δ((8:ℝ)))

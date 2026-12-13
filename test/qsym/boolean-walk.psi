@@ -4,4 +4,6 @@ def walk(x: ℝ, b: 𝔹): 𝔹 {
     if flip(1/2) { return walk(x+1, b); }
     return walk(x-1, b);
 }
-def main(): 𝔹 => walk(1,false);
+def main(): 𝔹 {
+    return walk(1,false); // expected: 2/3·δ(0)[r]+1/3·δ(1)[r]
+}

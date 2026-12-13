@@ -1,7 +1,5 @@
 def main(): ℝ {
     xs := array(32,7:ℝ);
     a := sampleFrom("(r;xs)=>δ([i↦ xs@[i]](33))[r]",xs):ℝ[];
-    return a[0];
+    return a[0]; // expected: δ(7)[a₀]
 }
-
-// qsym expected: δ(δ((7:ℝ)))

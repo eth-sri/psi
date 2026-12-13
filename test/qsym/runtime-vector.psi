@@ -2,7 +2,5 @@ def main(): ℝ{
     n := if flip(1/2) { 2:ℤ } else { 0:ℤ };
     v := vector(n coerce ℕ, flip(1/2));
     a := v:ℕ[];
-    return if a.length==0 { 5 } else { 2*a[0]+a[1] };
+    return if a.length==0 { 5 } else { 2*a[0]+a[1] }; // expected: 1/2·δ(5)[r]+1/4·δ(0)[r]+1/4·δ(3)[r]
 }
-
-// qsym expected: 1/2·δ(δ((5:ℝ)))+1/4·δ(δ((0:ℝ)))+1/4·δ(δ((3:ℝ)))

@@ -4,7 +4,5 @@ def spin(): ℝ {
 
 def main(): ℝ {
     if flip(1/2) { return 3; }
-    return spin();
+    return spin(); // expected: δ(3)[r]
 }
-
-// qsym expected: 1/2·δ((3:ℝ))

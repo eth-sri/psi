@@ -4,7 +4,5 @@ def main():ℝ {
         if flip(1/2) { return 0; }
         return main();
     }))>0);
-    return 7;
+    return 7; // expected: 1/2·δ(7)[r]
 }
-
-// qsym expected: 1/2·δ(δ((7:ℝ)))+1/2·δ(Λ(x:ℝ). 0)

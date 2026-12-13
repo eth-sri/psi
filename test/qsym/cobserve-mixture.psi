@@ -2,7 +2,5 @@ def main(): ℝ {
     label := flip(1/2);
     x := if label { uniform(0,2) } else { 7 };
     cobserve(x,1);
-    return label;
+    return label; // expected: δ(1)[label]
 }
-
-// qsym expected: 1/4·δ((1:ℝ))

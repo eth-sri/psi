@@ -4,7 +4,5 @@ dat Node{
 }
 def main():ℝ {
     leaf := Node([]:Node[]);
-    return leaf.c[0].c.length;
+    return leaf.c[0].c.length; // expected: 0
 }
-
-// qsym expected: δ(Λ(x:ℝ). 0)

@@ -1,5 +1,7 @@
+// compilation error
+
 def diff(f: ℝ → ℝ)(x:ℝ) ⇒
     sampleFrom("(r;f,x)=>δ(d/dx[(∫dy f(x)[y]·(case(y){ val(y') ⇒ y'; ⊥ ⇒ 0 }))](x))[r]",f,x):ℝ;
-def main(): ℝ {
+def main(): ℝ { // error: sym moment derivative needs a certified smooth callback
     return diff((t:ℝ) => if t<0 { -t } else { t })(0);
 }

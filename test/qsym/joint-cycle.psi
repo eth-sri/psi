@@ -1,3 +1,5 @@
-def main() {
+// compilation error
+
+def main() { // error: joint sampleFrom has cyclic coordinate sources
     return sampleFrom("(x,y)=>1/2*delta(y)[x]*delta(x)[y]+1/2*delta(0)[x]*delta(x)[y]");
 }

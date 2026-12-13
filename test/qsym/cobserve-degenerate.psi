@@ -1,7 +1,5 @@
 def main(): ℝ {
     s := if flip(1/2) { -1 } else { 0 };
     cobserve(gauss(1,s),0);
-    return s;
+    return s; // expected: 0
 }
-
-// qsym expected: 1/2·δ(Λ(x:ℝ). 0)

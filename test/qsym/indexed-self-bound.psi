@@ -1,4 +1,6 @@
-def main(): ℝ {
+// compilation error
+
+def main(): ℝ { // error: a finite sum bound must be independent of its index
     a := [7]:ℝ[];
     return sampleFrom("(r;a,i)=>δ(∑_i[0≤i]·[i<i]·a@[i])[r]",a,1);
 }

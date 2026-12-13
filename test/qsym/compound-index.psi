@@ -2,7 +2,5 @@ def main():ℝ {
     xs := array(2,0);
     xs[0] = 1;
     xs[flip(1/2)] += 2;
-    return xs[0]+10*xs[1];
+    return xs[0]+10*xs[1]; // expected: 1/2·δ(3)[r]+1/2·δ(21)[r]
 }
-
-// qsym expected: 1/2·δ(δ((3:ℝ)))+1/2·δ(δ((21:ℝ)))

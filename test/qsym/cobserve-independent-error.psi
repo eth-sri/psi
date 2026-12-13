@@ -4,5 +4,7 @@ def main(): ℝ {
     x := uniform(0,2);
     y := sensor(flip(1/2));
     cobserve(x,y);
-    return x;
+    return x; // expected: 0
 }
+
+// qsym raw-error: 1

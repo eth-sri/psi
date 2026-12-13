@@ -9,7 +9,5 @@ def main(): ℝ {
     x := flip(1/2);
     // The mean is one, and the same receiver has advanced by zero or two.
     m := Expectation(c.bump(2*x));
-    return m+c.n;
+    return m+c.n; // expected: 1/2·δ(1)[r]+1/2·δ(3)[r]
 }
-
-// qsym expected: 1/2·δ((1:ℝ))+1/2·δ((3:ℝ))

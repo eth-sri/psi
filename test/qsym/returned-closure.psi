@@ -6,7 +6,5 @@ def main(): ℝ {
     draw := flip(1/2);
     f := adder(draw);
     draw = 1 - draw;
-    return f(draw);
+    return f(draw); // expected: δ(1)[r]
 }
-
-// qsym expected: δ((1:ℝ))

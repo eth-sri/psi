@@ -4,7 +4,5 @@ def dot[n:ℕ](a:ℝ^n,b:ℝ^n):ℝ {
 def main():ℝ{
     n := if flip(1/2) { 0:ℕ } else { if flip(1/2) { 2:ℕ } else { 3:ℕ } };
     xs := (3,5);
-    return dot(xs[0..n],xs[0..n]);
+    return dot(xs[0..n],xs[0..n]); // expected: 1/4·δ(34)[r]+1/2·δ(0)[r]
 }
-
-// qsym expected: 1/4·δ(Λ(x:ℝ). 0)+1/4·δ(δ((34:ℝ)))+1/2·δ(δ((0:ℝ)))

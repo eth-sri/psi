@@ -2,7 +2,5 @@
 // independently would also produce 1, which this kernel never returns.
 def main(): ℝ {
     (y,x) := sampleFrom("(y,x;jointResult) => (1/2*delta(0)[x]+1/2*delta(jointResult)[x])*delta(x)[y]",1:ℝ);
-    return x+y;
+    return x+y; // expected: 1/2·δ(0)[r]+1/2·δ(2)[r]
 }
-
-// qsym expected: 1/2·δ((0:ℝ))+1/2·δ((2:ℝ))

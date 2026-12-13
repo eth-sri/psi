@@ -1,4 +1,6 @@
-def main():ℝ {
+// compilation error
+
+def main():ℝ { // error: this recursive error test has two incomparable fixed points and no least one
     p := errorPr(infer(() {
         if flip(1/2) { return 0; }
         return main();

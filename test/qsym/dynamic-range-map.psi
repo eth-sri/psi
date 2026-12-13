@@ -2,7 +2,5 @@ def main():ℝ {
     n := if flip(1/2) { 0:ℕ } else { 2:ℕ };
     a := [j+flip(1/2) for j in [0..n)];
     if a.length==0 { return 8; }
-    return a[0]+a[1];
+    return a[0]+a[1]; // expected: 1/8·δ(1)[r]+1/4·δ(2)[r]+1/8·δ(3)[r]+1/2·δ(8)[r]
 }
-
-// qsym expected: 1/8·δ(δ((1:ℝ)))+1/4·δ(δ((2:ℝ)))+1/8·δ(δ((3:ℝ)))+1/2·δ(δ((8:ℝ)))

@@ -1,6 +1,4 @@
 def main():ℝ {
     ignored := vector(0,1/0);
-    return 42;
+    return 42; // expected: 0
 }
-
-// qsym expected: δ(Λ(x:ℝ). 0)

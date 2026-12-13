@@ -4,6 +4,6 @@ def draw(a:ℝ):ℝ {
     observe(x<a);
     return x;
 }
-def main():ℝ => draw(1/2);
-
-// qsym expected: Λ(x:ℝ). if x<1/2 then [0≤x∧x≤1]·λ[x] else 0
+def main():ℝ {
+    return draw(1/2); // expected: ([0≤r∧r<1/2]·2)·λ[r]
+}

@@ -1,7 +1,5 @@
 def main(): ℝ {
     x := flip(1/2);
     d := Marginal(x);
-    return sample(d) == x;
+    return sample(d) == x; // expected: 1/2·δ(1)[r]+1/2·δ(0)[r]
 }
-
-// qsym expected: 1/2·δ(δ((1:ℝ)))+1/2·δ(δ((0:ℝ)))

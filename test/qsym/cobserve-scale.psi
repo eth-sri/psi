@@ -2,7 +2,5 @@ def main(): ℝ {
     value := if flip(1/2) { -3 } else { 0 };
     s := (16+value^2)^(1/2);
     cobserve(laplace(0,s),0);
-    return value;
+    return value; // expected: 5/9·δ(0)[value]+4/9·δ(-3)[value]
 }
-
-// qsym expected: 1/16·δ(δ((0:ℝ)))+1/20·δ(δ((-3:ℝ)))

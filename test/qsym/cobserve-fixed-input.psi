@@ -1,5 +1,6 @@
 def main(c:ℝ): ℝ {
     x := uniform(-2,2);
     cobserve(x^2,c);
-    return x;
+    return x; // expected: guard(c≠0,if 0<c∧c≤4 then 1/2·δ(-sqrt(c))[x]+1/2·δ(sqrt(c))[x] else 0)
 }
+// qsym raw-error: guard(c≠0,[c≤0∨4<c])

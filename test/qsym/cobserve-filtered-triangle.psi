@@ -7,5 +7,5 @@ def triangle(): ℝ {
 def main(): ℝ {
     target := if flip(1/2) { 19/2 } else { 10 };
     cobserve(triangle(),target);
-    return target;
+    return target; // expected: δ(19/2)[target]
 }

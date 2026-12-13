@@ -1,7 +1,5 @@
 def main(): ℝ {
     if flip(1/2) { assert(false); }
     if flip(1/2) { observe(false); }
-    return 5;
+    return 5; // expected: 1/3·δ(5)[r]
 }
-
-// qsym expected: 1/4·δ(δ((5:ℝ)))+1/2·δ(Λ(x:ℝ). 0)

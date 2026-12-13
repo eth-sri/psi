@@ -6,7 +6,5 @@ def main(): ℝ {
     n := if flip(1/2) { 0:ℕ } else { 2:ℕ };
     xs := choose(n);
     if xs.length==0 { return 7; }
-    return xs[0]+xs[1];
+    return xs[0]+xs[1]; // expected: 1/2·δ(8)[r]+1/2·δ(7)[r]
 }
-
-// qsym expected: 1/2·δ(δ((8:ℝ)))+1/2·δ(δ((7:ℝ)))

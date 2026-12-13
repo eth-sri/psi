@@ -9,7 +9,5 @@ def inspect(f:ℝ→ℝ):ℝ→ℝ {
 }
 def main():ℝ {
     f := inspect((x:ℝ)=>x+1);
-    return f(6);
+    return f(6); // expected: 3/4·δ(7)[r]
 }
-
-// qsym expected: 3/4·δ(δ((7:ℝ)))+1/4·δ(Λ(x:ℝ). 0)

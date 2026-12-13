@@ -1,7 +1,5 @@
 def main(){
     x := sample(infer((){ r := uniform(0,4); observe(r<(-1)); return r; }));
     cobserve(x,1);
-    return x;
+    return x; // expected: 0
 }
-
-// qsym expected: δ(Λ(x:ℝ). 0)

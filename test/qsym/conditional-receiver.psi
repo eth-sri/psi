@@ -4,6 +4,8 @@ dat Counter{
    def set(v:ℝ){this.n=v;}
    def test(b:𝔹){ (if b {this} else {Counter(1)}).set(9); }
 }
-def main():ℝ { c:=Counter(3); c.test(flip(1/2)); return c.n; }
-
-// qsym expected: 1/2·δ((3:ℝ))+1/2·δ((9:ℝ))
+def main():ℝ {
+    c:=Counter(3);
+    c.test(flip(1/2));
+    return c.n; // expected: 1/2·δ(3)[n]+1/2·δ(9)[n]
+}

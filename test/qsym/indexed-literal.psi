@@ -5,7 +5,5 @@ def main(): ℝ {
     x := if flip(1/2) { [1,2] } else { [2,3] };
     a := x:ℝ[];
     b := sampleFrom("(v;i,a)=>δ([i↦ a@[i]+1] (a.length))[v]",42,a):ℝ[];
-    return dot(a,b);
+    return dot(a,b); // expected: 1/2·δ(18)[r]+1/2·δ(8)[r]
 }
-
-// qsym expected: 1/2·δ((18:ℝ))+1/2·δ((8:ℝ))

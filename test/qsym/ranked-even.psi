@@ -1,5 +1,5 @@
 import rankedInspection;
 
-def main(): ℝ => probe(2);
-
-// qsym expected: δ(δ((0:ℝ)))
+def main(): ℝ {
+    return probe(2); // expected: δ(0)[r]
+}

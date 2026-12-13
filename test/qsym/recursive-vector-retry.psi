@@ -4,7 +4,5 @@ def retry[n:ℕ](xs:ℝ^n): ℝ {
 }
 def main(): ℝ {
     n := if flip(1/2) { 1:ℕ } else { 2:ℕ };
-    return retry((4,9)[0..n]);
+    return retry((4,9)[0..n]); // expected: δ(4)[r]
 }
-
-// qsym expected: δ(δ((4:ℝ)))

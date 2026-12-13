@@ -4,6 +4,5 @@ def main(): ℝ {
         x = Expectation(1);
         repeat 2 { x = Expectation(x+1); }
     }
-    return x;
+    return x; // expected: δ(3)[x]
 }
-// qsym expected: δ((3:ℝ))

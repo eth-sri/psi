@@ -8,7 +8,5 @@ def main(): ℝ{
     first := Box(2);
     offset = 11;
     second := Box(true);
-    return first.y+second.y+first.x;
+    return first.y+second.y+first.x; // expected: 1/2·δ(16)[r]+1/2·δ(10)[r]
 }
-
-// qsym expected: 1/2·δ((16:ℝ))+1/2·δ((10:ℝ))

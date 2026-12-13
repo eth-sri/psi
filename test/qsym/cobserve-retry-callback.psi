@@ -9,6 +9,6 @@ def retry(f:ℝ → ℝ): ℝ {
     return retry(f);
 }
 
-def main(): ℝ { return retry(conditioned()); }
-
-// qsym expected: 1/8·δ((2:ℝ))+1/8·δ((4:ℝ))
+def main(): ℝ {
+    return retry(conditioned()); // expected: 1/2·δ(2)[r]+1/2·δ(4)[r]
+}

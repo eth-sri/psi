@@ -10,7 +10,5 @@ dat Sensor {
 
 def main(): ℝ {
     sensor := Sensor(if flip(1/2) { 0 } else { 3 });
-    return sensor.measure();
+    return sensor.measure(); // expected: δ(0)[r]
 }
-
-// qsym expected: 1/4·δ((0:ℝ))

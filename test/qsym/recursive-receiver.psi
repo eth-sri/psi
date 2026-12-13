@@ -5,6 +5,6 @@ dat Counter{
         return if recurse { Counter(n+1).run(false) } else { n };
     }
 }
-def main():ℝ { return Counter(2).run(true); }
-
-// qsym expected: δ((3:ℝ))
+def main():ℝ {
+    return Counter(2).run(true); // expected: δ(3)[r]
+}

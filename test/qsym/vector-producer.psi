@@ -4,7 +4,5 @@ def fill[n:ℕ](value: ℝ): ℝ^n {
 def main(): ℝ {
     n := if flip(1/2) { 0:ℕ } else { 2:ℕ };
     xs := fill[n](flip(1/2));
-    return if xs.length==0 { 7 } else { xs[0]+xs[1] };
+    return if xs.length==0 { 7 } else { xs[0]+xs[1] }; // expected: 1/4·δ(0)[r]+1/4·δ(2)[r]+1/2·δ(7)[r]
 }
-
-// qsym expected: 1/4·δ(δ((0:ℝ)))+1/4·δ(δ((2:ℝ)))+1/2·δ(δ((7:ℝ)))

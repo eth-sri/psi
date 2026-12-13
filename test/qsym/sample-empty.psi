@@ -1,3 +1,5 @@
+// compilation error
+
 def main(): ℝ {
-    return sampleFrom();
+    return sampleFrom(); // error: expected a sampleFrom signature
 }

@@ -5,7 +5,5 @@ def main(): ℝ {
     observe(s!=0);
     x := center+s*uniform(-1,1);
     cobserve(x,0);
-    return label;
+    return label; // expected: δ(1)[label]
 }
-
-// qsym expected: 1/8·δ((1:ℝ))

@@ -4,7 +4,5 @@ def main():ℝ {
     k := if flip(1/2) { first } else { second };
     x := k[ℝ](3,7);
     b := k[𝔹](true,false);
-    return if b { x } else { x+10 };
+    return if b { x } else { x+10 }; // expected: 1/2·δ(17)[r]+1/2·δ(3)[r]
 }
-
-// qsym expected: 1/2·δ((17:ℝ))+1/2·δ((3:ℝ))

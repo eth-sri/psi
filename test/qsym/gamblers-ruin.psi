@@ -5,4 +5,6 @@ def ruin(i: ℝ): ℝ {
     return ruin(i - 1);
 }
 
-def main(): ℝ => ruin(1);
+def main(): ℝ {
+    return ruin(1); // expected: 2/3·δ(0)[r]+1/3·δ(1)[r]
+}

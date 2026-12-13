@@ -2,7 +2,5 @@ def diff(f: ℝ → ℝ)(x:ℝ) ⇒
     sampleFrom("(r;f,x)=>δ(d/dx[(∫dy f(x)[y]·(case(y){ val(y') ⇒ y'; ⊥ ⇒ 0 }))](x))[r]",f,x):ℝ;
 def main(): ℝ {
     x := if flip(1/2) { 2:ℝ } else { -2:ℝ };
-    return diff((t:ℝ) => (t*t-1)*(t+3))(x);
+    return diff((t:ℝ) => (t*t-1)*(t+3))(x); // expected: 1/2·δ(-1)[r]+1/2·δ(23)[r]
 }
-
-// qsym expected: 1/2·δ((-1:ℝ))+1/2·δ((23:ℝ))

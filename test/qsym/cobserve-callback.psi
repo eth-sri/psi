@@ -1,3 +1,5 @@
+// compilation error
+
 def measure(x:ℝ):ℝ { cobserve(x,1); return x; }
 def apply(f:ℝ→ℝ, x:ℝ):ℝ { return f(x); }
-def main(): ℝ { x := uniform(0,2); return apply(measure,x); }
+def main(): ℝ { x := uniform(0,2); return apply(measure,x); } // error: cobserve needs a fresh continuous coordinate in its incoming joint

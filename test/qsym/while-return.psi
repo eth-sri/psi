@@ -2,7 +2,5 @@ def main(): ℝ {
     while true {
         if flip(1/2) { return 6; }
     }
-    return 9;
+    return 9; // expected: δ(6)[r]
 }
-
-// qsym expected: δ((6:ℝ))

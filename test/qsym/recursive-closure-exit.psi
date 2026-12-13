@@ -11,7 +11,5 @@ def main(): ℝ {
     }
     f := walk(0);
     offset = 1 - offset;
-    return f(5 + 2 * offset);
+    return f(5 + 2 * offset); // expected: 1/2·δ(7)[r]+1/2·δ(6)[r]
 }
-
-// qsym expected: 1/4·δ((7:ℝ))+1/4·δ((6:ℝ))

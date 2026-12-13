@@ -1,3 +1,5 @@
+// compilation error
+
 dat Sensor {
     center:ℝ;
     def Sensor(c:ℝ) { this.center=c; }
@@ -9,4 +11,4 @@ dat Sensor {
     }
 }
 
-def main(): ℝ { return Sensor(0).read(true,1); }
+def main(): ℝ { return Sensor(0).read(true,1); } // error: cobserve needs a fresh continuous coordinate in its incoming joint

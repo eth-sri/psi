@@ -6,4 +6,8 @@ def retry():ℝ {
     if flip(1/3) { return bad(); }
     return retry();
 }
-def main():ℝ => retry();
+def main():ℝ {
+    return retry(); // expected: 1/2·[0≤r∧r≤1]·λ[r]
+}
+
+// qsym raw-error: 1/2

@@ -1,3 +1,5 @@
+// compilation error
+
 def inspect(xs:ℝ[]):ℝ {
     if xs.length==0 { return 0; }
     p := errorPr(infer(() {
@@ -8,4 +10,4 @@ def inspect(xs:ℝ[]):ℝ {
     return 0;
 }
 
-def main():ℝ => inspect(array(2,3:ℝ));
+def main():ℝ => inspect(array(2,3:ℝ)); // error: a recursive kernel may sample its calls but cannot inspect an approximation

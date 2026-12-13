@@ -7,7 +7,5 @@ def main(): ℝ {
         p = Expectation(x);
         i += 1;
     }
-    return p;
+    return p; // expected: 1/2·δ(1/2)[p]+1/2·δ(1)[p]
 }
-
-// qsym expected: 1/2·δ((1/2:ℝ))+1/2·δ((1:ℝ))

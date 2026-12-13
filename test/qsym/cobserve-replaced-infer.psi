@@ -1,4 +1,6 @@
-def main(d:Distribution[ℝ]){
+// compilation error
+
+def main(d:Distribution[ℝ]){ // error: cobserve needs a fresh continuous coordinate in its incoming joint
     prior := infer(() => uniform(0,4));
     prior = d;
     x := sample(prior);

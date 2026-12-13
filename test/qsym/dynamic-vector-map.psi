@@ -6,7 +6,5 @@ def sum[n:ℕ](v:ℝ^n): ℝ {
 def main():ℝ {
     n := if flip(1/2) { 0:ℕ } else { 2:ℕ };
     v := vector(n,2:ℝ);
-    return sum(v);
+    return sum(v); // expected: 1/8·δ(4)[r]+1/4·δ(5)[r]+1/8·δ(6)[r]+1/2·δ(8)[r]
 }
-
-// qsym expected: 1/8·δ(δ((4:ℝ)))+1/4·δ(δ((5:ℝ)))+1/8·δ(δ((6:ℝ)))+1/2·δ(δ((8:ℝ)))

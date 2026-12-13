@@ -2,4 +2,9 @@ def retry(f:ℝ→ℝ,a:ℝ,b:ℝ):ℝ {
     if flip(2/3) { return retry(f,a,b); }
     return f(uniform(a,b));
 }
-def main():ℝ => retry((x:ℝ) => x,2,4);
+def main():ℝ {
+    return retry((x:ℝ) => x,2,4); // expected: ([2≤r∧r≤4]·(1/2))·λ[r]
+}
+
+// qsym raw-error: 0
+// qsym expectation: 3

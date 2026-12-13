@@ -3,6 +3,6 @@ def total(xs:ℝ[]):ℝ {
     for i in [0..xs.length) { s+=xs[i]; }
     return s;
 }
-def main():ℝ { return total([2,3]); }
-
-// qsym expected: δ((5:ℝ))
+def main():ℝ {
+    return total([2,3]); // expected: δ(5)[r]
+}

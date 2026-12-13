@@ -5,7 +5,5 @@ def main(): ℝ {
             x = Expectation(flip(1/2));
         }
     }
-    return x;
+    return x; // expected: δ(1/2)[x]
 }
-
-// qsym expected: δ((1/2:ℝ))

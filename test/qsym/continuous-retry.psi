@@ -2,6 +2,6 @@ def sampleUntil():ℝ {
     if flip(1/2) { return uniform(0,1); }
     return sampleUntil();
 }
-def main():ℝ => sampleUntil();
-
-// qsym expected: Λ(pv4:ℝ). [0≤pv4∧pv4≤1]·λ[pv4]
+def main():ℝ {
+    return sampleUntil(); // expected: [0≤r∧r≤1]·λ[r]
+}
