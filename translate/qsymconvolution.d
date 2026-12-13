@@ -3,6 +3,12 @@
 module qsymconvolution;
 
 mixin template QConvolution() {
+    import qsymconditioning : QConditioning;
+    mixin QConditioning!();
+    import qsympiecewise : QPiecewise;
+    mixin QPiecewise!();
+    import qsymchange : QChangeOfVariables;
+    mixin QChangeOfVariables!();
     import qsym.number : Rational;
     import qsymcontinuous : ContinuousLaw;
     import samplefrom : Token;
@@ -13,6 +19,7 @@ mixin template QConvolution() {
     // variables. Keep its original pushforward for those queries.
     bool preferPushforward;
     bool hasNormalizedDensity;
+    string analyticMean; // only for the matching normalized terminal law
 
     // The offsets of independent U(0,width[i]) add to 'low'. The density
     // on [low,high] is the (n-1)st truncated power at low differenced once
@@ -70,6 +77,90 @@ mixin template QConvolution() {
             "/(" ~ denominator.toString ~ ") else 0,lebesgueD())";
     }
 
+    // For the product P of n independent unit uniforms, -log(P) is
+    // Gamma(n,1). Its survival function at -log(t) gives Pr[P <= t].
+    private static string productCDF(uint count, string t, string negativeLog) {
+        auto cdf = t;
+        auto coefficient = Rational(1);
+        foreach (j; 1 .. count) {
+            coefficient = coefficient / Rational(j);
+            cdf ~= text("+(",coefficient,")*",t,"*",negativeLog,"^",j);
+        }
+        return cdf;
+    }
+
+    // There are no atoms, so strict and weak inequalities agree.
+    private static string productComparison(uint count, Rational t, bool below) {
+        if (t <= Rational(0)) return below ? "δ(false)" : "δ(true)";
+        if (t >= Rational(1)) return below ? "δ(true)" : "δ(false)";
+        auto cdf = productCDF(count,text("(",t,")"),text("log((",t.inverse,"))"));
+        return comparisonLaw(cdf,below);
+    }
+
+    private static string comparisonLaw(string cdf, bool below) {
+        return text("addD(scaleD(",cdf,",δ(",below,")),scaleD(1-(",cdf,"),δ(",!below,")))");
+    }
+
+    // For independent unit uniforms, sum(w[i]*U[i]^2) ≤ t cuts out a
+    // positive orthant of an ellipsoid with radii sqrt(t/w[i]). Only use
+    // its volume if no face of the unit cube clips it. Orthant volumes of
+    // the unit ball satisfy V(0)=V(1)=1 and V(d)=π*V(d-2)/(2*d).
+    private static string ellipsoidComparison(Rational[] weights, Rational t, bool below) {
+        if (!weights.length) return null;
+        if (weights[0] < Rational(0)) {
+            foreach (ref w; weights) w = -w;
+            t = -t;
+            below = !below;
+        }
+        auto high = Rational(0);
+        foreach (w; weights) {
+            if (w <= Rational(0)) return null;
+            high = high+w;
+            if (high.words > 32) return null;
+        }
+        if (t <= Rational(0)) return below ? "δ(false)" : "δ(true)";
+        if (t >= high) return below ? "δ(true)" : "δ(false)";
+        auto radii2 = Rational(1);
+        foreach (w; weights) {
+            if (w < t) return null;
+            radii2 = radii2*(t/w);
+            if (radii2.words > 32) return null;
+        }
+        auto volume = Rational(1);
+        for (auto d = weights.length; d >= 2; d -= 2)
+            volume = volume/Rational(2*d);
+        return comparisonLaw(text("(",volume,")*π^",weights.length/2,"*sqrt((",radii2,"))"),below);
+    }
+
+    // Convolving with an independent uniform takes a difference of CDFs.
+    // Evaluate each logarithm only inside the support. An outer log is
+    // valid when the sum is positive a.s. Its inverse contributes exp(t).
+    private static string shiftedCDF(Axis)(Axis axis, Rational scale, Rational shift,
+                                           Rational width, bool logarithmic) {
+        import core.bitop : popcnt;
+        auto y = logarithmic ? "exp(t)" : "t";
+        string cdf(Rational endpoint) {
+            auto x = text("((",y,"-(",endpoint,"))/(",scale,"))");
+            if (axis.expSource) {
+                auto a = axis.logLow, b = a + axis.logWidth;
+                return text("(if exp((",a,"))<",x," then (if ",x,"<exp((",b,")) then ",
+                    "(log(",x,")-(",a,"))/(",axis.logWidth,") else 1) else 0)");
+            }
+            auto middle = productCDF(popcnt(axis.uniforms),x,"(-log(" ~ x ~ "))");
+            return text("(if 0<",x," then (if ",x,"<1 then ",middle," else 1) else 0)");
+        }
+        auto other = shift+width;
+        if (logarithmic && (scale < Rational(0) || shift < Rational(0) || other < Rational(0)))
+            return null;
+        if ((width < Rational(0)) != (scale < Rational(0))) {
+            import std.algorithm : swap;
+            swap(shift,other);
+        }
+        if (width < Rational(0)) width = -width;
+        return text("weightD(λ(t:ℝ).",logarithmic ? "exp(t)*" : "",
+                    "(",cdf(shift),"-",cdf(other),")/(",width,"),lebesgueD())");
+    }
+
     // A sum of n independent centered Gaussian squares, each scaled to
     // variance v, has Gamma(n/2,2v) law. Evaluate Γ(n/2) by recurrence
     // from Γ(1)=1 or Γ(1/2)=sqrt(π), leaving the origin outside the mask.
@@ -102,10 +193,91 @@ mixin template QConvolution() {
         import ast.declaration, ast.expression, ast.type;
         import astopt : trace, deferIntegration;
         if (deferIntegration || trace) return null;
+        if (!entry.body_.s.length) return null;
+        if (entry.ret.isTupleTy) return conditionedGaussian(entry);
+        if (isNumericTy(entry.ret) == NumericType.Bool) return independentReturnLaw(entry);
+        if (isNumericTy(entry.ret) != NumericType.ℝ) return null;
+
+        if (continuousRank(entry))
+            return ContinuousLaw(Token.uniform,"0","1").distribution("t");
+        if (auto law = independentReturnLaw(entry)) return law;
+        if (auto law = conditionedGaussian(entry)) return law;
+        if (preferPushforward) return null;
+        auto law = monotoneUniform(entry);
+        if (!law) law = piecewiseReturn(entry);
+        if (law) hasNormalizedDensity = true;
+        return law;
+    }
+
+    // Only simple scalar updates are eligible. Compound assignments use
+    // the type checker's resolved operation and its recorded destination.
+    private bool updateCoordinate(T)(Expression e, ref T[Declaration] values,
+                                     bool delegate(Expression, out T) read) {
+        import ast.expression;
+        if (auto discard = cast(ForgetExp)e) return !discard.val;
+        bool bind(Expression left, Expression right, AAssignExp.Replacement[] changes) {
+            auto id = cast(Identifier)left;
+            T value;
+            if (!id || !id.meaning || !read(right,value)) return false;
+            values[destination(id,changes)] = value;
+            return true;
+        }
+        if (auto d = cast(DefineExp)e) return bind(d.e1,d.e2,d.replacements);
+        if (auto d = cast(AssignExp)e) return bind(d.e1,d.e2,d.replacements);
+        if (auto d = cast(AddAssignExp)e) return bind(d.e1,d.operation,d.replacements);
+        if (auto d = cast(SubAssignExp)e) return bind(d.e1,d.operation,d.replacements);
+        if (auto d = cast(MulAssignExp)e) return bind(d.e1,d.operation,d.replacements);
+        return false;
+    }
+
+    // Prove that a direct two-argument function is an extremum by its
+    // checked body. The comparison and both arms must refer to the exact
+    // formal parameters. An optional single assignment can name the result.
+    private static string selectionOrder(CallExp call) {
+        import ast.declaration, ast.expression, ast.type;
+        auto id = cast(Identifier)call.e;
+        auto fn = id ? cast(FunctionDef)id.meaning : null;
+        if (!fn || fn.context || !fn.isTuple || fn.params.length != 2 ||
+            fn.isConstructor || !fn.body_ || !fn.body_.s.length || fn.body_.s.length > 2 ||
+            isNumericTy(fn.ret) != NumericType.ℝ) return null;
+        foreach (p; fn.params) if (isNumericTy(p.vtype) != NumericType.ℝ) return null;
+        auto ret = cast(ReturnExp)unscopedStatement(fn.body_.s[$-1]);
+        if (!ret || !ret.e) return null;
+        auto value = observationOperand(ret.e);
+        if (fn.body_.s.length == 2) {
+            auto def = cast(DefineExp)unscopedStatement(fn.body_.s[0]);
+            auto lhs = def ? cast(Identifier)def.e1 : null, rhs = cast(Identifier)value;
+            if (!lhs || !lhs.meaning || !rhs || !rhs.meaning || !rhs.meaning.isSplitFrom(lhs.meaning))
+                return null;
+            value = observationOperand(def.e2);
+        }
+        auto choice = cast(IteExp)value;
+        if (!choice || !choice.then || !choice.othw ||
+            choice.then.s.length != 1 || choice.othw.s.length != 1) return null;
+        auto cmp = cast(ABinaryExp)observationOperand(choice.cond);
+        if (!cmp) return null;
+        bool less = !!cast(LtExp)cmp || !!cast(LeExp)cmp;
+        if (!less && !cast(GtExp)cmp && !cast(GeExp)cmp) return null;
+        int index(Expression e) {
+            auto arg = cast(Identifier)observationOperand(e);
+            if (arg && arg.meaning) foreach (i,p; fn.params)
+                if (arg.meaning.isSplitFrom(p)) return cast(int)i;
+            return -1;
+        }
+        auto left = index(cmp.e1), right = index(cmp.e2);
+        auto yes = index(choice.then.s[0]), no = index(choice.othw.s[0]);
+        if (left+right != 1 || yes+no != 1) return null;
+        return (yes == left) == less ? "min" : "max";
+    }
+
+    private string independentReturnLaw(FunctionDef entry) {
+        import ast.declaration, ast.expression, ast.type;
+        import ast.semantic_ : isPreludeCall, isBuiltInCall, BuiltIn;
+        import qsymextreme : Extreme;
+        import qsymnormal : GaussianSquares;
+        import qsymspecial : SpecialLaw;
         import core.bitop : popcnt;
         import std.algorithm : all;
-        if (isNumericTy(entry.ret) != NumericType.ℝ || !entry.body_.s.length) return null;
-
         // Each call adds an independent coordinate. A reference reuses the
         // existing coefficients, so x+x and two independent draws differ.
         // A unit uniform gets one bit. A derived product carries the union
@@ -114,10 +286,20 @@ mixin template QConvolution() {
             Rational variance; // positive for Gaussian noise
             uint uniforms;
             bool square;
-            uint gaussianSquare; // one bit for the original Gaussian draw
+            Rational[] gaussianSquare; // coefficients of a centered linear form
+            string closedLaw;
+            Extreme extreme;
+            SpecialLaw special;
+            uint expSource; // exp(U) with U uniform on [logLow,logLow+logWidth]
+            Rational logLow, logWidth;
+            string closedMean;
+            string moment() {
+                return special.kind.length ? special.mean :
+                    extreme.active ? extreme.mean : closedMean;
+            }
         }
         Axis[] axes;
-        struct Form {
+        static struct Form {
             Rational offset;
             Rational[] coefficients;
             bool constant() { return coefficients.all!(c => c.zero); }
@@ -140,19 +322,29 @@ mixin template QConvolution() {
             }
             return mask != 0;
         }
-        // A pure centered Gaussian coordinate. Keep its identity so a
-        // repeated square cannot be counted as another independent draw.
-        bool gaussian(Form v, out uint source, out Rational scale) {
-            if (!v.offset.zero) return false;
-            foreach (i, c; v.coefficients) if (!c.zero) {
-                if (source || axes[i].variance.zero) return false;
-                source = 1u << i;
-                scale = c;
+        // The absolute value of a uniform centered at zero is uniform
+        // on [0,half-width]. Retain the underlying draw for alias checks.
+        bool centeredUniform(Form v, out uint source, out Rational scale) {
+            auto start = v.offset;
+            v.offset = Rational(0);
+            return !start.zero && factors(v,source,scale) && popcnt(source) == 1 &&
+                start+start == -scale;
+        }
+        // X·Y is a scaled square when the two centered Gaussian forms
+        // are proportional. Keep the original coefficients for covariance.
+        bool gaussianSquare(Form l, Form r, out Rational scale) {
+            if (!l.offset.zero || !r.offset.zero) return false;
+            foreach (i, axis; axes) {
+                auto x = l.at(i), y = r.at(i);
+                if (x.zero && y.zero) continue;
+                if (axis.variance.zero || x.zero || y.zero) return false;
+                if (scale.zero) scale = y/x;
+                else if (y != scale*x) return false;
             }
-            return source != 0;
+            return !scale.zero;
         }
         bool appendAxis(ref Form f, Axis axis, Rational scale) {
-            if (axes.length >= 12 || scale.words > 32) return false;
+            if (axes.length >= 128 || scale.words > 32) return false;
             axes ~= axis;
             f.coefficients = f.coefficients.dup;
             f.coefficients.length = axes.length;
@@ -160,8 +352,103 @@ mixin template QConvolution() {
             return true;
         }
 
+        // Admit a single uniform, an affine Gaussian, or a previously
+        // collected extremum of the same kind. Source identities survive
+        // both assignment and a change of sign.
+        bool operand(Form v, bool minimum, out Extreme result) {
+            uint normals;
+            Rational variance;
+            foreach (i,c; v.coefficients) if (!c.zero) {
+                if (result.active) return false;
+                auto axis = axes[i];
+                if (!axis.variance.zero) {
+                    if (i >= uint.sizeof*8) return false;
+                    normals |= 1u << i;
+                    variance = variance + c*c*axis.variance;
+                    if (variance.words > 32) return false;
+                } else if (normals) return false;
+                else if (axis.extreme.active) {
+                    if (!v.offset.zero || !c.one || axis.extreme.minimum != minimum) return false;
+                    result = axis.extreme;
+                } else if (!axis.square && popcnt(axis.uniforms) == 1) {
+                    auto a = v.offset, b = a + c;
+                    result = a < b ? Extreme.draw(minimum,axis.uniforms,Token.uniform,a,b)
+                                   : Extreme.draw(minimum,axis.uniforms,Token.uniform,b,a);
+                } else return false;
+            }
+            if (normals) result = Extreme.draw(minimum,normals,Token.gauss,v.offset,variance);
+            return result.active;
+        }
+        bool compare(Form a, Form b, bool minimum, out Form f) {
+            if (a.constant && b.constant) {
+                f = (a.offset < b.offset) == minimum ? a : b;
+                return true;
+            }
+            if (a.offset == b.offset && a.plus(b,Rational(-1)).constant) { f = a; return true; }
+            Extreme left, right;
+            if (a.constant || b.constant) {
+                f = a.constant ? b : a;
+                return operand(f,minimum,left) && left.neutral(a.constant ? a.offset : b.offset);
+            }
+            if (!operand(a,minimum,left) || !operand(b,minimum,right) || !left.merge(right)) return false;
+            Axis axis;
+            axis.extreme = left;
+            return appendAxis(f,axis,Rational(1));
+        }
+
+        // X and Y can share Gaussian sources. Subtracting the projection
+        // Cov(X,Y)/Var(Y) * Y from X leaves an independent normal, so the
+        // quotient is a shifted Cauchy. A nondegenerate Y vanishes on a
+        // null set. Keep singular covariance on the general path.
+        string quotient(Form numerator, Form denominator, out string moment) {
+            if (numerator.constant && denominator.offset.zero) {
+                foreach (i,c; denominator.coefficients) if (!c.zero) {
+                    if (!denominator.coefficients[i+1..$].all!(x => x.zero)) return null;
+                    return axes[i].special.reciprocal(numerator.offset/c,moment);
+                }
+                return null;
+            }
+            auto xx = Rational(0), xy = Rational(0), yy = Rational(0);
+            bool normals = numerator.offset.zero && denominator.offset.zero;
+            foreach (i, axis; axes) {
+                auto x = numerator.at(i), y = denominator.at(i);
+                if (x.zero && y.zero) continue;
+                if (axis.variance.zero) { normals = false; break; }
+                xx = xx + x*x*axis.variance;
+                yy = yy + y*y*axis.variance;
+                xy = xy + x*y*axis.variance;
+            }
+            if (normals) {
+                auto det = xx*yy-xy*xy;
+                if (det <= Rational(0)) return null;
+                auto center = xy/yy, scale2 = det/(yy*yy);
+                return text("weightD(λ(t:ℝ).sqrt((",scale2,"))/(π*((",scale2,")+(t-(",center,"))^2)),lebesgueD())");
+            }
+
+            // For independent centered uniforms integrate |y| over the
+            // intersection of the strips |y|≤b and |ty|≤a.
+            uint first, second;
+            Rational a, b;
+            auto x0 = numerator.offset, y0 = denominator.offset;
+            numerator.offset = denominator.offset = Rational(0);
+            if (!factors(numerator,first,a) || !factors(denominator,second,b) ||
+                first == second || popcnt(first) != 1 || popcnt(second) != 1 ||
+                x0+x0 != -a || y0+y0 != -b) return null;
+            auto scale = a/b;
+            if (scale < Rational(0)) scale = -scale;
+            return text("weightD(λ(t:ℝ).if abs(t)≤(",scale,") then 1/(",Rational(4)*scale,")",
+                        " else (",scale,")/(4*t^2),lebesgueD())");
+        }
+
         Form[Declaration] locals;
+        bool lookup(Declaration d, out Form f) {
+            for (; d; d = d.splitFrom)
+                if (auto v = d in locals) { f = *v; return true; }
+            return false;
+        }
+        uint visits;
         bool read(Expression e, out Form f) {
+            if (++visits > 4096) return false;
             e = observationOperand(e);
             auto t = isNumericTy(e.type);
             if (!t || t > NumericType.ℝ) return false;
@@ -170,9 +457,7 @@ mixin template QConvolution() {
                 if (!value.constant) return false;
                 f.offset = value.value;
             } else if (auto id = cast(Identifier)e) {
-                auto v = id.meaning in locals;
-                if (!v) return false;
-                f = *v;
+                return lookup(id.meaning,f);
             } else if (auto ann = cast(TypeAnnotationExp)e) {
                 return isNumericTy(ann.e.type) <= t && read(ann.e, f);
             } else if (auto neg = cast(UMinusExp)e) {
@@ -180,17 +465,69 @@ mixin template QConvolution() {
                 if (!read(neg.e, a)) return false;
                 f = Form.init.plus(a, Rational(-1));
             } else if (auto call = cast(CallExp)e) {
+                // In this fragment the prefix has unit mass and no rejected
+                // or erroneous paths. A capitalized query integrates over
+                // that entire prefix, including already-bound draws.
+                if (isBuiltInCall(call) == BuiltIn.Expectation) {
+                    Form argument;
+                    if (!read(call.arg,argument) || !argument.offset.zero) return false;
+                    foreach (i,c; argument.coefficients) if (!c.zero) {
+                        if (!c.one || !argument.coefficients[i+1..$].all!(x => x.zero)) return false;
+                        Axis point;
+                        point.closedMean = axes[i].moment;
+                        if (!point.closedMean) return false;
+                        point.closedLaw = "δ((" ~ point.closedMean ~ ":ℝ))";
+                        return appendAxis(f,point,Rational(1));
+                    }
+                    return false;
+                }
+                auto name = isPreludeCall(call);
+                if (!name) name = selectionOrder(call);
+                if (SpecialLaw.arity(name)) {
+                    auto tuple = cast(TupleExp)call.arg;
+                    Rational[] parameters;
+                    foreach (arg; tuple ? tuple.e : [call.arg]) {
+                        Form value;
+                        if (!read(arg,value) || !value.constant) return false;
+                        parameters ~= value.offset;
+                    }
+                    Axis axis;
+                    axis.special = SpecialLaw.checked(name,parameters);
+                    return axis.special.kind.length && appendAxis(f,axis,Rational(1));
+                }
+                if (name == "min" || name == "max") {
+                    auto args = cast(TupleExp)call.arg;
+                    Form a, b;
+                    return args && args.e.length == 2 && read(args.e[0],a) && read(args.e[1],b)
+                        && compare(a,b,name == "min",f);
+                }
+                if (!preferPushforward && name == "exp") {
+                    Form arg;
+                    if (!read(call.arg,arg)) return false;
+                    Axis axis;
+                    axis.logLow = arg.offset;
+                    arg.offset = Rational(0);
+                    if (!factors(arg,axis.expSource,axis.logWidth) || popcnt(axis.expSource) != 1)
+                        return false;
+                    if (axis.logWidth < Rational(0)) {
+                        axis.logLow = axis.logLow + axis.logWidth;
+                        axis.logWidth = -axis.logWidth;
+                    }
+                    return appendAxis(f,axis,Rational(1));
+                }
                 auto kind = continuousKind(call);
                 if (kind != Token.uniform && kind != Token.gauss) return false;
                 auto args = cast(TupleExp)call.arg;
                 Form a, b;
                 if (!args || args.e.length != 2 || !read(args.e[0], a) || !read(args.e[1], b)) return false;
                 auto size = kind == Token.uniform ? b.plus(a, Rational(-1)) : b;
+                if (size.constant && size.offset.zero) { f = a; return true; }
                 if (kind == Token.gauss) {
-                    if (!size.constant || size.offset <= Rational(0)) return false;
+                    if (!size.constant || size.offset < Rational(0)) return false;
                     f = a;
                     return appendAxis(f, Axis(size.offset), Rational(1));
                 }
+                if (axes.length >= uint.sizeof*8) return false;
                 uint fresh = 1u << axes.length;
                 if (size.constant && size.offset > Rational(0)) {
                     // Use -w U for Uniform(-w,0), a useful orientation when
@@ -214,15 +551,21 @@ mixin template QConvolution() {
                 else if (cast(MulExp)e && r.constant) f = Form.init.plus(l, r.offset);
                 else if (cast(DivExp)e && r.constant && !r.offset.zero)
                     f = Form.init.plus(l, r.offset.inverse);
-                else if (cast(MulExp)e || (cast(PowExp)e && r.constant && r.offset == Rational(2))) {
+                else if (cast(DivExp)e && (!preferPushforward || l.constant)) {
+                    Axis axis;
+                    axis.closedLaw = quotient(l,r,axis.closedMean);
+                    return axis.closedLaw.length && appendAxis(f,axis,Rational(1));
+                } else if (cast(MulExp)e || (cast(PowExp)e && r.constant && r.offset == Rational(2))) {
                     if (cast(PowExp)e) r = l;
                     uint a, b;
                     Rational x, y;
-                    if (!preferPushforward && gaussian(l,a,x) && gaussian(r,b,y) && a == b) {
-                        import core.bitop : bsf;
-                        auto source = Axis(Rational(0),0,false,a);
-                        return appendAxis(f,source,x*y*axes[bsf(a)].variance);
+                    if (gaussianSquare(l,r,x)) {
+                        Axis source;
+                        source.gaussianSquare = l.coefficients;
+                        return appendAxis(f,source,x);
                     }
+                    if (centeredUniform(l,a,x) && centeredUniform(r,b,y) && a == b)
+                        return appendAxis(f,Axis(Rational(0),a,true),x*y/Rational(4));
                     if (!factors(l, a, x) || !factors(r, b, y)) return false;
                     bool square = a == b && popcnt(a) == 1;
                     if ((a & b) && !square) return false;
@@ -232,53 +575,170 @@ mixin template QConvolution() {
             return f.offset.words <= 32 && f.coefficients.all!(c => c.words <= 32);
         }
 
-        auto body = entry.body_.s;
-        foreach (s; body[0..$-1]) {
-            auto d = cast(DefineExp)unscopedStatement(s);
-            if (!d) return null;
-            auto id = cast(Identifier)d.e1;
-            Form value;
-            if (!id || !id.meaning || !read(d.e2, value)) return null;
-            locals[destination(id, d.replacements)] = value;
+        // Re-evaluate the assignments with fresh coordinates at each
+        // iteration. Only the checker's loop-carried declarations survive
+        // the back edge. Reject nonconstant ranges, effects and nesting.
+        bool iterate(Expression e) {
+            CompoundExp block;
+            Declaration index;
+            long start, end;
+            bool bound(Expression x, out long n) {
+                Form v;
+                if (!read(x,v) || !v.constant || !v.offset.small) return false;
+                n = v.offset.integer;
+                return n >= 0;
+            }
+            if (auto repeat = cast(RepeatExp)e) {
+                if (!bound(repeat.num,end)) return false;
+                block = repeat.bdy;
+            } else if (auto loop = cast(ForExp)e) {
+                auto range = loop.aggr.isRange;
+                if (!range || range.step || range.leftExclusive || !range.rightExclusive ||
+                    !bound(range.left,start) || !bound(range.right,end)) return false;
+                block = loop.bdy;
+                index = loop.loopVar;
+            } else return false;
+            if (!block.blscope_ || start >= end || end-start > 128) return false;
+            auto incoming = locals.dup, outgoing = locals.dup;
+            foreach (j; start..end) {
+                locals = incoming.dup;
+                if (index) locals[index] = Form(Rational(j));
+                foreach (stmt; block.s) if (!updateCoordinate(unscopedStatement(stmt),locals,&read)) return false;
+                foreach (d; block.blscope_.splitVars) {
+                    foreach (last; block.blscope_.mergedVars) if (last.getId == d.getId) {
+                        Form next;
+                        if (!lookup(last,next)) return false;
+                        incoming[d] = next;
+                        outgoing[last.mergedInto] = next;
+                    }
+                }
+            }
+            locals = outgoing;
+            return true;
         }
+
+        auto body = entry.body_.s;
         auto ret = cast(ReturnExp)unscopedStatement(body[$-1]);
         if (!ret || !ret.e) return null;
-        import ast.semantic_ : isPreludeCall;
+        body = body[0..$-1];
+        ABinaryExp comparison;
+        if (isNumericTy(entry.ret) == NumericType.Bool) {
+            auto test = observationOperand(ret.e);
+            // Accept a directly returned comparison or its final binding.
+            if (auto id = cast(Identifier)test) {
+                if (!body.length) return null;
+                auto d = cast(DefineExp)unscopedStatement(body[$-1]);
+                auto name = d ? cast(Identifier)d.e1 : null;
+                if (!name || destination(name,d.replacements) !is id.meaning) return null;
+                test = observationOperand(d.e2);
+                body = body[0..$-1];
+            }
+            if (!(cast(LeExp)test || cast(LtExp)test || cast(GtExp)test || cast(GeExp)test)) return null;
+            comparison = cast(ABinaryExp)test;
+        }
+        foreach (s; body) {
+            auto stmt = unscopedStatement(s);
+            if (!updateCoordinate(stmt,locals,&read) && !iterate(stmt)) return null;
+        }
+        if (comparison) {
+            Form lhs, rhs;
+            if (!read(comparison.e1,lhs) || !read(comparison.e2,rhs)) return null;
+            auto difference = lhs.plus(rhs,Rational(-1));
+            auto threshold = -difference.offset;
+            difference.offset = Rational(0);
+            uint mask;
+            Rational scale;
+            bool below = cast(LeExp)comparison || cast(LtExp)comparison;
+            if (factors(difference,mask,scale)) {
+                hasNormalizedDensity = true;
+                return productComparison(popcnt(mask),threshold/scale,below != (scale < Rational(0)));
+            }
+            uint sources;
+            Rational[] weights;
+            foreach (i,c; difference.coefficients) if (!c.zero) {
+                auto axis = axes[i];
+                if (!axis.square || (axis.uniforms & sources)) return null;
+                sources |= axis.uniforms;
+                weights ~= c;
+            }
+            auto law = ellipsoidComparison(weights,threshold,below);
+            if (law.length) hasNormalizedDensity = true;
+            return law;
+        }
         auto transform = cast(CallExp)observationOperand(ret.e);
-        bool exponential = !preferPushforward && transform && isPreludeCall(transform) == "exp";
+        auto name = !preferPushforward && transform ? isPreludeCall(transform) : null;
+        bool exponential = name == "exp", logarithmic = name == "log";
+        auto power = cast(PowExp)observationOperand(ret.e);
+        bool radius;
+        if (power) {
+            auto exponent = observedScalar(power.e2,null);
+            radius = exponent.constant && exponent.value+exponent.value == Rational(1);
+        }
         Form result;
-        if (!read(exponential ? transform.arg : ret.e, result) || !axes.length) return null;
+        if (!read(exponential || logarithmic ? transform.arg : radius ? power.e1 : ret.e, result) || !axes.length) return null;
 
-        auto low = result.offset, variance = Rational(0), squareVariance = Rational(0);
-        uint squares;
+        auto low = result.offset, variance = Rational(0);
+        GaussianSquares squares;
         Rational[] widths;
         foreach (i, c; result.coefficients) {
             if (c.zero) continue;
             auto axis = axes[i];
-            if (axis.gaussianSquare) {
-                if (c <= Rational(0) || (squares & axis.gaussianSquare) ||
-                    (squares && squareVariance != c)) return null;
-                squares |= axis.gaussianSquare;
-                squareVariance = c;
+            if (axis.gaussianSquare.length) {
+                squares.rows ~= axis.gaussianSquare;
+                squares.weights ~= c;
                 continue;
             }
-            if (axis.square || popcnt(axis.uniforms) > 1) {
+            if (radius) return null;
+            bool separate = axis.closedLaw.length || axis.extreme.active || axis.special.kind.length;
+            bool hasCDF = axis.expSource || popcnt(axis.uniforms) > 1;
+            if (axis.square || hasCDF || separate) {
                 if (exponential) return null;
-                // Only the law of this product alone is known. It need not
+                if (!preferPushforward && hasCDF) {
+                    Rational width;
+                    foreach (j, w; result.coefficients) if (j != i && !w.zero) {
+                        auto u = axes[j];
+                        if (!width.zero || u.square || popcnt(u.uniforms) != 1 ||
+                            (u.uniforms & (axis.expSource | axis.uniforms))) return null;
+                        width = w;
+                    }
+                    if (!width.zero) {
+                        auto law = shiftedCDF(axis,c,result.offset,width,logarithmic);
+                        if (law.length) hasNormalizedDensity = true;
+                        return law;
+                    }
+                }
+                if (logarithmic || axis.expSource) return null;
+                // Only the law of this expression alone is known. It need not
                 // be independent of any of the other coordinates.
                 if (!result.offset.zero || !result.coefficients[0..i].all!(x => x.zero) ||
                     !result.coefficients[i+1..$].all!(x => x.zero)) return null;
+                if (separate) {
+                    if (!c.one) return null;
+                    hasNormalizedDensity = true;
+                    analyticMean = axis.moment;
+                    if (axis.special.kind.length) return axis.special.distribution;
+                    return axis.extreme.active ? axis.extreme.distribution : axis.closedLaw;
+                }
                 return uniformProduct(c, popcnt(axis.uniforms), axis.square);
             }
             if (!axis.variance.zero) variance = variance + c*c*axis.variance;
             else if (c < Rational(0)) { low = low + c; widths ~= -c; }
             else widths ~= c;
         }
-        if (squares) {
+        if (logarithmic) return null;
+        if (squares.rows.length) {
             if (exponential || !low.zero || !variance.zero || widths.length) return null;
+            Rational[] variances;
+            foreach (axis; axes) variances ~= axis.variance;
+            Rational scale;
+            uint rank;
+            if (!squares.projection(variances,scale,rank)) return null;
             hasNormalizedDensity = true;
-            return squaredNormals(squareVariance,popcnt(squares));
+            if (radius) return SpecialLaw.normalRadius(scale,rank,analyticMean);
+            analyticMean = (scale*Rational(rank)).toString;
+            return squaredNormals(scale,rank);
         }
+        if (radius) return null;
         if (exponential) {
             if (widths.length || variance.zero) return null;
             auto normal = ContinuousLaw(Token.gauss, "(" ~ low.toString ~ ")",

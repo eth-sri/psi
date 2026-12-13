@@ -342,6 +342,20 @@ mixin template QObserve(){
 	// The same domain certificate discharges the sampler's own prelude
 	// assertion. This keeps a proven regular prior free of error markers.
 	private string certifiedContinuousSampler(CallExp c,Env env){
+		import qsymspecial : SpecialLaw;
+		auto name=isPreludeCall(c);
+		if(SpecialLaw.arity(name)){
+			auto tuple=cast(TupleExp)c.arg;
+			Rational[] parameters;
+			foreach(arg;tuple?tuple.e:[c.arg]){
+				auto v=observedScalar(arg,env);
+				if(!v.constant) return null;
+				parameters~=v.value;
+			}
+			auto law=SpecialLaw.checked(name,parameters);
+			if(!law.kind.length || law.singular) return null;
+			return liftRaw(law.distribution,"ℝ");
+		}
 		auto coord=observationCoordinate(c,env,Scalar.init);
 		if(coord.law.kind==Token.none || coord.valid || coord.regular) return null;
 		return liftRaw(coord.law.distribution(fresh()),"ℝ");
