@@ -1,0 +1,17 @@
+// args: --nonormalize
+// Each of x and y keeps half its mass. Repeating a weaker cut on x
+// leaves their joint evidence 1/4. The two products are independent.
+def main(){
+    x := uniform(0,2);
+    y := uniform(0,1);
+    z := uniform(0,1);
+    u := x*y;
+    v := z*uniform(0,1);
+    observe(x <= 1);
+    observe(x < 3/2);
+    observe(1/2 >= y);
+    return (u,v); // expected: ([0<u∧(u≤1/2∧(0<v∧v≤1))]·(-(-2·log(2)-2·log(u))·(1/4)·log(v)))·λ[u]·λ[v]
+}
+
+// qsym raw-error: 0
+// qsym expectation: (1/32,1/16)

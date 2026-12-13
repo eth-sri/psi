@@ -10,6 +10,8 @@ mixin template QConvolution() {
     import qsymchange : QChangeOfVariables;
     mixin QChangeOfVariables!();
     import qsym.number : Rational;
+    import qsymproducts : UniformCuts, UniformProduct, UniformProductLaw, productCDF;
+    UniformProductLaw productLaw;
     import qsymcontinuous : ContinuousLaw;
     import samplefrom : Token;
     import std.conv : text;
@@ -80,29 +82,11 @@ mixin template QConvolution() {
     // Reusing one draw twice gives U² instead, with inverse derivative
     // 1/(2 sqrt u). Keep the singularity at zero outside the active arm.
     private static string uniformProduct(Rational scale, uint count, bool square) {
+        if (!square) return UniformProduct(scale,count).kernel;
         auto u = "(t/(" ~ scale.toString ~ "))";
         auto denominator = scale < Rational(0) ? -scale : scale;
-        string density;
-        if (square) {
-            density = "1/(2*sqrt(" ~ u ~ "))";
-        } else {
-            foreach (i; 1 .. count) denominator = denominator * Rational(i);
-            density = text("(-log(", u, "))^", count - 1);
-        }
-        return "weightD(λ(t:ℝ).if 0<" ~ u ~ "∧" ~ u ~ "≤1 then " ~ density ~
-            "/(" ~ denominator.toString ~ ") else 0,lebesgueD())";
-    }
-
-    // For the product P of n independent unit uniforms, -log(P) is
-    // Gamma(n,1). Its survival function at -log(t) gives Pr[P <= t].
-    private static string productCDF(uint count, string t, string negativeLog) {
-        auto cdf = t;
-        auto coefficient = Rational(1);
-        foreach (j; 1 .. count) {
-            coefficient = coefficient / Rational(j);
-            cdf ~= text("+(",coefficient,")*",t,"*",negativeLog,"^",j);
-        }
-        return cdf;
+        return "weightD(λ(t:ℝ).if 0<" ~ u ~ "∧" ~ u ~ "≤1 then 1/(2*sqrt(" ~ u ~
+            "))/(" ~ denominator.toString ~ ") else 0,lebesgueD())";
     }
 
     // There are no atoms, so strict and weak inequalities agree.
@@ -210,7 +194,10 @@ mixin template QConvolution() {
         import astopt : trace, deferIntegration;
         if (deferIntegration || trace) return null;
         if (!entry.body_.s.length) return null;
-        if (entry.ret.isTupleTy) return conditionedGaussian(entry);
+        if (entry.ret.isTupleTy) {
+            if (auto law = conditionedGaussian(entry)) return law;
+            return independentReturnLaw(entry);
+        }
         if (isNumericTy(entry.ret) == NumericType.Bool) return independentReturnLaw(entry);
         if (isNumericTy(entry.ret) != NumericType.ℝ) return null;
 
@@ -656,9 +643,40 @@ mixin template QConvolution() {
             return f.offset.words <= 32 && f.coefficients.all!(c => c.words <= 32);
         }
 
+        UniformCuts cuts;
+        // A comparison may be observed directly or through an immediately
+        // preceding local binding. No other read of that binding is modeled.
+        bool step(Expression[] statements, ref size_t index) {
+            auto stmt = unscopedStatement(statements[index]);
+            auto obs = cast(ObserveExp)stmt;
+            auto condition = obs ? obs.e : null;
+            if (auto def = cast(DefineExp)stmt) if (index+1 < statements.length) {
+                auto next = cast(ObserveExp)unscopedStatement(statements[index+1]);
+                auto id = cast(Identifier)def.e1;
+                auto use = next ? cast(Identifier)observationOperand(next.e) : null;
+                if (id && use && use.meaning && destination(id,def.replacements) is use.meaning) {
+                    condition = def.e2;
+                    ++index;
+                }
+            }
+            if (!condition) return updateCoordinate(stmt,locals,&read);
+            auto test = cast(ABinaryExp)observationOperand(condition);
+            bool below = !!cast(LeExp)test || !!cast(LtExp)test;
+            if (!below && !cast(GeExp)test && !cast(GtExp)test) return false;
+            Form l,r;
+            if (!read(test.e1,l) || !read(test.e2,r)) return false;
+            auto diff = l.plus(r,Rational(-1));
+            auto bound = -diff.offset;
+            diff.offset = Rational(0);
+            uint mask;
+            Rational scale;
+            return factors(diff,mask,scale) && cuts.observe(mask,bound/scale,below != (scale<Rational(0)));
+        }
+
         // Re-evaluate the assignments with fresh coordinates at each
         // iteration. Only the checker's loop-carried declarations survive
-        // the back edge. Reject nonconstant ranges, effects and nesting.
+        // the back edge. Apart from source cuts, reject effects, nesting
+        // and nonconstant ranges.
         bool iterate(Expression e) {
             CompoundExp block;
             Declaration index;
@@ -684,7 +702,7 @@ mixin template QConvolution() {
             foreach (j; start..end) {
                 locals = incoming.dup;
                 if (index) locals[index] = Form(Rational(j));
-                foreach (stmt; block.s) if (!updateCoordinate(unscopedStatement(stmt),locals,&read)) return false;
+                for (size_t i; i<block.s.length; ++i) if (!step(block.s,i)) return false;
                 foreach (d; block.blscope_.splitVars) {
                     foreach (last; block.blscope_.mergedVars) if (last.getId == d.getId) {
                         Form next;
@@ -717,10 +735,11 @@ mixin template QConvolution() {
             if (!(cast(LeExp)test || cast(LtExp)test || cast(GtExp)test || cast(GeExp)test)) return null;
             comparison = cast(ABinaryExp)test;
         }
-        foreach (s; body) {
-            auto stmt = unscopedStatement(s);
-            if (!updateCoordinate(stmt,locals,&read) && !iterate(stmt)) return null;
-        }
+        for (size_t i; i<body.length; ++i)
+            if (!step(body,i) && !iterate(unscopedStatement(body[i]))) return null;
+        auto evidence = cuts.fraction();
+        if (evidence.words > 64) return null;
+        if (evidence.zero) return reject(typeName(entry.ret,null));
         if (comparison) {
             Form lhs, rhs;
             if (!read(comparison.e1,lhs) || !read(comparison.e2,rhs)) return null;
@@ -731,9 +750,12 @@ mixin template QConvolution() {
             Rational scale;
             bool below = cast(LeExp)comparison || cast(LtExp)comparison;
             if (factors(difference,mask,scale)) {
-                hasNormalizedDensity = true;
-                return productComparison(popcnt(mask),threshold/scale,below != (scale < Rational(0)));
+                scale = scale*cuts.fraction(mask);
+                hasNormalizedDensity = evidence.one;
+                auto law = productComparison(popcnt(mask),threshold/scale,below != (scale < Rational(0)));
+                return evidence.one ? law : text("scaleD((",evidence,"),",law,")");
             }
+            if (cuts.observed) return null;
             uint sources;
             Rational[] weights;
             foreach (i,c; difference.coefficients) if (!c.zero) {
@@ -745,6 +767,27 @@ mixin template QConvolution() {
             auto law = ellipsoidComparison(weights,threshold,below);
             if (law.length) hasNormalizedDensity = true;
             return law;
+        }
+        if (entry.ret.isTupleTy || cuts.observed) {
+            auto tuple = cast(TupleExp)observationOperand(ret.e);
+            if (!!tuple != !!entry.ret.isTupleTy) return null;
+            auto fields = tuple ? tuple.e : [ret.e];
+            if (fields.length!=entry.retNames.length || fields.length>8 || (tuple && fields.length<2)) return null;
+            uint sources;
+            UniformProduct[] outputs;
+            foreach (field; fields) {
+                uint mask;
+                Rational scale;
+                Form v;
+                if (isNumericTy(field.type)!=NumericType.ℝ || !read(field,v) ||
+                    !factors(v,mask,scale) || (sources & mask)) return null;
+                sources |= mask;
+                outputs ~= UniformProduct(scale*cuts.fraction(mask),popcnt(mask));
+            }
+            if (!cuts.observed && outputs.all!(x => x.count == 1)) return null;
+            productLaw = UniformProductLaw(outputs,evidence);
+            hasNormalizedDensity = evidence.one;
+            return productLaw.kernel;
         }
         auto transform = cast(CallExp)observationOperand(ret.e);
         auto name = !preferPushforward && transform ? isPreludeCall(transform) : null;

@@ -23,9 +23,6 @@ methods.psi
 more_or_less_simple_trueskill.psi
 mult_gauss.psi
 mult_gauss_uniform.psi
-mult_uniform5.psi
-mult_uniform_observe.psi
-mult_uniform_observe2.psi
 negstddev.psi
 nestedarray.psi
 nonUnitNoReturn.psi

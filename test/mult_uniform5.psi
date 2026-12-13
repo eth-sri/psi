@@ -1,3 +1,4 @@
+// Independent products of three unit uniforms each have density log(x)^2/2.
 def main(){
     r1 := 1:ℝ; // TODO: this annotation should not be necessary
     r2 := 1:ℝ; // TODO: this annotation should not be necessary
@@ -6,8 +7,8 @@ def main(){
         r1 *= k;
         r2 *= uniform(0,1);
     }
-    return (r1,r2); // expected: 1/4·[-1+r1≤0]·[-1+r2≤0]·[-r1≤0]·[-r2≤0]·[r1≠0]·[r2≠0]·log(r1)²·log(r2)²·λ[r1]·λ[r2]
-    // TODO: confirm that this is correct
+    return (r1,r2); // expected: ([0<r1∧(r1≤1∧(0<r2∧r2≤1))]·(1/4·log(r1)^2·log(r2)^2))·λ[r1]·λ[r2]
 }
 
+// qsym raw-error: 0
 // qsym expectation: (1/8,1/8)

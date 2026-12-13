@@ -157,6 +157,31 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
             return named(cdf ? crossing.cdf(names[0]) : crossing.measure(names[0]));
         }
     }
+    // Each product here has a continuous law with a known
+    // positive normalization. Integrate its independent factors separately
+    // instead of integrating the full joint density under a tuple binder.
+    if (translator.productLaw.outputs.length && !formats.active() &&
+        integration == IntegrationLevel.full && !pmf) {
+        auto products = translator.productLaw;
+        if (rawError) return "0";
+        if (expectation) {
+            string[] moments;
+            foreach (output; products.outputs) {
+                auto mean = output.mean;
+                moments ~= (normalize ? mean : products.evidence*mean).toString;
+            }
+            auto result = moments.length==1 ? moments[0] : "(" ~ moments.join(",") ~ ")";
+            return (raw ? "" : "𝔼[" ~ names.join(",") ~ "] = ") ~ result;
+        }
+        string[] axes;
+        foreach (name; names) axes ~= parameter(name,"ℝ");
+        auto result = show(syntax.run(arena,products.distribution(axes,normalize,cdf)));
+        if (!cdf) {
+            result = "(" ~ result ~ ")";
+            foreach (name; names) result ~= "·λ[" ~ name ~ "]";
+        }
+        return named(result);
+    }
     if (plain || scalarLaw || statistics) original = evaluate(program);
     if (scalarLaw && !original.exhausted && !original.lowered) {
         import qsym.orbit : LatticeLaw, latticeLaw;
