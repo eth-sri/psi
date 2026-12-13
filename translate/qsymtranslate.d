@@ -26,6 +26,10 @@ final class Translator {
     import qsympolynomial : QPolynomials;
     mixin QPolynomials!();
     mixin QConvolution!();
+    import qsymtrials : QTrials;
+    mixin QTrials!();
+    import qsymindependent : QIndependentMoments;
+    mixin QIndependentMoments!();
     mixin QExpressions!();
     mixin QQueries!();
     mixin QInfer!();
@@ -545,8 +549,11 @@ final class Translator {
         if (genericClosure(fd, env).function_)
             throw new Exception(text("first-class type abstraction needs a concrete instantiation at ", fd.loc));
         if (!fd.body_) throw new Exception(text("no PSI body for ", fd.getName));
-        if (enter && external && !sourceStage && !tagged)
+        if (enter && external && !sourceStage && !tagged) {
+            if (auto trials = trialLaw(fd)) return trials;
+            if (auto moment = independentMoment(fd)) return moment;
             if (auto law = continuousReturnLaw(fd)) return law;
+        }
         auto inner = env.dup;
         auto self = fresh(), arg = fresh();
         recursive[self] = false;
