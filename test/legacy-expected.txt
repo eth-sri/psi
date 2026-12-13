@@ -16,12 +16,10 @@ fun/truncatedGaussian/truncatedGaussianB.psi
 gaussFlip2.psi
 gaussian-mixture.psi
 hmm.psi
-import3.psi
 inferError2.psi
 inferExpectation.psi
 inferUniform.psi
 integerDiv.psi
-linearizeSeveralTerms.psi
 list.psi
 methods.psi
 more_or_less_simple_trueskill.psi

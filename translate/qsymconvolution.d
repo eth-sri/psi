@@ -26,8 +26,8 @@ mixin template QConvolution() {
     // by each width and divided by (n-1)! times the product of the widths.
     // Collect equal knots before emitting. Explicit compact support keeps the
     // individual integrals finite even when the polynomial tails cancel.
-    private static string uniformSum(Rational low, Rational[] widths) {
-        if (widths.length == 1)
+    private static string uniformSum(Rational low, Rational[] widths, bool timesUnit = false) {
+        if (!timesUnit && widths.length == 1)
             return ContinuousLaw(Token.uniform, "(" ~ low.toString ~ ")",
                 "(" ~ (low + widths[0]).toString ~ ")").distribution("t");
         struct Knot { Rational position; long coefficient; }
@@ -53,9 +53,25 @@ mixin template QConvolution() {
         foreach (k; knots) {
             if (!k.coefficient || k.position == high) continue;
             auto x = "(" ~ k.position.toString ~ ")";
-            terms ~= text("(", k.coefficient, ")*[", x, "≤t∧t≤(", high, ")]*(t-", x, ")^", widths.length - 1);
+            if (!timesUnit) {
+                terms ~= text("(", k.coefficient, ")*[", x, "≤t∧t≤(", high, ")]*(t-", x, ")^", widths.length - 1);
+                continue;
+            }
+            // For S≥0 and U an independent unit uniform, U·S has density
+            // ∫[t,high] f_S(s)/s ds. For one or two summands integrate
+            // 1/s or (s-x)/s = 1-x/s from max(t,x) to high.
+            auto m = k.position.zero ? "t" : "max(t," ~ x ~ ")";
+            auto tail = text("log((",high,")/",m,")");
+            if (widths.length == 2)
+                tail = text("(",high,")-",m,k.position.zero ? "" : "-" ~ x ~ "*" ~ tail);
+            terms ~= text("(",k.coefficient,")*(",tail,")");
         }
-        return "weightD(λ(t:ℝ).(" ~ terms.join("+") ~ ")/(" ~ denominator.toString ~ "),lebesgueD())";
+        auto score = "(" ~ terms.join("+") ~ ")/(" ~ denominator.toString ~ ")";
+        if (timesUnit) {
+            auto lower = low.zero && widths.length == 1 ? "0<t" : "0≤t";
+            score = text("if ",lower,"∧t≤(",high,") then ",score," else 0");
+        }
+        return "weightD(λ(t:ℝ)." ~ score ~ ",lebesgueD())";
     }
 
     // A unit uniform U has -log(U) ~ Exponential(1). The negative log
@@ -352,6 +368,53 @@ mixin template QConvolution() {
             return true;
         }
 
+        // Distribute one unit source across an independent affine form.
+        // Retain both source IDs in every product, including repeated uses.
+        bool distribute(Form lhs, Form rhs, out Form f) {
+            uint common;
+            Rational scale;
+            if (!factors(lhs,common,scale) || popcnt(common) != 1 ||
+                (scale*rhs.offset).words > 32) return false;
+            foreach (i,c; rhs.coefficients) if (!c.zero) {
+                auto axis = axes[i];
+                if (axis.square || popcnt(axis.uniforms) != 1 || (axis.uniforms & common)) return false;
+            }
+            f = Form.init.plus(lhs,rhs.offset);
+            foreach (i,c; rhs.coefficients) if (!c.zero)
+                if (!appendAxis(f,Axis(Rational(0),common | axes[i].uniforms),scale*c)) return false;
+            return true;
+        }
+
+        string scaledSum(Form f) {
+            import core.bitop : bsf;
+            if (!f.offset.zero) return null;
+            uint common = uint.max;
+            foreach (i,c; f.coefficients) if (!c.zero) {
+                auto axis = axes[i];
+                if (axis.square || popcnt(axis.uniforms) > 2) return null;
+                common &= axis.uniforms;
+            }
+            if (popcnt(common) != 1) return null;
+            Rational low;
+            Rational[32] weights;
+            foreach (i,c; f.coefficients) if (!c.zero) {
+                auto other = axes[i].uniforms & ~common;
+                if (!other) low = low+c;
+                else weights[bsf(other)] = weights[bsf(other)]+c;
+            }
+            Rational[] widths;
+            foreach (w; weights) {
+                if (w.zero) continue;
+                if (w < Rational(0)) { low = low+w; w = -w; }
+                widths ~= w;
+            }
+            if (!widths.length || widths.length > 2 || low < Rational(0)) return null;
+            auto mean = low/Rational(2);
+            foreach (w; widths) mean = mean+w/Rational(4);
+            analyticMean = mean.toString;
+            return uniformSum(low,widths,true);
+        }
+
         // Admit a single uniform, an affine Gaussian, or a previously
         // collected extremum of the same kind. Source identities survive
         // both assignment and a change of sign.
@@ -447,6 +510,7 @@ mixin template QConvolution() {
             return false;
         }
         uint visits;
+        bool[FunctionDef] expanding;
         bool read(Expression e, out Form f) {
             if (++visits > 4096) return false;
             e = observationOperand(e);
@@ -483,6 +547,22 @@ mixin template QConvolution() {
                 }
                 auto name = isPreludeCall(call);
                 if (!name) name = selectionOrder(call);
+                if (!name && !call.isSquare) {
+                    // Re-read a closed nullary helper on every invocation.
+                    // Reject any other statements that could have effects.
+                    auto id = cast(Identifier)call.e;
+                    auto fn = id ? cast(FunctionDef)id.meaning : null;
+                    auto args = cast(TupleExp)call.arg;
+                    if (fn && !fn.context && !fn.capturedDecls.length && !fn.isConstructor &&
+                        fn.isTuple && !fn.params.length && args && !args.e.length &&
+                        isNumericTy(fn.ret) == NumericType.ℝ && fn.body_ && fn.body_.s.length == 1) {
+                        auto ret = cast(ReturnExp)unscopedStatement(fn.body_.s[0]);
+                        if (!ret || !ret.e || expanding.length >= 64 || fn in expanding) return false;
+                        expanding[fn] = true;
+                        scope(exit) expanding.remove(fn);
+                        return read(ret.e,f);
+                    }
+                }
                 if (SpecialLaw.arity(name)) {
                     auto tuple = cast(TupleExp)call.arg;
                     Rational[] parameters;
@@ -566,7 +646,8 @@ mixin template QConvolution() {
                     }
                     if (centeredUniform(l,a,x) && centeredUniform(r,b,y) && a == b)
                         return appendAxis(f,Axis(Rational(0),a,true),x*y/Rational(4));
-                    if (!factors(l, a, x) || !factors(r, b, y)) return false;
+                    if (!factors(l, a, x) || !factors(r, b, y))
+                        return distribute(l,r,f) || distribute(r,l,f);
                     bool square = a == b && popcnt(a) == 1;
                     if ((a & b) && !square) return false;
                     return appendAxis(f, Axis(Rational(0), a | b, square), x * y);
@@ -677,6 +758,10 @@ mixin template QConvolution() {
         Form result;
         if (!read(exponential || logarithmic ? transform.arg : radius ? power.e1 : ret.e, result) || !axes.length) return null;
 
+        if (!radius && !exponential && !logarithmic) if (auto law = scaledSum(result)) {
+            hasNormalizedDensity = true;
+            return law;
+        }
         auto low = result.offset, variance = Rational(0);
         GaussianSquares squares;
         Rational[] widths;
