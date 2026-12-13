@@ -1,0 +1,4 @@
+def main(){
+    return uniform(0,1) div 0; // expected: 0
+}
+// qsym raw-error: 1

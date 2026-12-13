@@ -50,27 +50,112 @@ mixin template QThresholds(){
 		return value.words<=8;
 	}
 
-	// If every read is a comparison with a known cut, the joint truth
-	// values depend only on the open interval containing the sample. Its
-	// endpoints have zero mass for a nondegenerate uniform. Pick one interior
-	// point per interval and keep the original binding, including across
-	// iterations. Sampling a separate coin at each read would lose sharing.
-	private ThresholdDraw[CallExp] loopThresholds(FunctionDef fd){
-		import astopt : trace,deferIntegration;
-		import std.algorithm : sort;
-		if(trace || deferIntegration || sourceStage || fd.context || !fd.body_ ||
-				!containsInScope(fd.body_,(e)=>!!cast(WhileExp)e || !!cast(RepeatExp)e)) return null;
+	private bool uniformBounds(CallExp draw,out Rational lo,out Rational hi){
+		if(isPreludeCall(draw)!="uniform") return false;
+		auto args=cast(TupleExp)observationOperand(draw.arg);
+		return args && args.e.length==2 && thresholdConstant(args.e[0],lo)
+			&& thresholdConstant(args.e[1],hi) && lo<hi;
+	}
 
+	// Every permitted read depends only on the open interval containing the
+	// sample. Its endpoints have zero mass for a nondegenerate uniform. Keep
+	// the original binding so repeated reads see the same representative.
+	private ThresholdDraw splitUniform(Rational lo,Rational hi,Rational[] cuts){
+		import std.algorithm : sort;
+		ThresholdDraw law;
+		auto a=lo;
+		foreach(b;(cuts~hi).sort){
+			if(b<=a || b>hi) continue;
+			law.points~="("~((a+b)/Rational(2)).toString~":ℝ)";
+			law.weights~=((b-a)/(hi-lo)).toString;
+			a=b;
+		}
+		return law;
+	}
+
+	private ThresholdDraw[CallExp] sampledThresholds(FunctionDef fd){
+		import astopt : trace,deferIntegration;
+		if(trace || deferIntegration || sourceStage || fd.context || !fd.body_) return null;
+		if(containsInScope(fd.body_,(e)=>!!cast(WhileExp)e || !!cast(RepeatExp)e)) return loopThresholds(fd);
+		if(!containsInScope(fd.body_,(e)=>!!cast(IDivExp)e || !!cast(IDivAssignExp)e ||
+			isPreludeCall(cast(CallExp)e)=="floor")) return null;
+
+		// floor(x/d) is constant between successive multiples of |d| for
+		// either sign of d. Only change a draw if every read of its SSA
+		// value uses this grid. In particular, after x div= d, reads of
+		// the quotient refer to a new declaration.
+		struct Use {
+			CallExp draw;
+			Rational step;
+			bool escapes;
+		}
+		Use[Declaration] reads;
+		Rational[CallExp] grids;
+		bool floorRead(Expression input,Expression divisor=null){
+			Rational step=Rational(1);
+			if(divisor && (!thresholdConstant(divisor,step) || step.zero)) return false;
+			if(step<Rational(0)) step= -step;
+			input=observationOperand(input);
+			if(auto id=cast(Identifier)input) if(auto u=id.meaning in reads){
+				if(!u.step.zero && u.step!=step) u.escapes=true;
+				u.step=step;
+				return true;
+			}
+			if(auto call=cast(CallExp)input) if(isPreludeCall(call)=="uniform"){
+				grids[call]=step;
+				return true;
+			}
+			return false;
+		}
+		size_t budget=384;
+		bool visit(Expression e){
+			if(!e || !budget || cast(FunctionDef)e || cast(LambdaExp)e || cast(CObserveExp)e ||
+				cast(ForExp)e || isScopeQuery(e)) return false;
+			--budget;
+			if(auto d=cast(DefineExp)e) if(auto id=cast(Identifier)d.e1){
+				auto draw=cast(CallExp)observationOperand(d.e2);
+				if(isPreludeCall(draw)=="uniform") reads[destination(id,d.replacements)]=Use(draw);
+				return visit(d.e2);
+			}
+			if(auto b=cast(ABinaryExp)e) if(cast(IDivExp)b || cast(IDivAssignExp)b)
+				if(floorRead(b.e1,b.e2)) return true;
+			if(auto c=cast(CallExp)e) if(isPreludeCall(c)=="floor"){
+				auto arg=observationOperand(c.arg);
+				if(auto div=cast(DivExp)arg){
+					if(floorRead(div.e1,div.e2)) return true;
+				}else if(floorRead(arg)) return true;
+			}
+			if(auto id=cast(Identifier)e) if(id.meaning && reads.length)
+				foreach(d;id.meaning.derivedSequence) if(auto u=d in reads) u.escapes=true;
+			foreach(child;e.components) if(!visit(child)) return false;
+			return true;
+		}
+		if(!visit(fd.body_)) return null;
+		foreach(ref u;reads) if(!u.escapes && !u.step.zero) grids[u.draw]=u.step;
+		ThresholdDraw[CallExp] found;
+		foreach(draw,step;grids){
+			Rational lo,hi;
+			if(!uniformBounds(draw,lo,hi)) continue;
+			auto q=lo/step;
+			auto i=q.numerator/q.denominator;
+			if(!q.integral && q.numerator<0) --i; // truncation to floor
+			Rational[] cuts;
+			for(auto b=Rational(i+1,BigInt(1))*step; b<hi && cuts.length<maxFiniteAtoms; b=b+step)
+				cuts~=b;
+			if(cuts.length<maxFiniteAtoms) found[draw]=splitUniform(lo,hi,cuts);
+		}
+		return found;
+	}
+
+	private ThresholdDraw[CallExp] loopThresholds(FunctionDef fd){
 		struct Cut {
 			Rational value;
 			BigInt grid; // Nonzero for a threshold known to belong to (1/grid) ℤ.
 		}
 		ThresholdDraw[CallExp] found;
 		void partition(CallExp draw,Cut[] tests){
-			if(!draw || isPreludeCall(draw)!="uniform" || !tests.length || tests.length>8) return;
-			auto args=cast(TupleExp)observationOperand(draw.arg);
 			Rational lo,hi;
-			if(!args || args.e.length!=2 || !thresholdConstant(args.e[0],lo) || !thresholdConstant(args.e[1],hi) || lo>=hi) return;
+			if(!tests.length || tests.length>8 || !uniformBounds(draw,lo,hi)) return;
 			Rational[] cuts;
 			foreach(test;tests){
 				if(test.grid==0) cuts~=test.value;
@@ -82,15 +167,7 @@ mixin template QThresholds(){
 				}
 				if(cuts.length>8) return;
 			}
-			ThresholdDraw law;
-			auto a=lo;
-			foreach(b;(cuts~hi).sort){
-				if(b<=a || b>hi) continue;
-				law.points~="("~((a+b)/Rational(2)).toString~":ℝ)";
-				law.weights~=((b-a)/(hi-lo)).toString;
-				a=b;
-			}
-			found[draw]=law;
+			found[draw]=splitUniform(lo,hi,cuts);
 		}
 
 		// SSA split/merge declarations preserve the source spelling.
@@ -160,12 +237,13 @@ mixin template QThresholds(){
 	}
 
 	private string bindThreshold(ThresholdDraw law,string delegate(string) k){
+		// The partition already proves a valid probability measure. Only
+		// the continuation can produce an error marker.
 		string[] atoms;
-		foreach(i,p;law.points) atoms~="scaleD("~law.weights[i]~","~point(p)~")";
-		return sequence(addAtoms(atoms),"ℝ",answerType,(string v){
-			thresholdValues[v]=law.points;
-			scope(exit) thresholdValues.remove(v);
-			return k(v);
-		});
+		foreach(i,p;law.points) atoms~="scaleD("~law.weights[i]~",δ("~p~"))";
+		auto v=fresh();
+		thresholdValues[v]=law.points;
+		scope(exit) thresholdValues.remove(v);
+		return "bindD("~addAtoms(atoms)~",λ("~v~":ℝ)."~k(v)~")";
 	}
 }

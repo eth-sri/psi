@@ -180,7 +180,7 @@ mixin template QStatements(){
 		if(fd.isConstructor) return constructorBody(fd,env,savedMethod);
 		if(!start && !resultAs && !updatingMethod) if(auto law=finiteArrayLaw(fd)) return law;
 		auto savedDraws=thresholdDraws;
-		thresholdDraws=loopThresholds(fd);
+		thresholdDraws=sampledThresholds(fd);
 		scope(exit) thresholdDraws=savedDraws;
 		auto resultType=updatingMethod?methodResultType(fd):resultAs?resultAs:fd.ret;
 		return block(fd.body_,env,resultType,(Env after){

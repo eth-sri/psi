@@ -1,0 +1,4 @@
+def main(){
+    x := uniform(0,2);
+    return floor(x) + floor(x); // expected: 1/2·δ(0)[r]+1/2·δ(2)[r]
+}
