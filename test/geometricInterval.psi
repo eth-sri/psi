@@ -1,0 +1,8 @@
+// If p is one, x is zero with certainty and no observation survives.
+def main(p){
+    x := geometric(p);
+    observe(2 <= x && x < 5);
+    return Expectation(x); // expected: if 0<p∧p<1 then δ(2+(1-p)/p-3·(1-p)^3/(1-(1-p)^3))[r] else 0
+}
+
+// qsym raw-error: [p≤0∨1≤p]

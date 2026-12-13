@@ -1,0 +1,12 @@
+// On [0, 4] the chance to arrive at 4 from 1 is
+// (1 - 1/2) / (1 - (1/2)^4) = 8/15.
+def walk(i: ℤ): ℝ {
+    if i == 0 { return -2; }
+    if i == 4 { return 6; }
+    if flip(2/3) { return walk(i+1); }
+    return walk(i-1);
+}
+
+def main(): ℝ {
+    return walk(1); // expected: 7/15·δ(-2)[r]+8/15·δ(6)[r]
+}

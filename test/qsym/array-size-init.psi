@@ -1,0 +1,9 @@
+def main(){
+    a := array(2,1/flip(1/2));
+    a[1] = 3;
+    x := 0;
+    for i in [0..a.length) { x += a[i]; }
+    return x; // expected: 1/2·δ(4)[x]
+}
+
+// qsym raw-error: 1/2

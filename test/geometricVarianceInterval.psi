@@ -1,0 +1,13 @@
+// args: --nonormalize
+// The posterior weights of 1, 2 and 3 are 4/7, 2/7 and 1/7.
+// Its second moment is 3 and its variance is 3 - (11/7)^2.
+def main(){
+    x := geometric(1/2);
+    observe(1 <= x && x < 4);
+    m := Expectation(x);
+    v := Expectation((x-m)^2);
+    return (v,m); // expected: 7/16·δ(26/49)[v]·δ(11/7)[m]
+}
+
+// qsym expectation: (13/56,11/16)
+// qsym raw-error: 0

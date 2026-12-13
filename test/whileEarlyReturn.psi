@@ -1,0 +1,10 @@
+// Each visit either leaves through the guard, returns the current bit,
+// or toggles it and retries. Only the guard exit reaches the final return.
+def main(){
+    odd := false;
+    while flip(3/4) {
+        if flip(1/3) { return odd; }
+        odd = !odd;
+    }
+    return true; // expected: 2/3·δ(1)[odd]+1/3·δ(0)[odd]
+}

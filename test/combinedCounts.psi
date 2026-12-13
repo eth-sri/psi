@@ -1,0 +1,4 @@
+// Independent counts on disjoint intervals.
+def main(){
+    return poisson(1)+poisson(3); // expected: ∑(i:ℕ). exp(-4)·4^i/i!·δ(i)[r]
+}

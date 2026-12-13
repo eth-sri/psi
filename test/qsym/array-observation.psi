@@ -1,0 +1,11 @@
+def main(): ℕ[]{
+    observe(flip(1/2));
+    assert(flip(2/3));
+    // The two lookups differ, but both have entries 1 and 2.
+    if flip(1/2) { return [1,2]; }
+    a := array(2,1:ℕ);
+    a[1] = 2;
+    return a; // expected: 2/3·δ(1,2)[a]
+}
+
+// qsym raw-error: 1/3

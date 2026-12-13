@@ -1,0 +1,6 @@
+// Can we complete two independent tasks within three failed attempts?
+def main(){
+    x := geometric(1/3);
+    y := geometric(1/3);
+    return x+y ≤ 3; // expected: 112/243·δ(0)[r]+131/243·δ(1)[r]
+}

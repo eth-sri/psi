@@ -1,0 +1,9 @@
+// An independent toggle with probability 1/3 multiplies the difference
+// Pr[even] - Pr[odd] by 1/3 on each of the twelve visits.
+def main(){
+    odd := false;
+    repeat 12 {
+        if flip(1/3) { odd = !odd; }
+    }
+    return odd; // expected: 265721/531441·δ(0)[odd]+265720/531441·δ(1)[odd]
+}

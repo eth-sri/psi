@@ -1,0 +1,12 @@
+// From i the walk hits 3 with probability i/3, including self-loops.
+// The initial sample is shared with the final addition.
+def walk(i: ℤ): ℤ {
+    if i == 0 { return 0; }
+    if i == 3 { return 1; }
+    return walk(i+uniformInt(-1,1));
+}
+
+def main(): ℤ {
+    x := uniformInt(0,2);
+    return x+walk(x); // expected: 1/3·δ(0)[r]+2/9·δ(1)[r]+2/9·δ(2)[r]+2/9·δ(3)[r]
+}

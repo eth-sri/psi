@@ -1,0 +1,11 @@
+// args: --nonormalize
+// The allowed values 1, 2 and 3 have masses 1/4, 1/8 and 1/16.
+// The surviving paths all return their conditional mean, 11/7.
+def main(){
+    x := geometric(1/2);
+    observe(1/2 < x);
+    observe(7/2 >= x);
+    return Expectation(x); // expected: 7/16·δ(11/7)[r]
+}
+
+// qsym expectation: 11/16

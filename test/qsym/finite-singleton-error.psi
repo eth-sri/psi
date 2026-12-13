@@ -1,0 +1,6 @@
+def main(){
+    // The inner draw can only return zero, but its probability is checked.
+    return binomial(binomial(0,flip(1/2)+1),1); // expected: 1/2·δ(0)[r]
+}
+
+// qsym error-mass: 1/2

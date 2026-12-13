@@ -1,0 +1,7 @@
+// The first failed guard stops the loop. The number of visits can be
+// arbitrarily large even though the loop state is a single bit.
+def main(){
+    odd := false;
+    while flip(2/3) { odd = !odd; }
+    return odd; // expected: 3/5·δ(0)[odd]+2/5·δ(1)[odd]
+}

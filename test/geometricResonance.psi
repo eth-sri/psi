@@ -1,0 +1,6 @@
+// Every second slot is shared by two schedules.
+def main(){
+    x := geometric(1/3);
+    y := geometric(1/3);
+    return 2*x = y; // expected: 16/19·δ(0)[r]+3/19·δ(1)[r]
+}

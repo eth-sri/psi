@@ -1,0 +1,4 @@
+// Number of failed tosses before the first head.
+def main() {
+    return if flip(1/2) then 0 else 1+main(); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i)[r]
+}

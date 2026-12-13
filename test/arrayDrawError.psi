@@ -1,0 +1,12 @@
+// Either draw can exceed the array bound. Both must be in range for
+// the count in the first bucket to be returned.
+def main(){
+    counts := array(2,0);
+    for i in [0..2){
+        j := uniformInt(0,2);
+        counts[j] += 1;
+    }
+    return counts[0]; // expected: 1/9·δ(2)[counts₀]+2/9·δ(1)[counts₀]+1/9·δ(0)[counts₀]
+}
+
+// qsym error-mass: 5/9

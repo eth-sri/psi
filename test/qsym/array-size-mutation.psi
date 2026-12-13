@@ -1,0 +1,10 @@
+dat Box {
+    items: ℝ[];
+    def Box(){ this.items = ([]:ℝ[]); }
+    def add(): ℝ { this.items = ([1]:ℝ[]); return 1; }
+}
+
+def main(){
+    b := Box();
+    return b.items.length+1==(([b.add()]:ℝ[])~b.items).length; // expected: δ(0)[r]
+}

@@ -1,0 +1,10 @@
+// Three draws into two buckets. The first bucket has the binomial
+// law with parameters 3 and 1/2.
+def main(){
+    counts := array(2,0);
+    for i in [0..3){
+        j := uniformInt(0,1);
+        counts[j] += 1;
+    }
+    return counts[0]; // expected: 1/8·δ(3)[counts₀]+3/8·δ(2)[counts₀]+3/8·δ(1)[counts₀]+1/8·δ(0)[counts₀]
+}

@@ -1,0 +1,8 @@
+def main(){
+    a := array(1,0:ℕ);
+    a[0] = 1;
+    a = a ~ [2,3];
+    x := 0;
+    for i in [0..a.length) { x += a[i]; }
+    return x; // expected: δ(6)[x]
+}

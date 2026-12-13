@@ -1,0 +1,8 @@
+// From the midpoint, the odds of reaching 4 before 0 are (2/1)^2.
+def main(){
+    x := 2;
+    while x > 0 && x < 4 {
+        if flip(2/3) { x += 1; } else { x -= 1; }
+    }
+    return x; // expected: 1/5·δ(0)[x]+4/5·δ(4)[x]
+}

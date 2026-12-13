@@ -1,0 +1,12 @@
+def trial(): ℝ[]{
+    if flip(1/3) { return [1]; }
+    return [];
+}
+
+def main(){
+    a := trial();
+    b := a;
+    a = trial();
+    // The common length cancels. The two remaining lengths are independent.
+    return (a~b).length==(b~b).length; // expected: 5/9·δ(1)[r]+4/9·δ(0)[r]
+}

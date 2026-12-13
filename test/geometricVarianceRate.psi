@@ -1,0 +1,12 @@
+// args: --nonormalize
+// Invalid rates outside [0,1] are filtered out before the draw.
+// Only p = 0 passes the observation and fails geometric's precondition.
+def main(p){
+    observe(0 <= p && p <= 1);
+    x := geometric(p);
+    observe(x < 4);
+    m := Expectation(x);
+    return Expectation((x-m)^2); // expected: if 0<p∧p≤1 then (1-(1-p)^4)·δ((1-p)/p^2-16·(1-p)^4/(1-(1-p)^4)^2)[r] else 0
+}
+
+// qsym raw-error: [p=0]

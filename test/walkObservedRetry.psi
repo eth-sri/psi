@@ -1,0 +1,20 @@
+// From false, a visit returns 3 with probability 3/8 and moves
+// to each of the two states with probability 3/16. The remaining
+// 1/4 is rejected before the retry decision.
+def draw(checked: 𝔹): ℝ {
+    if checked {
+        assert(flip(2/3));
+        return 8;
+    }
+    observe(flip(3/4));
+    if flip(1/2) { return 3; }
+    return draw(flip(1/2));
+}
+
+def main(): ℝ {
+    return draw(false); // expected: 2/3·δ(3)[r]+2/9·δ(8)[r]
+}
+
+// qsym success: 6/13·δ(3:ℝ)+2/13·δ(8:ℝ)
+// qsym error-mass: 1/13
+// qsym raw-error: 1/9

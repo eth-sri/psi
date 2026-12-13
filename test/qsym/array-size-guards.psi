@@ -1,0 +1,9 @@
+def main(a: ℝ[], b: ℝ[]){
+    assert((a~b~a).length==a.length+a.length+b.length);
+    assert((b~a).length>=a.length);
+    assert(a.length<(b~a~([2]:ℝ[])).length);
+    assert((a~b~a).length+1!=(a~a~b).length);
+    return; // expected: 1
+}
+
+// qsym raw-error: 0

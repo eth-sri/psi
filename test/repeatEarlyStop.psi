@@ -1,0 +1,7 @@
+// A failed search consumes all twelve chances.
+def main(){
+    repeat 12 {
+        if flip(1/2) { return 1; }
+    }
+    return 0; // expected: 1/4096·δ(0)[r]+4095/4096·δ(1)[r]
+}

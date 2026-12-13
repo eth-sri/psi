@@ -1,0 +1,16 @@
+// Each visit rejects with probability 1/2. Retrying, advancing and
+// failing the assertion each have probability 1/6. Before reaching the
+// next level the chance of advancing is 1/5 and of failing is 1/5.
+def main(){
+    x := 0;
+    while x < 2 {
+        observe(flip(1/2));
+        assert(flip(2/3));
+        if flip(1/2) { x += 1; }
+    }
+    return x; // expected: 1/7·δ(2)[x]
+}
+
+// qsym success: 1/25·δ(2)
+// qsym error-mass: 6/25
+// qsym raw-error: 6/7

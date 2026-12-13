@@ -1,0 +1,7 @@
+def main(a: ℝ[]){
+    // The size is fixed, but the element still has to be evaluated.
+    assert((a~([1/flip(1/2)]:ℝ[])).length==a.length+1);
+    return; // expected: 1/2
+}
+
+// qsym raw-error: 1/2

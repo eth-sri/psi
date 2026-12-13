@@ -1,0 +1,6 @@
+def main(){
+    x := geometric(1/2);
+    y := geometric(1/3);
+    return x+y; // expected: ∑(i:ℕ). ((2/3)^(i+1)-(1/2)^(i+1))·δ(i)[r]
+}
+// qsym expectation: 3
