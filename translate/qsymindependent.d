@@ -11,6 +11,74 @@ mixin template QIndependentMoments() {
     import samplefrom : Token;
     import std.conv : text;
 
+    string[] independentMeans;
+
+    // The density at an isolated pole may be changed on a null set only
+    // after the program has finished. For a product of independent
+    // prelude laws, choose the same representatives as for a scalar
+    // return. Require an exact permutation of the original draws.
+    private string independentProduct(FunctionDef fd) {
+        import qsymspecial : SpecialLaw;
+        auto fields = fd.ret.isTupleTy;
+        auto body = fd.body_.s;
+        if (trace || deferIntegration || !fields || fields.length < 2 ||
+            fields.length > 5 || !body.length) return null;
+        auto ret = cast(ReturnExp)unscopedStatement(body[$-1]);
+        auto tuple = ret && ret.e ? cast(TupleExp)observationOperand(ret.e) : null;
+        if (!tuple || tuple.e.length != fields.length) return null;
+        SpecialLaw[] laws;
+        size_t[Declaration] bindings;
+        bool sample(Expression e) {
+            auto draw = cast(CallExp)observationOperand(e);
+            if (!draw || laws.length >= fields.length) return false;
+            auto kind = isPreludeCall(draw);
+            if (!SpecialLaw.arity(kind)) return false;
+            auto args = cast(TupleExp)observationOperand(draw.arg);
+            Rational[] values;
+            foreach (arg; args ? args.e : [draw.arg]) {
+                Rational c;
+                if (!thresholdConstant(arg,c)) return false;
+                values ~= c;
+            }
+            auto law = SpecialLaw.checked(kind,values);
+            if (!law.kind.length) return false;
+            laws ~= law;
+            return true;
+        }
+        foreach (s; body[0..$-1]) {
+            auto def = cast(DefineExp)unscopedStatement(s);
+            auto id = def ? cast(Identifier)def.e1 : null;
+            if (!id || !sample(def.e2)) return null;
+            bindings[destination(id,def.replacements)] = laws.length-1;
+        }
+        string[] terms, means;
+        bool[] used = new bool[fields.length];
+        foreach (i,e; tuple.e) {
+            if (fields[i] !is ℝ()) return null;
+            size_t index;
+            if (auto id = cast(Identifier)observationOperand(e)) {
+                auto bound = id.meaning in bindings;
+                if (!bound) return null;
+                index = *bound;
+            } else {
+                if (!sample(e)) return null;
+                index = laws.length-1;
+            }
+            if (used[index]) return null;
+            used[index] = true;
+            terms ~= text("draw",index);
+            means ~= laws[index].mean;
+        }
+        import std.array : join;
+        auto result = "δ(" ~ terms.join(",") ~ ")";
+        foreach_reverse (i,law; laws)
+            result = text("bindD(",law.distribution,",λ(draw",i,":ℝ).",result,")");
+        import std.algorithm : all;
+        if (means.all!(m => m.length != 0)) independentMeans = means;
+        hasNormalizedDensity = true;
+        return result;
+    }
+
     // Evaluate a terminal Expectation by integrating independent coordinates.
     // A conditional uniform is an affine map of a fresh unit uniform, even
     // if its endpoints coincide. The map can depend on earlier coordinates.

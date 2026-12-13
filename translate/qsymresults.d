@@ -308,7 +308,12 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
         }
     }
     string result;
-    if (!cdf && !formats.active() && translator.gaussianJoint.means.length) {
+    if (expectation && !formats.active() && translator.independentMeans.length) {
+        string[] means;
+        foreach (m; translator.independentMeans)
+            means ~= show(syntax.run(arena,"(" ~ m ~ ":ℝ)"));
+        result = "(" ~ means.join(",") ~ ")";
+    } else if (!cdf && !formats.active() && translator.gaussianJoint.means.length) {
         auto joint = translator.gaussianJoint;
         if (expectation) {
             string[] means;

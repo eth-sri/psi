@@ -551,6 +551,7 @@ final class Translator {
         if (!fd.body_) throw new Exception(text("no PSI body for ", fd.getName));
         if (enter && external && !sourceStage && !tagged) {
             if (auto trials = trialLaw(fd)) return trials;
+            if (auto product = independentProduct(fd)) return product;
             if (auto moment = independentMoment(fd)) return moment;
             if (auto law = continuousReturnLaw(fd)) return law;
         }

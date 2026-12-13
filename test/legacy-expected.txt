@@ -48,4 +48,3 @@ tt_ssa2.psi
 tupleGauss.psi
 uniformGaussMix.psi
 weekend.psi
-weibull.psi

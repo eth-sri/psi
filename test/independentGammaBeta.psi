@@ -1,0 +1,6 @@
+// The returned coordinates reverse the two sampler evaluations.
+def main(){
+    x := gamma(1/2,1);
+    return (beta(2,1),x); // expected: ([0≤r∧(r≤1∧0<x)]·(2·r·sqrt(x)⁻¹·sqrt(π)⁻¹·exp(-x)))·λ[r]·λ[x]
+}
+// qsym expectation: (2/3,1/2)

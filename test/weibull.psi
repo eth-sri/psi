@@ -2,6 +2,7 @@
 def main(){
     x := weibull(1,1/2);
     y := weibull(1,5);
-    return (x,y); // expected: [-x≤0]·[-y≤0]·[∫dξ₁[-ξ₁≤0]·λ[ξ₁]·ξ₁⁴·⅟e^(ξ₁⁵)≠0]·[∫dξ₁[-ξ₁≤0]·λ[ξ₁]·⅟e^√ξ̅₁̅·⅟√ξ̅₁̅≠0]·e^(-y⁵+-√x̅)·y⁴·λ[x]·λ[y]·⅟(∫dξ₁[-ξ₁≤0]·λ[ξ₁]·ξ₁⁴·⅟e^(ξ₁⁵))·⅟(∫dξ₁[-ξ₁≤0]·λ[ξ₁]·⅟e^√ξ̅₁̅·⅟√ξ̅₁̅)·⅟√x̅
-    // TODO: evaluate normalization constant
+    return (x,y); // expected: ([0<x∧0≤y]·(sqrt(x)⁻¹·(5/2)·y^4·exp(-y^5-sqrt(x))))·λ[x]·λ[y]
 }
+// qsym expectation: (2,1/5·tgamma(1/5))
+// qsym raw-error: 0
