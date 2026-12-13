@@ -443,7 +443,7 @@ string queryResult(FunctionDef entry, bool expectation, bool cdf, bool raw,
             if (!pmf && !result.length && !law.exhausted && names.length == 1)
                 result = densitySum(arena,display,law,names[0]);
             if (!pmf && !result.length && scalarLaw && returnKind == NumericType.ℝ && !aliases.length) {
-                if (auto sum = Translator.boundUniformSum(arena,original,translator.hasOutcomeMarkers)) {
+                if (auto sum = Translator.boundBoxSum(arena,original,translator.hasOutcomeMarkers,normalize)) {
                     auto image = evaluate(sum);
                     if (!image.exhausted) result = densitySum(arena,display,image,names[0]);
                 }

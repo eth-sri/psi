@@ -12,8 +12,8 @@ mixin template QConvolution() {
     import qsymchange : QChangeOfVariables;
     mixin QChangeOfVariables!();
     import qsym.number : Rational;
-    import qsymknots : UniformKnots;
-    UniformKnots smoothKnots;
+    import qsymknots : BoxKnots, PowerCell;
+    BoxKnots smoothKnots;
     Rational smoothVariance;
     import qsymproducts : UniformCuts, UniformProduct, UniformProductLaw, productCDF;
     UniformProductLaw productLaw;
@@ -40,21 +40,27 @@ mixin template QConvolution() {
         if (!cdfAxis && !timesUnit && widths.length == 1)
             return ContinuousLaw(Token.uniform, "(" ~ low.toString ~ ")",
                 "(" ~ (low + widths[0]).toString ~ ")").distribution("t");
-        UniformKnots grid;
+        BoxKnots grid;
         if (!grid.build(low,widths)) return null;
+        return boxLaw(grid,low,timesUnit,cdfAxis);
+    }
+
+    private static string boxLaw(BoxKnots grid, Rational low, bool timesUnit, string cdfAxis) {
         auto high = grid.high, denominator = grid.volume;
-        foreach (i; 1..widths.length) denominator = denominator * Rational(i);
+        foreach (i; 1..grid.order) denominator = denominator * Rational(i);
         // Integrating each truncated power raises its degree by one.
         // Above the final knot the whole CDF is one.
         auto t = cdfAxis ? cdfAxis : "t";
-        auto degree = widths.length - 1;
+        auto degree = grid.order - 1;
         if (cdfAxis) denominator = denominator * Rational(++degree);
         string[] terms;
         foreach (k; grid.terms) {
-            if (!k.coefficient || k.position == high) continue;
+            if (k.coefficient.zero || k.position == high) continue;
             auto x = "(" ~ k.position.toString ~ ")";
             if (!timesUnit) {
-                terms ~= text("(", k.coefficient, ")*[", x, "≤",t,"∧",t,"≤(", high, ")]*(",t,"-", x, ")^", degree);
+                auto c = k.coefficient;
+                foreach (j; 1..k.derivative+1) c = c/Rational(degree+j);
+                terms ~= text("(", c, ")*[", x, "≤",t,"∧",t,"≤(", high, ")]*(",t,"-", x, ")^", degree+k.derivative);
                 continue;
             }
             // For S≥0 and U an independent unit uniform, U·S has density
@@ -62,14 +68,14 @@ mixin template QConvolution() {
             // 1/s or (s-x)/s = 1-x/s from max(t,x) to high.
             auto m = k.position.zero ? "t" : "max(t," ~ x ~ ")";
             auto tail = text("log((",high,")/",m,")");
-            if (widths.length == 2)
+            if (grid.order == 2)
                 tail = text("(",high,")-",m,k.position.zero ? "" : "-" ~ x ~ "*" ~ tail);
             terms ~= text("(",k.coefficient,")*(",tail,")");
         }
         auto score = "(" ~ terms.join("+") ~ ")/(" ~ denominator.toString ~ ")";
         if (cdfAxis) return text("(",score,"+[(",high,")<",t,"])");
         if (timesUnit) {
-            auto lower = low.zero && widths.length == 1 ? "0<t" : "0≤t";
+            auto lower = low.zero && grid.order == 1 ? "0<t" : "0≤t";
             score = text("if ",lower,"∧t≤(",high,") then ",score," else 0");
         }
         return "weightD(λ(t:ℝ)." ~ score ~ ",lebesgueD())";
@@ -79,18 +85,18 @@ mixin template QConvolution() {
     import qsym.functional : FunctionResult;
     // A loop or nested update can hide the linear combination at source
     // level. Read the simplified terminal kernel: each bind must be an
-    // independent, normalized uniform, and the final outcome must be an
+    // independent bounded power density, and the final outcome must be an
     // unconditional successful affine point. Beta reduction at fresh
     // real variables discharges only guards proved total by qsym.
-    static string boundUniformSum(Arena arena, FunctionResult law, bool tagged) {
+    static string boundBoxSum(Arena arena, FunctionResult law, bool tagged, bool normalize) {
         import qsym.ir : Sort, Term, Op;
         import qsym.binding : BoundOp;
-        import qsym.integration : IntegralBounds, integralAffine, integralBounds;
+        import qsym.integration : integralAffine;
         auto b = law.bindings;
         auto t = law.reduction.output;
         if (law.exhausted || b is null || b.context(t) != b.empty()) return null;
         Term[] axes;
-        IntegralBounds[] cells;
+        PowerCell[] cells;
         while (b.node(t).op == BoundOp.distributionBind) {
             if (axes.length == 6) return null;
             auto bind = b.node(t);
@@ -105,10 +111,8 @@ mixin template QConvolution() {
             auto input = b.scalar(b.empty(),x);
             auto weight = b.normalize(b.beta(b.at(density.a),input),512,true);
             if (weight.exhausted || b.node(weight.output).op != BoundOp.scalar) return null;
-            IntegralBounds bounds;
-            if (!integralBounds(arena,arena.at(b.node(weight.output).data),x,bounds) ||
-                bounds.zero || !bounds.hasLower || !bounds.hasUpper || bounds.lower >= bounds.upper ||
-                !(bounds.coefficient*(bounds.upper-bounds.lower)).one) return null;
+            PowerCell bounds;
+            if (!bounds.read(arena,arena.at(b.node(weight.output).data),x)) return null;
             auto after = b.normalize(b.beta(b.at(k.a),input),1024,true);
             if (after.exhausted) return null;
             t = after.output;
@@ -140,13 +144,10 @@ mixin template QConvolution() {
             return false;
         }
         if (!collect(arena.at(b.node(t).data))) return null;
-        Rational[] widths;
-        foreach (i,s; slopes) if (!s.zero) {
-            auto a = s*cells[i].lower, z = s*cells[i].upper;
-            low = low + (a < z ? a : z);
-            widths ~= a < z ? z-a : a-z;
-        }
-        return widths.length ? uniformSum(low,widths) : null;
+        BoxKnots grid;
+        if (!grid.build(low,null)) return null;
+        foreach (i,s; slopes) if (!cells[i].addTo(grid,s,normalize)) return null;
+        return grid.order ? boxLaw(grid,low,false,null) : null;
     }
 
     // A unit uniform U has -log(U) ~ Exponential(1). The negative log
@@ -981,7 +982,7 @@ mixin template QConvolution() {
             return uniformSum(low, widths);
         }
         if (widths.length) {
-            UniformKnots grid;
+            BoxKnots grid;
             if (!grid.build(low,widths) || grid.order*grid.terms.length > 64) return null;
             smoothKnots = grid;
             smoothVariance = variance;

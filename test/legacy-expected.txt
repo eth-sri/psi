@@ -22,7 +22,6 @@ pow2.psi
 ppaml/simple-gaussians.psi
 presentation-example2.psi
 productTyRenaming.psi
-samplefrom.psi
 samplefrom2.psi
 squid.psi
 sve/tracking_query0.psi
