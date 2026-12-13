@@ -1194,6 +1194,37 @@ private string pointMass(Arena arena, ref FunctionSyntax syntax, FunctionResult 
         part.reduction.output = dirac;
         return syntax.formatOutcomes(arena,part) ~ "[" ~ names[0] ~ "]";
     }
+    // A returned nullary PSI function takes the single value of Unit.
+    // Reduce its body at that argument, then restore the binder. Keep
+    // both the function and the surrounding point in the displayed law.
+    if (names.length == 1 && b.node(point).op == BoundOp.lambda && b.context(point) == b.empty()) {
+        auto body = b.at(b.node(point).a);
+        auto context = b.context(body);
+        auto input = b.type(b.variable(context,0));
+        if (b.typePool.view(input).kind == TypeKind.unit) {
+            auto unit = b.tuple(b.empty(),[],input);
+            auto reduced = b.normalize(b.beta(body,unit),1024,true);
+            if (!reduced.exhausted) {
+                import qsym.finite : finiteSupport;
+                WeightedAtom[] support;
+                if (finiteSupport(arena,b,reduced.output,support) && support.length &&
+                    support.length <= 32) {
+                    BoundTerm sum;
+                    foreach (atom; support) {
+                        auto term = atom.dirac;
+                        if (!atom.weight.one) {
+                            auto w = b.scalar(b.empty(),arena.real_(atom.weight));
+                            term = b.distribution(b.empty(),BoundOp.distributionScale,[w,term]);
+                        }
+                        sum = sum == BoundTerm.init ? term :
+                            b.distribution(b.empty(),BoundOp.distributionAdd,[sum,term]);
+                    }
+                    auto value = b.lambda(b.rename(sum,context,[]));
+                    if (b.type(value) == b.type(point)) point = value;
+                }
+            }
+        }
+    }
     string field(BoundTerm term) {
         auto n = b.node(term);
         if (n.op == BoundOp.scalar) {

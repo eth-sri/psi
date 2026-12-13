@@ -3,7 +3,6 @@
 array4.psi
 cobserveIndependent.psi
 datMethodCall2.psi
-diracObserve.psi
 firstClassPolymorphism.psi
 fun/addFun/sum.psi
 fun/truncatedGaussian/truncatedGaussianA.psi

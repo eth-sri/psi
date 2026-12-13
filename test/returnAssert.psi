@@ -1,0 +1,3 @@
+def main(){
+    return (){ assert(flip(1/2)); }; // expected: δ(λ(pv3:Unit). Λ(x:Distribution(Unit)). 1/2·δ(Λ(x:Unit). 0)[x]+1/2·δ(δ())[x])[r]
+}

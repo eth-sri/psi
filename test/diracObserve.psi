@@ -3,5 +3,5 @@ def main(){
 	return (){
 		a := sample(d);
 		observe(a==1);
-	}; // expected: δ(λξ₁. Λξ₂. δ(val())[ξ₂])[r]
+	}; // expected: δ(λ(x:Unit). δ(δ()))[r]
 }
