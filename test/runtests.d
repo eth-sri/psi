@@ -159,8 +159,18 @@ File temporaryStream() {
 }
 
 string capture(File file, size_t limit) {
+	import std.utf : validate;
 	file.rewind();
-	return cast(string) file.rawRead(new char[limit]);
+	// Read a byte past the limit to distinguish an exact fit from a
+	// truncated diagnostic. Never split a UTF-8 code point in the report.
+	auto data = cast(string) file.rawRead(new char[limit+1]);
+	bool truncated = data.length > limit;
+	if (truncated) {
+		while (limit && (data[limit] & 0xC0) == 0x80) --limit;
+		data = data[0 .. limit];
+	}
+	validate(data);
+	return truncated ? data ~ "… [truncated]" : data;
 }
 
 Result run(string root, string[] command, uint timeout, size_t expectedLength) {

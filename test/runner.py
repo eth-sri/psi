@@ -11,12 +11,16 @@ import tempfile
 RUNNER = Path(sys.argv[1]).resolve()
 FAKE_PSI = '''#!/usr/bin/env python3
 import json
+import os
 from pathlib import Path
 import sys
 import time
 
 path = Path(sys.argv[-1])
 args = tuple(sys.argv[1:-1])
+if os.environ.get("PSI_TEST_STRUCTURAL") == "1":
+    assert args[0] == "--structural" and args.count("--structural") == 1
+    args = args[1:]
 if path.stem in {"invalid", "badline", "missingline", "badmessage", "badfile"}:
     assert args == ("--error-json",)
     source = "another.psi" if path.stem == "badfile" else str(path)
@@ -41,6 +45,15 @@ if path.stem == "warning":
     print("unexpected warning", file=sys.stderr)
 if path.stem == "extra":
     print("unexpected output")
+if path.stem == "longout":
+    print("a" * 1022 + "∫")
+if path.stem == "longerr":
+    print("b" * 4095 + "𝔹", file=sys.stderr)
+if path.stem in {"exact", "overflow"}:
+    print("c" * 1024 + "ℝ")
+    if path.stem == "overflow":
+        print("δ")
+    sys.exit(0)
 if path.stem in {"series", "nested", "constant", "partial", "guarded", "axis", "fixed", "closure", "openbody"}:
     print(path.read_text(encoding="utf-8").split("expected: ")[1])
     sys.exit(0)
@@ -76,11 +89,16 @@ def check(root):
 
     def run(*args, status=0, cwd=root):
         result = subprocess.run([RUNNER, "--psi", psi, *args], cwd=cwd, timeout=20,
+                                env=dict(os.environ, PSI_TEST_STRUCTURAL=str(int("--structural" in args))),
                                 capture_output=True, text=True, encoding="utf-8")
         assert result.returncode == status, result
         if status == 0:
             assert not result.stderr, result
         return result.stdout + result.stderr
+
+    # Only the individual execution times should differ between worker counts.
+    def stable(output):
+        return re.sub(r" \([0-9]+ms\)$", "", output, flags=re.MULTILINE)
 
     inline = "return x; // expected: δ(1)[r]\n"
     case("z with spaces.psi", inline + """// qsym success: δ(1)
@@ -104,6 +122,10 @@ return x; // expected: different legacy spelling
     assert "TOTAL: 8  passed: 4  skipped: 1  regressions: 0  TODOs: 2  unspecified: 1" in report, report
     assert "Checks: 9 passed, 0 failed" in report, report
     assert report.index("z with spaces.psi") < report.index("qsym/a.psi")
+    # This suite covers every check flag, including diagnostics, source
+    # arguments and the projections retained for a pending expectation.
+    structural = run("--structural", "--jobs=3")
+    assert stable(report) == stable(structural), (report, structural)
     report = run("qsym/a.psi", "z with spaces.psi", cwd=suite)
     assert "TOTAL: 2  passed: 2" in report and "Checks: 6 passed" in report, report
     assert report.index("z with spaces.psi") < report.index("qsym/a.psi")
@@ -171,10 +193,7 @@ return x; // expected: different legacy spelling
     case("typo.psi", "// qsym expect: 1")
     report = run("--timeout=1", "--bad", status=1)
     parallel = run("--timeout=1", "--jobs=3", "--bad", status=1)
-    # Check the order of failures and their diagnostics, too. Only the
-    # individual execution times should differ between worker counts.
-    def stable(output):
-        return re.sub(r" \([0-9]+ms\)$", "", output, flags=re.MULTILINE)
+    # Check the order of failures and their diagnostics, too.
     assert stable(report) == stable(parallel), (report, parallel)
     assert "regressions: 20" in report and "test/qsym/a.psi" not in report, report
     for message in ("expected 2", "timed out", "residual operation", "duplicate",
@@ -182,6 +201,17 @@ return x; // expected: different legacy spelling
                     "unexpected error on line 3", "missing errors on lines", "expected different",
                     "unexpected diagnostic"):
         assert message in report, report
+
+    # Both limits land inside multibyte characters. Decoding the runner's
+    # output as strict UTF-8 must work, and an extra character after an
+    # otherwise exact long result still has to cause a mismatch.
+    for name in ("longout", "longerr"):
+        case(name + ".psi", inline)
+    for name in ("exact", "overflow"):
+        case(name + ".psi", "// expected: " + "c" * 1024 + "ℝ")
+    report = run("--jobs=3", "longout.psi", "longerr.psi", "exact.psi", "overflow.psi", status=1)
+    assert "TOTAL: 4  passed: 1  skipped: 0  regressions: 3" in report, report
+    assert "passed test/exact.psi" in report and report.count("[truncated]") == 3, report
 
 
 if __name__ == "__main__":
