@@ -15,7 +15,7 @@ import std.exception : enforce;
 // Named and raw views use the same observation, with or without proof export.
 string structuralView(FunctionDef fd, bool checked, bool success, bool presentation, bool expectation,
                       bool raw, bool errorOnly, Arena arena, ref FunctionSyntax syntax, FunctionResult result,
-                      Source input, string path) {
+                      Source input, string path, bool requireReport=false) {
     import std.array : join;
     auto axis=fd.retNames.join(",");
     Report report;
@@ -24,10 +24,11 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     else if(!presentation && fd.getName=="main")
         report=terminalReport(arena,result,checked,axis);
     auto law=report.law;
+    if(requireReport && (!law.literal.length || expectation && !report.meanTactic.length)) return null;
     enforce(!expectation || report.meanTactic.length,
             "no certified conditional mean available for this --structural query");
     enforce(!errorOnly || law.literal.length,"no certified error probability available for this --structural query");
-    auto shown=syntax.format(arena,result);
+    auto shown=law.literal.length ? null : syntax.format(arena,result);
     if(success && law.literal.length) shown=syntax.formatOutcomes(arena,result);
     else if(law.literal.length) {
         bool fault=law.error.length && law.error!="0";
@@ -36,9 +37,22 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             auto condition=fault?"|¬error":"";
             shown=(raw?"":"𝔼[" ~ axis ~ condition ~ "] = ") ~ law.mean;
         } else {
-            import std.string : replace;
-            shown=report.measure(axis,true);
-            if(law.leanType=="Unit") shown=shown.replace("·δ()","").replace("δ()","1");
+            if(law.coordinates.length) {
+                import qsymresults : formatPoint;
+                string[] points;
+                foreach(atom;law.coordinates) {
+                    auto value=formatPoint(arena,syntax,result,result.bindings.at(atom.value),fd.retNames);
+                    if(!value.length) {
+                        // Keep tuple axes grouped when the carrier does not
+                        // have one component per syntactic return name.
+                        points=[report.measure(axis,true)];
+                        break;
+                    }
+                    if(!axis.length && atom.factor.length) points~=atom.factor[0..$-"·".length];
+                    else points~=atom.factor ~ value;
+                }
+                shown=points.join("+");
+            } else shown=report.measure(axis,true);
             if(!raw) shown="p[" ~ axis ~ "] = " ~ shown;
         }
         if(!raw && !errorOnly && fault) shown~="\nPr[error] = " ~ law.error;

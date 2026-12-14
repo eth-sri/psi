@@ -4,7 +4,7 @@ def main(){
     repeat 2 {
         y += x;
     }
-    return y; // expected: (sqrt(2·π)⁻¹·(1/3)·exp(-1/18·y^2))·λ[y]
+    return y; // expected: (sqrt(18·π)⁻¹·exp(-1/18·y^2))·λ[y]
 }
 
 // qsym expectation: 0

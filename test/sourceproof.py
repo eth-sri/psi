@@ -132,7 +132,7 @@ def check(tmp):
         ("qsym/assert-observe", ("--expectation",), ("check", "observe"), "𝔼[r|¬error] = 5\nPr[error] = 2/3"),
         ("qsym/checked-division", ("--raw-error",), ("check", "divQ"), "1/2"),
         ("assert", (), ("check",), "p[] = 1/3\nPr[error] = 2/3"),
-        ("tupleRet", (), ("fields",), "p[c₁,c₂] = δ(1,2)[c₁,c₂]"),
+        ("tupleRet", (), ("call_b",), "p[c₁,c₂] = δ(1)[c₁]·δ(2)[c₂]"),
         ("elseif", (), ("branch",), "p[x] = 1/4·δ(3)[x]+1/4·δ(2)[x]+1/2·δ(1)[x]"),
     ]
     for name, flags, expected, view in cases:

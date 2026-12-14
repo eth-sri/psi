@@ -1225,6 +1225,16 @@ private string pointMass(Arena arena, ref FunctionSyntax syntax, FunctionResult 
             }
         }
     }
+    return formatPoint(arena,syntax,law,point,names,pmf);
+}
+
+// A presentation-only operation on an already identified point. Preserve
+// type annotations inside tuples and print one factor per named coordinate.
+string formatPoint(Arena arena, ref FunctionSyntax syntax, FunctionResult law,
+                   BoundTerm point, string[] names, bool pmf = false) {
+    auto b = law.bindings;
+    auto part = law;
+    part.outputAxis = null;
     string field(BoundTerm term) {
         auto n = b.node(term);
         if (n.op == BoundOp.scalar) {

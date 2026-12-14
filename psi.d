@@ -43,12 +43,48 @@ private void checkClosed(ref FunctionSyntax syntax){
 		throw new Exception("unbound function in qsym translation: "~syntax.functions[0].name);
 }
 
+// A closed terminal law can be observed directly from the structural
+// translation. Keep the existing query implementation available while
+// support for more carriers and observations moves into qsym.
+private string nativeQuery(FunctionDef entry, ref Command cmd){
+	import qsymlean : structuralView;
+	import qsymleansource : Source;
+	if(entry.getName!="main" || entry.params.length || cmd.formats.active() || cmd.noNormalize ||
+		cmd.cdf || cmd.pmf || astopt.noCheck || astopt.noBoundsCheck || astopt.trace || astopt.deferIntegration)
+		return null;
+	auto compiler=new Translator;
+	compiler.structural=true;
+	string term;
+	try term=compiler.translate(entry);
+	catch(Exception e){
+		// Some source constructs require features only the compatibility
+		// translator implements, such as fixed-point inspection.
+		return null;
+	}
+	if(compiler.realParameters.length) return null;
+	auto session=Session.open();
+	FunctionSyntax syntax;
+	syntax.preserveInputOrder=true;
+	import qsym.functional : FunctionResult;
+	FunctionResult result;
+	try {
+		result=syntax.run(session.arena,term);
+		checkClosed(syntax);
+	} catch(Exception e) { return null; }
+	return structuralView(entry,compiler.hasOutcomeMarkers,false,false,cmd.expectation,cmd.raw,cmd.rawError,
+		session.arena,syntax,result,Source.init,null,true);
+}
+
 private void output(FunctionDef entry, string path, ref Command cmd){
 	if(cmd.samples){
 		simulate(entry,cmd.samples,cmd.expectation,cmd.cdf,cmd.raw,cmd.rawError);
 		return;
 	}
 	if(!cmd.translation()){
+		if(auto report=nativeQuery(entry,cmd)){
+			writeln(report);
+			return;
+		}
 		writeln(queryResult(entry,cmd.expectation,cmd.cdf,cmd.raw,cmd.rawError,
 			cmd.noNormalize,cmd.formats,path,cmd.integration,!cmd.query()&&!cmd.formats.active(),cmd.pmf));
 		return;
