@@ -97,6 +97,9 @@ def mulN := Functions.mulN.apply
 def mulZ := Functions.mulZ.apply
 def mulQ := Functions.mulQ.apply
 def mulR := Value.mul (α := ℝ)
+def negZ (x : Option ℤ) := mulZ (some (-1)) x
+def negQ (x : Option ℚ) := mulQ (some (-1)) x
+def negR (x : Option ℝ) := mulR (some ((-1 : ℤ) : ℝ)) x
 def subZ (x y : Option ℤ) := addZ x (mulZ (some (-1)) y)
 def subQ (x y : Option ℚ) := addQ x (mulQ (some (-1)) y)
 def subR (x y : Option ℝ) := addR x (mulR (some ((-1 : ℤ) : ℝ)) y)
@@ -110,6 +113,24 @@ def mulB (x y : Option Bool) := nonzeroZ (toInt (mulN (bit x) (bit y)))
 def eqZ (x y : Option ℤ) := Value.not (nonzeroZ (subZ x y))
 def eqQ (x y : Option ℚ) := Value.not (nonzeroQ (subQ x y))
 def eqR (x y : Option ℝ) := Value.not (nonzeroR (subR x y))
+
+/-- The discrete uniform prelude evaluates the size of the interval, checks
+    it is nonempty, then samples a counting measure restricted to that same
+    interval. The endpoints and every comparison remain in the model. -/
+def uniformInt (lo hi : Option ℝ) : Checked ℤ :=
+  assign (fields 2 [lo,hi]) fun endpoints =>
+  let lo := fieldAt (some endpoints) 0
+  let hi := fieldAt (some endpoints) 1
+  let asReal (i : Option ℤ) := toReal (toRat i)
+  let width := addZ (subZ (Functions.floorR.apply hi) (Functions.ceilR.apply lo)) (some 1)
+  let size := Functions.maxR.apply (some ((0 : ℤ) : ℝ)) (asReal width)
+  let nonempty := sampleChecked (draw (ret size)) fun n =>
+    ok (nonzeroR (subR (some n) (realOfNat (bit (some false)))))
+  sampleChecked nonempty fun valid => check (some valid) <|
+    draw ⟨scaleValue (divR (some ((1 : ℤ) : ℝ)) size)
+      (sumValue (some fun i =>
+        let x := asReal (some i)
+        (branch (Value.and (Value.le lo x) (Value.le x hi)) (ret (some i)) reject).run))⟩
 
 -- Keep arithmetic recognizable even when the carrier changes at a cast.
 scoped infixl:65 " +ₙ " => addN

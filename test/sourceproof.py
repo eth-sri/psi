@@ -35,6 +35,7 @@ def export(proof, program, *args):
     output = run(PSI, *args, "--lean", proof, program)
     code = proof.read_text(encoding="utf-8")
     assert output, program
+    assert output == run(PSI, *args, program), program
     assert output == run(PSI, "--structural", *args, program), program
     for name in ("source", "answer"):
         body = definition(code, name).group()
@@ -97,6 +98,11 @@ def check(tmp):
     assert raw == run(PSI, "--presentation", two)
     assert "theorem reported " not in exact
 
+    for flags in [(), ("--nonormalize",)]:
+        err, report = export(tmp / "NoFailure.lean", "test/expectationTwoFlips.psi", "--raw-error", *flags)
+        assert err == "0" and "#qsym_check_axioms reportedError" in report
+        assert ("Distribution.FailureMass" if flags else "Distribution.FailureShare") in report
+
     # Repeated observation of a shared sample contributes evidence only once.
     shared = tmp / "shared.psi"
     shared.write_text("def main() { x := flip(2/3); observe(x); observe(x); return x; }\n",
@@ -118,22 +124,44 @@ def check(tmp):
     assert "#qsym_check_axioms expected" in code
     tamper(tmp / "WrongDatum.lean", code, "source", r"literalReal \(5 / 2\)", "literalReal 3", "translation")
 
+    interval = tmp / "UniformInt.psi"
+    interval.write_text("def main(){ return uniformInt(1,3); }\n")
+    result, code = export(proof, interval, "--expectation")
+    assert result == "𝔼[r] = 2" and "uniformInt" in definition(code, "source").group()
+    assert "#qsym_check_axioms expected" in code and "#qsym_check_axioms reported" in code
+
     cases = [
         ("geometricRecursion", (), ("recursive", "flip"), "p[r] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[r]"),
         ("geometricStride", ("--expectation",), ("recursive", "flip"), "𝔼[r] = 8"),
         ("qsym/geometric-while", (), ("whileLoop", "flip"), "p[failures] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[failures]"),
+        ("shortcut", (), ("uniformInt", "nonzeroQ", "branch"), "p[y] = 1/3·δ(1)[y]+1/3·δ(0)[y]\nPr[error] = 1/3"),
+        ("qsym/boolean-walk", (), ("call_walk",), "p[r] = 2/3·δ(0)[r]+1/3·δ(1)[r]"),
+        ("qsym/defective-tree", (), ("call_tree",), "p[r] = δ(7)[r]"),
+        ("walkObservedRetry", (), ("call_draw",), "p[r] = 2/3·δ(3)[r]+2/9·δ(8)[r]\nPr[error] = 1/9"),
+        ("bertrand", ("--expectation",), ("uniformInt", "observe"), "𝔼[whichBox] = 5/3"),
+        ("bernoulli_comp", (), ("leN", "flip"), "p[y,z] = 1/2·δ(1)[y]·δ(1)[z]+1/2·δ(1)[y]·δ(0)[z]"),
+        ("whileObservedSteps", (), ("whileTest", "observe"), "p[x] = 1/7·δ(2)[x]\nPr[error] = 6/7"),
+        ("whileBiasedWalk", (), ("whileLoop", "flip"), "p[x] = 1/5·δ(0)[x]+4/5·δ(4)[x]"),
+        ("whileEarlyReturn", (), ("whileLoop", "flip"), "p[odd] = 2/3·δ(1)[odd]+1/3·δ(0)[odd]"),
+        ("whileFairBit", (), ("fields 2", "flip"), "p[left] = 1/2·δ(0)[left]+1/2·δ(1)[left]"),
+        ("whileThreePhases", (), ("whileTest", "flip"), "p[phase] = 9/19·δ(0)[phase]+6/19·δ(1)[phase]+4/19·δ(2)[phase]"),
         ("whileCoinGuard", ("--expectation",), ("whileLoop", "flip"), "𝔼[odd] = 2/5"),
         ("whileCoinGuard", ("--success",), ("whileLoop", "flip"), "3/5·δ(false)+2/5·δ(true)"),
         ("whileParity", (), ("whileTest", "flip"), "p[odd] = 3/4·δ(1)[odd]+1/4·δ(0)[odd]"),
         ("whileClosedClass", (), ("whileTest", "flip"), "p[x] = δ(3)[x]"),
         ("whileRetryError", ("--expectation",), ("check", "flip"), "𝔼[r|¬error] = 23/3\nPr[error] = 2/5"),
         ("whileRejectedBranch", (), ("whileTest", "observe"), "p[x] = δ(2)[x]"),
+        ("add_uniform2", ("--expectation",), ("uniform 0 1",), "𝔼[w] = 3/2"),
+        ("add_gauss_uniform", ("--expectation",), ("gauss 0 1", "uniform 0 1"), "𝔼[z] = 1/2"),
         ("add_gauss", ("--expectation",), ("gauss 1 2", "gauss 2 3"), "𝔼[x₃] = 3"),
         ("repeatedGaussianAlias", (), ("repeatLoop 2", "gauss"), "p[y] = (sqrt(18·π)⁻¹·exp(-1/18·y^2))·λ[y]"),
         ("add_uniform", (), ("uniform 0 1",), "p[z] = max(min(1,z)-max(0,z-1),0)·λ[z]"),
         ("scaleuniform", ("--expectation",), ("uniform",), "𝔼[y] = 1"),
         ("marginalTwoFlips", (), ("marginal", "flip"), "p[r] = δ(1/4·δ(0)+1/2·δ(1)+1/4·δ(2))[r]"),
         ("expectationTwoFlips", (), ("expectation", "flip"), "p[r] = δ(1)[r]"),
+        ("qsym/assert-observe", ("--pmf", "--nonormalize"), ("observe",), "p[r] = 1/4·[r=5]\nPr[error] = 1/2"),
+        ("qsym/assert-observe", ("--expectation", "--nonormalize"), ("check",), "𝔼[r] = 5/4\nPr[error] = 1/2"),
+        ("whileCoinGuard", ("--expectation", "--nonormalize"), ("flip",), "𝔼[odd] = 2/5"),
         ("qsym/assert-observe", ("--success",), ("check", "observe"), "1/4·δ(5:ℝ)"),
         ("qsym/assert-observe", ("--expectation",), ("check", "observe"), "𝔼[r|¬error] = 5\nPr[error] = 2/3"),
         ("qsym/checked-division", ("--raw-error",), ("check", "divQ"), "1/2"),
@@ -155,15 +183,22 @@ def check(tmp):
                 tamper(tmp / "WrongProbe.lean", code, "displayed", r"3/5", "4/5", "reported")
         if name == "geometricRecursion":
             tamper(tmp / "WrongSeries.lean", code, "displayed", r"i\+1", "i+2", "reported")
+        if "--nonormalize" in flags:
+            assert "Distribution.TotalEq source.run" in code
+            if "--expectation" in flags:
+                assert "Distribution.RawIntegral " in code
+        if name == "add_gauss_uniform":
+            assert "#qsym_check_axioms conserved" in code
         if name == "add_gauss":
             assert "#qsym_check_axioms conserved" in code
             tamper(tmp / "WrongMean.lean", code, "average", r" := 3", " := 4", "expected")
         print("PASS", name, *flags, flush=True)
 
-    # The convolution can have a solved moment even before qsym derives
-    # the density. The two mass reductions must be checked individually.
-    result, scalar = export(proof, "test/add_gauss_uniform.psi", "--expectation")
-    assert result == "𝔼[z] = 1/2"
+    # Check a scalar integral independently of any density calculation.
+    product = tmp / "Product.psi"
+    product.write_text("def main(){ x := gauss(0,1); y := uniform(0,1); z := x*y; return z; }\n")
+    result, scalar = export(proof, product, "--expectation")
+    assert result == "𝔼[z] = 0"
     assert "#qsym_check_axioms expected" in scalar
     assert "#qsym_check_axioms reportedError" in scalar
 
