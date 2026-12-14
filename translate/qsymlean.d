@@ -3,7 +3,7 @@
 module qsymlean;
 
 import ast.declaration : FunctionDef;
-import qsym.report : Report, terminalReport;
+import qsym.report : Report, terminalReport, unnormalizedReport;
 import qsym.functional : FunctionSyntax, FunctionResult;
 import qsym.ir : Arena;
 import qsym.readable : readableLean;
@@ -19,15 +19,17 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     import std.array : join;
     auto axis=fd.retNames.join(",");
     Report report;
-    if(!presentation && !success && fd.getName=="main")
+    if(!presentation && success)
+        report=unnormalizedReport(arena,result);
+    else if(!presentation && fd.getName=="main")
         report=terminalReport(arena,result,checked,axis);
     auto law=report.law;
     enforce(!expectation || report.meanTactic.length,
             "no certified conditional mean available for this --structural query");
     enforce(!errorOnly || law.literal.length,"no certified error probability available for this --structural query");
     auto shown=syntax.format(arena,result);
-    if(law.literal.length) {
-
+    if(success && law.literal.length) shown=syntax.formatOutcomes(arena,result);
+    else if(law.literal.length) {
         bool fault=law.error.length && law.error!="0";
         if(errorOnly) shown=fault?law.error:"0";
         else if(expectation) {
@@ -35,14 +37,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             shown=(raw?"":"𝔼[" ~ axis ~ condition ~ "] = ") ~ law.mean;
         } else {
             import std.string : replace;
-            shown=report.measure(axis);
+            shown=report.measure(axis,true);
             if(law.leanType=="Unit") shown=shown.replace("·δ()","").replace("δ()","1");
-            else if(!report.indexed) {
-                // Bool is the PSI scalar subtype {0,1}. Replace only inside
-                // the arguments of a Dirac, never in an output identifier.
-                shown=shown.replace("(true","(1").replace("(false","(0")
-                    .replace(",true)",",1)").replace(",false)",",0)").replace(",true,",",1,").replace(",false,",",0,");
-            }
             if(!raw) shown="p[" ~ axis ~ "] = " ~ shown;
         }
         if(!raw && !errorOnly && fault) shown~="\nPr[error] = " ~ law.error;
@@ -65,7 +61,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
           "\n/- The simplified qsym expression, before any terminal observation. -/\n" ~ endpoint.definition;
     if(law.literal.length)
         code~="\nnoncomputable def displayed : Option (Distribution.D " ~ law.leanType ~ ") :=\n  " ~ law.literal ~ "\n";
-    if(law.literal.length && checked) code~="noncomputable def errorProbability : ℝ := " ~ law.error ~ "\n";
+    if(law.literal.length && checked && !success) code~="noncomputable def errorProbability : ℝ := " ~ law.error ~ "\n";
     if(expectation) code~="noncomputable def average : ℝ := " ~ law.mean ~ "\n";
     code~="\nend QSym.PSIProof\n\n/- qsym reduction steps -/\n" ~ certificate[header.length..$];
     auto args=" (γ : Binding.Globals) (ξ : Env) (ρ : Binding.Env [])";
@@ -79,7 +75,10 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
           "#qsym_check_axioms sourceSound\n";
     if(law.literal.length) {
         code~="\ntheorem reported" ~ args ~ " :\n    ";
-        if(law.mass=="0") {
+        if(success) {
+            code~="Distribution.TotalEq " ~ input.run ~ " displayed := by\n" ~
+                  "  rw [sourceSound γ ξ ρ]\n  unfold answer displayed\n  " ~ report.tactic ~ "\n";
+        } else if(law.mass=="0") {
             code~="Distribution.TotalEq source.run Distribution.zeroValue ∧\n" ~
                   "    displayed = Distribution.zeroValue ∧ errorProbability = 1 := by\n" ~
                   "  refine ⟨?_, rfl, rfl⟩\n  rw [sourceSound γ ξ ρ]\n  unfold answer\n  qsym_collect\n";
@@ -90,10 +89,10 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
                   "\n  " ~ report.tactic ~ "\n";
         }
         code~="#qsym_check_axioms reported\n";
-        if(report.relation=="BoundedEq")
+        if(report.massTactic.length)
             code~="\ntheorem conserved" ~ args ~ " : Distribution.massValue source.run = some 1 := by\n" ~
                   "  rw [(reported γ ξ ρ).mass]\n  unfold displayed\n" ~
-                  "  apply Distribution.Gaussian.mass_one\n  norm_num\n#qsym_check_axioms conserved\n";
+                  "  " ~ report.massTactic ~ "\n#qsym_check_axioms conserved\n";
         if(expectation) {
             auto successLaw=checked?"(Distribution.bindValue source.run (some some))":"source.run";
             code~="\ntheorem expected" ~ args ~ " :\n    Distribution.ConditionalMean " ~
