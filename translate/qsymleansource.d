@@ -253,7 +253,7 @@ private final class SourceWriter {
             }
             return program(f,env,resultType);
         }
-        if(auto a=cast(AssertExp)e) if(checked && isFalse(a.e)) return "fault";
+        if(auto a=cast(AssertExp)e) if(checked && isFalse(a.e)) return "check (some false) reject";
         if(auto v=atomic(e,env)) {
             if(e.type is Bool() && resultType is ℝ()) return point("bitReal " ~ paren(v));
             return point(castValue(v,e.type,resultType));
@@ -360,13 +360,27 @@ private final class SourceWriter {
         if(auto f=cast(ForgetExp)e) if(!f.val) return next(env);
         if(auto r=cast(ReturnExp)e) return r.e?program(r.e,env,resultType):point("some ()");
         if(auto a=cast(AssertExp)e) {
-            if(checked && isFalse(a.e)) return "fault";
+            if(checked && isFalse(a.e)) return "check (some false) reject";
             if(!checked) {
                 if(auto lit=cast(LiteralExp)a.e) if(auto k=lit.asIntegerConstant()) if(k.get()==1)
                     return "verifyTrue (some true) " ~ paren(next(env));
                 throw unsupported(a);
             }
             return read(a.e,env,resultType,(p)=>"check " ~ paren(p) ~ " <|\n" ~ next(env));
+        }
+        if(auto o=cast(CObserveExp)e) {
+            auto call=cast(CallExp)o.var;
+            if(!call || isPreludeCall(call)!="gauss") throw unsupported(o);
+            auto args=cast(TupleExp)call.arg;
+            if(!args || args.e.length!=2) throw unsupported(o);
+            string realValue(Expression a) {
+                if(auto id=cast(Identifier)a) if(id.type is ℝ())
+                    if(auto v=lookup(id.meaning,env)) return v;
+                return paren("literalReal " ~ constant(a));
+            }
+            continuous=true;
+            return "cobserveGauss " ~ realValue(args.e[0]) ~ " " ~ constant(args.e[1]) ~
+                " " ~ realValue(o.val) ~ " <|\n" ~ next(env);
         }
         if(auto o=cast(ObserveExp)e) {
             if(isFalse(o.e)) return "observe (some false) reject";

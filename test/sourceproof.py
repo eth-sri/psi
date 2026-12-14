@@ -106,6 +106,18 @@ def check(tmp):
     assert body.count("flip") == 1 and body.count("observe") == 2, body
     assert re.search(r"qsym_normalize\s+\(?2\s*/\s*3", conditioned)
 
+    # A fresh continuous observation scores the sampled value once.
+    # The evidence is not a unit mass and the displayed law is normalized.
+    posterior = tmp / "posterior.psi"
+    posterior.write_text("def main(){ x := gauss(1,2); cobserve(gauss(x,1/2),5/2); return x; }\n",
+                         encoding="utf-8")
+    result, code = export(tmp / "Posterior.lean", posterior, "--expectation")
+    assert result == "𝔼[x] = 11/5", result
+    assert "cobserveGauss" in definition(code, "source").group()
+    assert "Distribution.Normalized source.run displayed" in code
+    assert "#qsym_check_axioms expected" in code
+    tamper(tmp / "WrongDatum.lean", code, "source", r"literalReal \(5 / 2\)", "literalReal 3", "translation")
+
     cases = [
         ("geometricRecursion", (), ("recursive", "flip"), "p[r] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[r]"),
         ("geometricStride", ("--expectation",), ("recursive", "flip"), "𝔼[r] = 8"),

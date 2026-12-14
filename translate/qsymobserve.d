@@ -1064,6 +1064,9 @@ mixin template QObserve(){
 			auto observed=swapped?o.val:o.var;
 			auto target=observedScalar(term,env);
 			if(!target.term) continue;
+			// Use the same exact literal representation for the data and the
+			// sampler parameters in the structural translation.
+			if(structural && target.constant) target.term="("~target.value.toString~":ℝ)";
 			if(auto d=scoreObservation(observed,target,env,()=>next(env))) return d;
 		}
 		if(auto d=indexedObservation(o.var,o.val,env,(string _)=>next(env))) return d;
