@@ -1,4 +1,3 @@
-// skipped
 // compilation errors
 
 def foo(x){
@@ -11,13 +10,15 @@ def main(y: ℝ × ℝ × ℝ × 𝟙):𝟙{
     x=y;
     x=foo(2):ℝ;
     (x,y) = (y,x);
-    f := Filter(1,2,3);
+    f := Filter(1,2,3); // error: undefined identifier `Filter`
     f := 3;
     a := array(3);
     a[0]=2;
     z := a.length;
-    w := if 2 { 3 }else { array(4) };
+    w := if 2 { 3 }else { // error: type of condition should be `𝔹`
+        array(4) // error: `array` takes 2 arguments
+    };
     (aa,bb) := (3,4);
-    xx:=main(y);
+    xx:=main(y); // error: cannot pass argument of type `ℝ` to parameter `y`
     return (xx,a[2],aa,bb);
 }
