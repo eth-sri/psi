@@ -6,7 +6,7 @@ PSI_MODULES := psi.d help.d $(wildcard translate/qsym*.d)
 CHECKER_MODULES := $(wildcard ast/*.d util/*.d) astopt.d samplefrom.d
 PSI_FLAGS := -I. -Itranslate -J. -Jlibrary
 
-.PHONY: all prepare test test-cli test-closed test-source-proof FORCE
+.PHONY: all prepare test test-cli test-closed test-observer test-source-proof FORCE
 .DELETE_ON_ERROR:
 
 all: psi
@@ -52,6 +52,9 @@ test-cli: all
 test-source-proof: all
 	python3 test/sourceproof.py ./psi
 
-test: test-closed test-cli
+test-observer: all
 	$(MAKE) -C qsym all UTIL_PARENT=.. DC="$(DC)"
+	python3 test/observer.py ./psi
+
+test: test-closed test-cli test-observer
 	python3 test/qsym.py

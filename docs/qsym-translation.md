@@ -39,18 +39,6 @@ tabulation's original function outside its length. The finite PSI array
 encoding only models the in-range entries, so a demanded out-of-range raw
 lookup of such an array has a partial result.
 
-The higher-order derivative wrapper in `test/liftSymbolic.psi` differentiates
-the first moment of its callback. For a real polynomial callback with integer
-coefficients and natural powers, the frontend emits the sum, product, and
-power derivative clauses. qsym simplifies their arithmetic in the ordinary
-exported certificate. The same clauses apply again to a derivative returned
-as a function. Finite Bernoulli choices with constant rational weights may
-select different polynomial leaves. Their first moment uses the same
-weights, so repeated evaluation of the derivative gives a deterministic
-value at each input. `model/DerivativeLimits.lean` proves the clauses and shows
-that their values agree with both real limits of the difference quotient.
-Input-dependent branch selection requires additional source rules.
-
 The basic clauses below use `D(e)` for the translation of an expression and
 omit explicit error outcomes. They implement the sequencing in Figure 5 of
 the [λPSI paper](https://files.sri.inf.ethz.ch/website/papers/pldi20-lpsi.pdf).
@@ -73,47 +61,25 @@ specialize their argument and result types before qsym checks the term.
 
 ## Reading a terminal result
 
-A terminal observation asks for a measure, a point probability, a CDF or
-a moment of the returned value. In particular, a caller that returns
-`Marginal(X)` has a distribution as its **value**. The outer Dirac in
-`test/marginalTwoFlips.psi` is essential. Sampling that value would be a
-different program. Use `--presentation` to inspect the qsym expression
-and `--stages` to inspect finite approximations to recursion.
+The PSI frontend sends qsym the translated program, including its
+recursion, prelude primitives, assertions and observations. It never
+chooses a probability law by recognizing a source program. The same
+typed kernel is used for symbolic queries and for sampling. The
+`--structural` option is retained for old scripts.
 
-A finite observation may close even if the kernel contains a fixed point.
-For example, the two mutually recursive functions in
-`test/qsym/mutual-retry.psi` return 0 with weight 1/2, return 1 with
-weight 1/4, and restart with weight 1/4. Applying a fresh test function
-to the output gives a linear expression in its values at 0 and 1.
-Solving for this expression gives weights 2/3 and 1/3. The finite support
-observer requires a complete reduction with literal points and exact
-coefficients.
+The qsym observer can collect literal trees or use a reduction under an
+arbitrary scoring function. For example, calling `massD` on a distribution
+weighted by this function exposes the contribution of each reachable
+return in a finite absorbing process. The result must be linear in the
+score before the observer can report a measure. A reduction for just the
+constant score or identity score can answer a mass or expectation query
+without determining a law.
 
-A countable distribution can also have a finite description. A shift of
-one on every failed toss gives the generating function
-`p/(1-(1-p)z)`. Independent waits add, so their generating functions
-multiply. Equal poles give Pascal weights. Distinct poles give signed
-terms which are added **inside** a single nonnegative weight. For example,
-the coefficient at k in `test/geometricStages.psi` is
-`(2/3)^(k+1)-(1/2)^(k+1)`. The measure sums those coefficients against
-Diracs. The `--pmf` query evaluates the same coefficients only on the
-corresponding lattice. A bounded interval retains its original evidence
-under `--nonormalize`.
-
-For continuous results an affine branch contributes the source density
-times the likelihood, evaluated at the inverse image and divided by the
-absolute Jacobian. Constant branches contribute atoms. In higher
-dimensions, independent output coordinates can determine the remaining
-coordinates. For instance, `test/cobserveSum.psi` has a uniform density
-on the interval from 0 to 1/2 for x and a Dirac at 1/2−x for y. Integrating
-the two factors gives one. When no output coordinates determine all the
-input draws, the affine observer leaves marginalization to the general
-solver.
-
-These calculations concern the final result. An observation of a nested
-distribution can depend on its domain and its construction. The Lean
-output certifies the qsym presentation. The terminal calculations are
-checked separately by the PSI tests.
+For checked programs the normalization factor is the sum of return and
+error weights. A conditional mean divides the first moment of return
+values by their own weight. The raw first moment requested with
+`--nonormalize` has no division. The [source proof guide](qsym-lean.md)
+describes the relations used to certify these observations.
 
 ## Assertions and inference
 
@@ -174,64 +140,13 @@ just the second read by one unfolding makes the two values opposite. A set
 of candidate outcomes therefore cannot justify unrestricted substitution
 of one unfolding for the recursive term.
 
-### Exact inspection of recursive error probabilities
+### Inspecting a recursive result
 
-In a finite tree of flips, returns, assertions and observations, some
-recursive inspections have an exact answer. The compiler currently recognizes
-functions that return an unchanged parameter or, for real results, a
-closed rational expression. Recursive calls must pass the same arguments.
-Arguments and results can themselves be functions or distributions. The coin probabilities are interior
-rationals. A successful arm inside `infer` guarantees a
-positive normalizing mass. The other arm calls the function. Comparisons of
-the resulting error probability with zero can test whether the recursive
-outcome has any error mass. A local variable can hold that probability.
-
-Let A be the whole outcome law computed when the test reports zero, and B
-the law computed when it reports positive. Every fixed point is A or B.
-A solves the equation exactly when A has zero error mass. B solves it
-exactly when B has positive error mass. The examples exercise all four cases.
-
-| Program | Result |
-| --- | --- |
-| `inspection-unique.psi` | Both arms have positive error mass. Only B is fixed. It assigns 1/4 to error and 3/4 to returning 7. |
-| `inspection-impossible.psi` | A has positive error mass and B has zero error mass. Each answer changes the next observation, so there is no subprobability fixed point. |
-| `inspection-incomparable.psi` | Both arms are fixed. A returns 7 with mass 1. B returns 7 with mass 1/2 and fails with mass 1/2. Neither is below the other. |
-| `inspection-comparable.psi` | Both arms are fixed. They agree on the successful mass at 7, and B has additional error mass. A is the least solution. |
-
-The comparison uses the mass of each outcome. The theorem
-`RecursiveInspection.Cases.least_iff` proves this test for two fixed arms.
-For these zero tests, two zero-seeded unfoldings compute the selected
-solution. The compiler can produce a smaller term by running the body once
-with a callback that witnesses the selected bit. A zero kernel witnesses
-zero error and certain failure witnesses positive error. The theorem
-`RecursiveInspection.Cases.observed_least` justifies this substitution.
-The normal exporter checks the resulting simplifications. Finite unfoldings
-remain available for the two diagnostic cases.
-
-When the body compares the normalized error probability to rational
-thresholds, each open interval and each threshold is a separate case.
-Tests of a nonzero threshold currently share a common anchor probability.
-For each possible branch result the compiler computes its exact normalized
-error probability and checks the body at that value. It compares the whole
-fixed outcomes and emits one call with a callback that witnesses the least
-solution. The error-only witness has mass `a*e/(a+w*s)` when `a` is the
-successful anchor probability, `w=1-a` and the chosen law has success
-mass `s` and error mass `e`.
-
-In `inspection-fixed-boundary.psi`, the unique solution fails with mass
-1/2 and returns 7 with mass 1/2. The normalized inspection equals 1/4
-at this solution. Zero-seeded unfoldings alternate between certain failure
-and certain success. In `inspection-least-threshold.psi`, ordinary
-unfoldings settle at the larger of two fixed outcomes. Both have error
-mass 1/4. Only the larger one returns 7 with mass 3/4.
-
-A positive observation can also admit a continuity proof before either
-branch is evaluated. If crossing a strict lower bound on an atom's mass can
-only add outcomes, both arms may depend continuously on the recursive
-kernel. The resulting branch is continuous by
-`Atomic.PositiveInspection.continuous`. The theorem
-`Atomic.PositiveInspection.finite_range` bounds the number of unfoldings
-for a monotone body by its number of possible results.
+PSI emits inspection of an inferred distribution as scaling by its
+reciprocal mass and projecting the relevant outcomes. It does not
+enumerate candidate results or choose a witness for a recursive callback.
+A recursive inspection outside qsym's admissible fragment can therefore
+be rejected. Finite stages remain available for studying such examples.
 
 ### Finite unfoldings
 
@@ -299,18 +214,10 @@ callback at stage `n+1` suffices at input `n`. The Lean theorem
 distribution kernel for any body that reads only lower ranks. It preserves
 the pointwise distribution, including undefined values.
 
-The current qsym limit model covers stabilization and suitable increasing
-atomic approximations. A positive recursive kernel may still accumulate
-continuous outputs beyond the limits supported by that model. For the geometric loop, the probability at every natural
-`k` simplifies to `(1/2)·(1/2)^k`, including `k = 0`. In
-`test/qsym/mutual-retry.psi`, one round returns zero with probability
-1/2, returns one with probability 1/4, or restarts with probability 1/4.
-The probabilities of eventually returning zero and one simplify to 2/3 and
-1/3. A residual
-fixed point is also possible when the simplifier has no closed-form rule.
-Type checking, finding a closed form, and proving a PSI-to-qsym adequacy
-theorem are separate questions. The Lean certificate exported by `--lean`
-proves the qsym simplification of the emitted term.
+The scope of qsym's limit model determines which of these recursions
+admit a simplification. Export a source certificate with `--lean FILE`
+when the program lies in the supported embedding.
+
 
 To inspect the full geometric law from the actual PSI program, run
 
@@ -325,171 +232,21 @@ the strict cumulative probability at every real threshold, including
 thresholds at atoms. Its result is `1 - (1/2)^floorN(ceil(t))`.
 
 
-## Affine combinations of continuous draws
-
-For a closed, straight-line PSI entry returning a real value, the translator
-can choose a density for the whole result. It tracks an offset and one
-coefficient per independent draw. Reading a binding twice uses the same
-coefficient. For example, `x+x` has four times the variance of a Gaussian
-draw `x`, while adding two independent copies doubles the variance. The
-Gaussian case sums the squared coefficients times the source variances.
-
-The uniform case first reflects negative coefficients and shifts the lower
-endpoint to `a`. For independent widths `wᵢ` and sum `s`, the density on
-`[a,a+s]` is the sum over subsets `S` of
-
-```text
-(-1)^|S| max(0, t - a - sum(i in S, wᵢ))^(n-1) / ((n-1)! product(i, wᵢ))
-```
-
-for `n ≥ 2`. Integrating against another uniform replaces each truncated
-power by the difference of two translated antiderivatives divided by the
-new width. The translator combines coincident knots and keeps each term
-inside the compact support so qsym can integrate them separately. One
-width gives an ordinary uniform and zero coefficients give a point mass.
-
-This calculation requires positive constant widths or variances and
-total affine arithmetic on the source coordinates. It accepts shifts
-depending on earlier draws. Mixed families, control flow, observations,
-unproved preconditions, and expansions exceeding 12 coordinates or 32 knots
-use the general translation. Only the outer return takes this path.
-As elsewhere, the Lean certificate covers simplification of the chosen
-qsym term.
-
-### Products of uniforms
-
-For `X ≥ 0`, a draw from `uniform(0,X)` can use `X U` with a fresh unit
-uniform `U`. This also gives the specified point mass when `X = 0`.
-Each product tracks its source coordinates. Multiplication of products
-requires disjoint coordinates. Squaring a single coordinate uses its own
-change of variables.
-
-For a product of `n` independent unit uniforms scaled by `c ≠ 0`, set
-`u = t/c`. The negative log of each uniform is exponential with rate one.
-Their sum has a gamma density with shape `n`. Transforming back gives
-`(-log u)^(n-1) / (|c| (n-1)!)` on `0 < u ≤ 1`. For `c U²`, the density is
-`1 / (2 |c| sqrt u)` on that interval instead. Both use zero elsewhere,
-so qsym only evaluates the logarithm or inverse square root on its domain.
-
 ## Continuous observations
 
-For a fresh real draw with conditional density `[P(s,x)] w(s,x)` given the
-prior state `s`, `cobserve(x,t)` returns that likelihood times the continuation
-evaluated at `(s,t)`. A source assertion in the sampler still contributes its
-error outcome. The compiler recognizes the resolved prelude samplers
-`uniform`, `gauss`, `laplace`, and `exponential`. A known positive width,
-variance, or scale establishes absolute continuity. Uniform endpoints may also
-be affine in one state variable if their difference is a positive constant or
-if the observed value provably misses their degenerate atom. A successful
-`observe(s!=0)` or checked `assert(s!=0)` certifies that `s^2` is a positive
-Gaussian variance. A comparison with zero can also establish a positive
-Laplace scale. These facts attach to the value tested, so reassigning the
-source variable preserves the distinction between its old and new values.
-Total scalar assignments transfer their sign information to the bound result,
-including positive rational powers such as `s := (16+x^2)^(1/2)`.
-With a constant mean different from a constant observation, a zero-variance
-atom contributes zero and a negative variance preserves the prelude error.
+A primitive draw uses its specified density and support. A fresh derived
+draw uses `densityAtD` on the success measure. In a checked program,
+errors remain a separate contribution. For observations of a transformed
+stored draw, PSI can supply qsym with a masked graph of the source
+mapping. Solving for a fibre, handling critical points and integrating
+scores are qsym operations. Some mappings still give residual integrals
+or require additional source-language support.
 
-When both operands sample, a fresh coordinate on the right can be scored
-against the left outcome. The left operand runs first, including its errors
-and state updates. For two independent draws from Uniform(0,1) and
-Uniform(0,2), the unnormalized evidence is 1/2. A fixed sampler can also
-be compared against an independent array lookup. On a bounds error, the
-compiler keeps the input sampler and propagates the failure from every
-sample, preserving the order of the check. If an independent computation
-follows a fresh regular sampler and the program observes the two values
-as equal, its output can supply the target. The continuous variable receives
-the real coordinate while the other keeps its original type. A failed sampler
-precondition takes effect even if the later computation diverges.
-
-A top-level helper may draw one real coordinate, apply total `observe`
-filters, and return that coordinate. The caller evaluates the arguments once,
-then tests each filter at the observed point. For the sum of Uniform(9,10)
-and Uniform(0,1), `observe(x<10)` keeps density 1/2 at 9.5 and zero at 10.
-
-A conditional sampler can choose different continuous laws, or mix one with
-a constant atom at a different value from the observation. Its selector runs
-in the original state. Each branch returns its likelihood or an error, and
-the common continuation runs once. An atom exactly at the observation still
-needs singular disintegration.
-
-A fresh real sample from `infer(f)` can also supply the observed coordinate
-when the callback exposes a source chart. A callback may filter its draw
-with total comparisons before returning it. Its accepted mass normalizes
-the pointwise likelihood. For example, conditioning a uniform draw on
-`0 ≤ r ≤ 4` by `observe(r < 2)` gives likelihood 1/2 at 1. At 2 the
-filter removes the visit, including the obligation to evaluate a partial
-continuation there. In checked PSI an empty conditioned law fails the
-inference assertion. When the callback itself can fail, `sample` retains
-that probability on its error branch. A local variable or alias holding
-the inferred distribution keeps the chart and the values captured at
-inference time. Assigning a different distribution to the variable replaces
-its chart.
-
-A filtered output can be printed directly on its output axis. For example,
-`retry-accepted-sample.psi` draws uniformly on [0,1] after any number of
-retries and accepts values below 1/2. Its result prints as
-`Λ(x:ℝ). if x<1/2 then [0≤x∧x≤1]·λ[x] else 0`. The conditional skips
-the continuation at every rejected point. Its pointwise density is
-`[0≤x∧x<1/2]`, its mass is 1/2, and its unnormalized first moment is 1/8.
-
-One intervening scalar definition can transform the draw before an observation
-or a direct helper call. For a piecewise affine transform, a constant target
-away from both one-sided images of the switching point has finitely many
-regular inverse points. Each point on its owning branch contributes the
-source density times the inverse absolute slope. A constant branch away
-from the target contributes zero. Targets at the switching images still
-need a separate singularity analysis. A total guard over earlier variables
-selects the inverse rule in that state. For example, if `y` is `2*x` or `3*x`
-according to a previously drawn fair coin, with `x` uniform on [-1,1],
-observing `y=x+1/2` leaves mass 1/4 on the first branch and 1/8 on the second.
-
-For a fractional linear transform with rational coefficients and nonzero
-determinant, the compiler can use its unique inverse and inverse Jacobian.
-The sampler's pointwise support must exclude the pole; a closed uniform
-endpoint counts as part of the support. An observation at the horizontal
-asymptote has zero mass. For `x := uniform(1,2); cobserve(1/x,2/3);`, the
-result places unnormalized mass 9/4 at 3/2. If the denominator is an
-earlier variable, an affine numerator can be inverted separately at each
-nonzero denominator. At zero the PSI division raises an error after the
-source draw. Observing `y/x=2` for independent Uniform(0,1) draws leaves
-unnormalized density `x` on `(0,1/2]`, with mass 1/8.
-
-When the observation maps the fresh draw through a polynomial, a masked graph
-fibre supplies its inverse branches and Jacobians. Its mask is the sampler's
-support, including closed uniform endpoints. For example, observing `x^2=0`
-has an undefined fibre for `uniform(-1,1)` and zero mass for `uniform(1,2)`.
-An equality affine in the fresh coordinate with known nonzero derivative can
-include other variables from the prior. The affine change of variables puts
-the root in the continuation and scales by the inverse absolute derivative.
-A sampler may itself appear in an affine expression such as
-`center+s*uniform(-1,1)`, where the state supplies the center and a nonzero
-slope. The compiler divides the successful likelihood by `abs(s)`. An error
-during sampling retains the original precondition failure mass. The center
-may also be a function call evaluated before additive noise. Sampling,
-checked errors and divergence in this call all precede likelihood scoring.
-Read-only methods may use the sign of a closed numeric argument at a direct
-call, as in a Kalman observation with a constant time step. A recursive
-method checks its fixed-point body for all arguments.
-
-These rules apply to a fresh sampler in either operand and to a draw
-immediately followed by its observation. For a positive integer power of an affine map with known nonzero slope,
-a provably nonzero target avoids every critical value. The target and
-affine intercept may then depend on earlier sampled variables. Other
-nonlinear graphs currently require a fixed map and target. A numeric input of
-an open, nonrecursive entry is fixed for each invocation. For example,
-`main(c) { x:=gauss(0,1); cobserve(x^2,c); return x; }` has an undefined
-fibre at zero, no mass at negative inputs, and two atoms of equal weight at
-positive inputs. The compiler tracks the bound input values: reassigning `c`
-to a sample or passing a sample to a local helper requires joint disintegration. A direct call to a
-top-level unary helper can take a sampler directly or immediately follow its
-draw when the helper first
-observes its real argument at a constant. The compiler conditions the caller's
-joint on the evaluated argument and runs the helper's remaining statements.
-For example, observing the argument at 1 after drawing it uniformly on [0,2]
-passes mass 1/2 into the rest of the helper, including its assertions. Helpers whose suffix inspects the entire program
-distribution require a larger inference context. Conditioning through an unknown function value, or after an intervening
-stochastic transformation, requires a more general joint disintegration.
+For instance, `test/add_gauss_uniform.psi` adds an independent uniform
+offset to a Gaussian. The expression sent to qsym contains the two draws
+and their addition. The terminal observer evaluates the integral of the
+Gaussian over the moving interval. The proof of the density uses
+`BoundedEq`, with a separate check of the total mass.
 
 ### Recursive data
 

@@ -31,14 +31,15 @@ different location use `make DC=/absolute/path/to/ldc2`.
 
 ## Querying a PSI result
 
-Ordinary closed queries first ask qsym to observe the structurally translated
-law. The compatibility path still has PSI-side inference for cases without a
-native answer, including some array loops, parametric laws, mixtures and
-continuous transforms. Use `--structural` to check progress without that
-fallback. Neither path runs the lebesgue backend.
+PSI translates each entry to a typed qsym term. All symbolic queries,
+external formats and simulations start from this translation. qsym reduces
+the term and evaluates the requested observation. If it cannot establish a
+closed form, the result may contain a sum, integral or fixed point. A
+residual checked kernel includes the error markers and is labeled
+`unnormalized outcomes`. The test runner still compares against the
+requested answers in the source files.
 
-For example, the first
-command below conditions on a red draw and gives the mean box number 5/3.
+The first command below conditions on a red draw and gives the mean box number 5/3.
 The second keeps the evidence weight and gives 5/6.
 
 ```sh
@@ -56,7 +57,7 @@ real-valued, Boolean and tuple results. `--cdf` uses a joint lower orthant.
 `--raw` omits labels and the extra error line. `--raw-error` returns the error
 probability, whereas `--error-mass` returns its unnormalized mass. If all
 paths are rejected, checked PSI reports error probability one. An expectation
-with no successful outcomes has raw result `⊥`.
+with no successful outcomes is undefined.
 
 For a resolved discrete result, `--pmf` gives the mass at the named
 coordinates. It accepts `--raw` and `--nonormalize`. The default and
@@ -75,13 +76,11 @@ each atom. For a tuple, the indicators multiply. An assertion failure
 retains its own probability. If a law has a continuous component or PSI
 cannot establish a discrete support, `--pmf` reports an error.
 
-Some product densities use standard special functions. For two centered
-Gaussian factors, `besselK(0,x)` denotes the modified Bessel function of
-the second kind of order zero. For a uniform scale times an independent
-centered Gaussian, `E1(x)` denotes the exponential integral from x to
-infinity of exp(−t)/t. At an integrable singularity the density is shown
-as zero, which leaves all interval probabilities unchanged. These names
-appear in terminal results only. `--emit-qsym` retains the underlying draws.
+The qsym terminal observer recognizes independent Gaussian and uniform
+sums, including a Gaussian plus a uniform. It can also find a moment by
+integrating a score when no density is available. A finite absorbing loop
+can be observed by applying the kernel to an arbitrary scoring function.
+The corresponding Lean file retains this reduction under `Probe`.
 
 Use `--integratedeltas` to defer continuous integrations or `--nointegrate`
 to keep sums and binds as well. Mixed observations can remain intact.
@@ -89,12 +88,12 @@ to keep sums and binds as well. Mixed observations can remain intact.
 `--noboundscheck` only suppresses bounds assertions. `--kill` remains an
 accepted compatibility switch with no effect. `--dp` is unavailable.
 
-Simulation samples exact rational finite laws, including assertion outcomes.
-A direct sampler handles straight-line scalar programs with arithmetic,
-assertions, flat numeric tuples and supported prelude draws such as uniform,
-Gaussian, Laplace, exponential, Pareto and Rayleigh. Wide uniform integer
-draws use checked integral intermediates strictly between −2^53 and 2^53.
-Other control flow and conditioning require a solved finite law.
+Simulation samples the reduced qsym kernel. It supports exact rational
+finite laws with assertion outcomes, selected continuous densities,
+integer intervals and rejection. The continuous sampler supports a subset
+of uniform, Gaussian, Laplace, exponential, Pareto and Rayleigh draws.
+Unsupported dependent densities and nonintegral Pareto shapes can fail.
+Integer draws use checked intermediates strictly between −2^53 and 2^53.
 
 The external formats are `--gnuplot`, `--matlab`, `--maple`, `--mathematica`,
 `--python`, `--sympy` and `--lisp`. They cover scalar expressions, univariate
@@ -116,11 +115,10 @@ laws. For example, `--plot=[-2:2] --plot-file=plot.eps` writes an EPS file.
 ```
 
 `--emit-qsym` type-checks and prints the generated term, including fixed
-points. `--structural` disables the compatibility query implementation and
-whole-program translation shortcuts. A residual sum, integral or fixed
-point can remain when the observer cannot simplify it.
+points. The flag `--structural` is accepted for older scripts. Ordinary
+execution already follows the same path.
 
-`--lean FILE` implies `--structural`. It translates the checked PSI source
+`--lean FILE` checks correspondence with the PSI program. It translates the checked PSI source
 into a separate Lean embedding, exports the qsym reduction and checks the
 resulting proof with Lean before replacing FILE. A source construct outside
 the embedding or a failed proof causes an error. Use `--lean-qsym FILE` for
@@ -161,13 +159,13 @@ the kernel rules and the limits of finite observations.
 
 Run `make test` with Python 3 to build the qsym command-line tool and check the
 regression programs against their expected masses and moments.
-`make test-cli` runs the compatibility, format and simulation checks.
+`make test-cli` runs the result query, format and simulation checks.
 `make test-closed` checks the source annotations, starting with the original
 `test/` programs and then `test/qsym/`. To check individual cases, run
 `./test/runtests --jobs=2 test/expectationTwoFlips.psi test/marginalTwoFlips.psi`.
 Use `--color=auto`, `--color=always` or `--no-color`. Worker output is ordered.
-Run `./test/runtests --jobs=4 --bad --structural` to apply the same checks
-without the compatibility fallback. This audit currently has failures.
+Run `./test/runtests --jobs=4 --bad` to list remaining mismatches. Some
+expected results still require simplifications that qsym cannot perform.
 After building QSym, `make test-source-proof` exercises full exports and
 checks that changing the source or reported answer invalidates the proof.
 

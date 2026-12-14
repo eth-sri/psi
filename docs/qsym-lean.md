@@ -14,9 +14,9 @@ make test-source-proof
 The PSI command runs Lean on a temporary file before installing the proof. With
 an explicit `LEAN_PATH` it calls `lean` directly. Otherwise a source-tree build
 uses `lake env lean` in `qsym/lean`. An unsuccessful export leaves the requested
-file unchanged. Run `--structural` for the corresponding computation without
-proof generation. Run `--structural --emit-qsym` to inspect the input to qsym
-or `--structural --presentation` to see its simplified presentation.
+file unchanged. Omit `--lean FILE` to run the same query without proof
+generation. Use `--emit-qsym` to inspect the input to qsym and
+`--presentation` to see the simplified presentation.
 
 ## What to read
 
@@ -42,11 +42,17 @@ theorems is the generated replay of qsym reductions.
   `sourceSound`. An expectation can also be established directly from two
   integrals. In that case look for `reportedError` and `expected` and do not
   infer that the full density was solved.
-* `expected` proves a conditional first moment and positive success mass.
+* By default, `expected` proves a conditional first moment and positive success mass.
   A checked result with both returns and errors normalizes the law by their
   joint mass and conditions the expectation on returns alone. A probe proof
   retains the reduction for an arbitrary scoring function. Checking a single
   moment would not determine the distribution.
+
+* With `--nonormalize`, `reported` checks the original weights and
+  `expected` proves the integral of the score over successful returns.
+  A scalar observation uses the difference of masses for the error term.
+* With `--pmf`, `displayed` still denotes a measure. The text renderer
+  labels its singleton masses. The proof does not check the rendered text.
 
 A full source proof starts **after parsing and type checking**. Check that
 the Lean source expression faithfully encodes the supplied PSI. The kernel
@@ -69,7 +75,10 @@ equivalence relations.
 | `Normalized` | Positive original mass and `TotalEq` after dividing by that mass |
 | `NestedNormalized` | Normalized outer observation for scores that respect equality of the inner laws |
 | `BoundedEq` | Agreement on bounded measurable scores for the convolution laws, with unit mass checked by `conserved` |
+| `MarkedBoundedEq` | Agreement on scores bounded and measurable on successful points, with an independent score for failure |
 | `ConditionalMean` | The original first moment equals the positive success mass times the claimed mean |
+| `RawIntegral` | The score integrates to the reported first moment without dividing by mass |
+| `FailureMass` | The original mass minus the mass of successes equals the displayed error weight |
 | `FailureShare` | The asserted error fraction follows from the joint and successful masses |
 
 A zero-evidence result never uses a division by zero. PSI reports error
@@ -80,7 +89,8 @@ distribution is normalized.
 ## Current boundary
 
 The embedding handles a subset of closed, checked entries. Examples include
-finite discrete draws, sharing, branches, some functions and tuples, direct
+finite discrete draws including bounded integer intervals, sharing, branches,
+function calls with explicit arguments, tuples, direct
 Gaussian scores, constant-bound small repeats, while loops and simple
 recursion. Some higher-order, symbolic, array, inspection and observation
 constructs still lack a source bridge. An unsupported request fails explicitly.
@@ -98,3 +108,13 @@ qsym/build/qsym observe --expectation --lean Observation.lean \
 
 The standalone export begins with `original` and needs the separate Lean
 check shown above. The PSI export invokes Lean itself.
+
+The same observer can replay an emitted kernel without parsing PSI. For
+checked programs that return success and failure markers, use `--markers`.
+Run `make test-observer` to compare both command lines on the replay corpus.
+
+```sh
+term=$(./psi --emit-qsym test/walkObservedRetry.psi)
+qsym/build/qsym observe --markers "$term"
+qsym/build/qsym observe --markers --error "$term"
+```
