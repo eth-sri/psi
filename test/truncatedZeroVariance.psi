@@ -1,0 +1,3 @@
+// A zero variance prior cannot be used with the truncated density.
+def main() ⇒ truncatedGauss(0,0,-1,2); // expected: 0
+// qsym raw-error: 1

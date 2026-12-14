@@ -45,8 +45,16 @@ def ChiSquared(k:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;k)=>
 def rayleigh(ν:ℝ):ℝ ⇒ sampleFrom("(x;ν)=>[-x≤0]·[ν≠0]·x·⅟e^(1/2·x²·⅟ν)·⅟ν·λ[x]+[ν=0]·δ(0)[x]",ν):ℝ;
 def Rayleigh(ν:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;ν)=>[-x≤0]·[ν≠0]·x·⅟e^(1/2·x²·⅟ν)·⅟ν·λ[x]+[ν=0]·δ(0)[x]",ν):ℝ);
 
-def truncatedGauss(μ:ℝ,ν:ℝ,a:ℝ,b:ℝ):ℝ ⇒ sampleFrom("(x;μ,ν,a,b)=>[-b+x≤0]·[-x+a≤0]·[ν≠0]·e^((-1/2·x²+-1/2·μ²+x·μ)·⅟ν)·⅟((d/dx)⁻¹[e^(-x²)]((-μ+b)·⅟√ν̅)+-(d/dx)⁻¹[e^(-x²)]((-μ+a)·⅟√ν̅))·⅟ν·⅟√2̅·⅟√π̅·λ[x]",μ,ν,a,b):ℝ;
-def TruncatedGauss(μ:ℝ,ν:ℝ,a:ℝ,b:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;μ,ν,a,b)=>[-b+x≤0]·[-x+a≤0]·[ν≠0]·e^((-1/2·x²+-1/2·μ²+x·μ)·⅟ν)·⅟((d/dx)⁻¹[e^(-x²)]((-μ+b)·⅟√ν̅)+-(d/dx)⁻¹[e^(-x²)]((-μ+a)·⅟√ν̅))·⅟ν·⅟√2̅·⅟√π̅·λ[x]",μ,ν,a,b):ℝ);
+// Normalize the restriction of the original Gaussian. The normalization
+// depends on both endpoints and on the variance.
+def TruncatedGauss(μ:ℝ,ν:ℝ,a:ℝ,b:ℝ)pure:Distribution[ℝ]{
+	return infer((){
+		x := gauss(μ,ν);
+		observe(a≤x & x≤b);
+		return x;
+	});
+}
+def truncatedGauss(μ:ℝ,ν:ℝ,a:ℝ,b:ℝ):ℝ ⇒ sample(TruncatedGauss(μ,ν,a,b));
 
 def pareto(a:ℝ,b:ℝ):ℝ ⇒ sampleFrom("(x;a,b)=>[-x+b≤0]·[-x≤0]·a·b^a·x^(-1+-a)·λ[x]",a,b):ℝ;
 def Pareto(a:ℝ,b:ℝ)pure:Distribution[ℝ] ⇒ infer(()=>sampleFrom("(x;a,b)=>[-x+b≤0]·[-x≤0]·a·b^a·x^(-1+-a)·λ[x]",a,b):ℝ);

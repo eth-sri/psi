@@ -26,7 +26,7 @@ build/libqsym.a: build/compiler Makefile $(QSYM_MODULES) $(wildcard util/*.d) qs
 	$(DC) $(DFLAGS) -I. -lib $(QSYM_MODULES) qsym/generated/rules.d -of=$@.new.a
 	mv $@.new.a $@
 
-build/libchecker.a: build/compiler Makefile $(CHECKER_MODULES) translate/qsymsample.d qsym/lexer.d
+build/libchecker.a: build/compiler Makefile library/prelude.psi library/prelude-nocheck.psi $(CHECKER_MODULES) translate/qsymsample.d qsym/lexer.d
 	@rm -f $@.new.a
 	$(DC) $(DFLAGS) $(PSI_FLAGS) -lib $(CHECKER_MODULES) -of=$@.new.a
 	mv $@.new.a $@
