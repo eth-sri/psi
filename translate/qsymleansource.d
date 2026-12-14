@@ -52,13 +52,13 @@ private final class SourceWriter {
 
     // Quoted identifiers preserve Unicode and keywords without allowing a PSI
     // name to introduce syntax. Keep user variables separate from our binders.
-    string local(string name) {
+    string local(string name,bool helper=false) {
         import std.string : indexOf;
         enforce(name.indexOf("«") < 0 && name.indexOf("»") < 0 && name.indexOf("\n") < 0 &&
                 name.indexOf("\r") < 0, "unsupported Lean identifier");
         // Quoting a reserved word does not make the name fresh in Lean.
         // Prefix all user names so they cannot capture a semantic operator.
-        return "«psi_" ~ name ~ "»";
+        return (helper?"«call_":"«psi_") ~ name ~ "»";
     }
     string fresh() { return text("draw",++serial); }
 
@@ -123,7 +123,7 @@ private final class SourceWriter {
         auto i=isNumericTy(from), j=isNumericTy(to);
         if(!i || j<i || j>NumericType.ℝ) throw unsupported(to);
         if(i==NumericType.Bool) {
-            v="bit " ~ paren(v);
+            v=v=="some true"?"some (1 : ℕ)":v=="some false"?"some (0 : ℕ)":"bit " ~ paren(v);
             i=NumericType.ℕt;
         }
         if(i==NumericType.ℕt && j==NumericType.ℝ) return "realOfNat " ~ paren(v);
@@ -169,10 +169,24 @@ private final class SourceWriter {
         if(auto t=cast(TupleExp)e) if(!t.e.length) return "some ()";
         return null;
     }
+    // Do not introduce a draw for a pure partial operation. In particular a
+    // test on an earlier continuous draw is a strict let, not a new measure.
+    string value(Expression e,Locals env) {
+        if(auto b=cast(ABinaryExp)e) {
+            if(cast(AndThenExp)e || cast(OrElseExp)e) return null;
+            if(cast(DivExp)e && !isNonzero(b.e2,true)) return null;
+            auto x=atomic(b.e1,env), y=atomic(b.e2,env);
+            if(x && y) return binary(b,x,y);
+        }
+        if(auto u=cast(UNotExp)e) if(auto v=atomic(u.e,env)) return "Value.not " ~ paren(v);
+        return null;
+    }
     string read(Expression e, Locals env, Expression answer, Then next) {
         if(auto v=atomic(e,env)) return next(v);
         auto x=fresh();
-        auto term=program(e,env,e.type);
+        if(auto v=value(e,env))
+            return "assign " ~ paren(v) ~ " fun " ~ x ~ " =>\n" ~ next("some " ~ x);
+        auto term=program(e,env,e.type,true);
         return sequence(term,x,next("some " ~ x),answer);
     }
 
@@ -199,30 +213,51 @@ private final class SourceWriter {
             return cast(EqExp)b?eq:"Value.not " ~ paren(eq);
         }
         auto cmp=cast(LtExp)b || cast(LeExp)b || cast(GtExp)b || cast(GeExp)b;
+        if(cast(MulExp)b && b.type is Bool()) return "mulB " ~ paren(x) ~ " " ~ paren(y);
+        bool equal=cast(EqExp)b || cast(NeqExp)b;
         auto t=b.type;
-        if(cmp) {
+        if(cmp || equal) {
             t=isNumericTy(b.e1.type)>isNumericTy(b.e2.type)?b.e1.type:b.e2.type;
             if(t is Bool()) t=ℕt();
+            if(equal && t is ℕt()) t=ℤt();
         }
         if(!isNumericTy(t) || isNumericTy(t)<NumericType.ℕt || isNumericTy(t)>NumericType.ℝ)
             throw unsupported(b);
         auto left=paren(castValue(x,b.e1.type,t)), right=paren(castValue(y,b.e2.type,t));
         auto suffix=["","","N","Z","Q","R"][isNumericTy(t)];
+        if(equal) {
+            auto eq="eq" ~ suffix ~ " " ~ left ~ " " ~ right;
+            return cast(EqExp)b ? eq : "Value.not " ~ paren(eq);
+        }
         if(cmp) {
             auto op=cast(LtExp)b || cast(GtExp)b?"lt":"le";
             auto f=t is ℝ()?"Value." ~ op:"Functions." ~ op ~ suffix ~ ".apply";
             if(cast(GtExp)b || cast(GeExp)b) return f ~ " " ~ right ~ " " ~ left;
             return f ~ " " ~ left ~ " " ~ right;
         }
-        auto op=cast(AddExp)b?"add":cast(MulExp)b?"mul":null;
+        if(cast(PowExp)b && isNumericTy(b.e2.type)<=NumericType.ℕt)
+            return "Functions.pow" ~ suffix ~ "N.apply " ~ left ~ " " ~ paren(castValue(y,b.e2.type,ℕt()));
+        if((cast(AddExp)b || cast(MulExp)b) && (t is ℕt() || t is ℝ()))
+            return left ~ (cast(AddExp)b?" +":" *") ~ (t is ℕt()?"ₙ ":"ᵣ ") ~ right;
+        auto op=cast(AddExp)b?"add":cast(MulExp)b?"mul":cast(SubExp)b?"sub":cast(DivExp)b?"div":null;
         if(!op) throw unsupported(b);
         return op ~ suffix ~ " " ~ left ~ " " ~ right;
     }
 
-    string program(Expression e, Locals env, Expression resultType) {
+    string program(Expression e, Locals env, Expression resultType, bool strictLet=false) {
         visit();
-        if(auto l=cast(LetExp)e) if(auto f=l.isForward(true)) return program(f,env,resultType);
-        if(auto v=atomic(e,env)) return point(castValue(v,e.type,resultType));
+        if(auto l=cast(LetExp)e) if(auto f=l.isForward(true)) {
+            if(strictLet && isEqual(f.type,resultType,null)) {
+                if(auto v=value(f,env)) return (checked?"evaluatedChecked ":"evaluated ") ~ paren(v);
+                return read(f,env,resultType,(v)=>point(v));
+            }
+            return program(f,env,resultType);
+        }
+        if(auto a=cast(AssertExp)e) if(checked && isFalse(a.e)) return "fault";
+        if(auto v=atomic(e,env)) {
+            if(e.type is Bool() && resultType is ℝ()) return point("bitReal " ~ paren(v));
+            return point(castValue(v,e.type,resultType));
+        }
         if(auto a=cast(TypeAnnotationExp)e) {
             if(!isNumericTy(a.e.type) || isNumericTy(a.type)<isNumericTy(a.e.type)) throw unsupported(a);
             if(a.type is resultType) return program(a.e,env,resultType);
@@ -278,7 +313,7 @@ private final class SourceWriter {
                         return *f;
                     }
                     auto body=functionBody(fd);
-                    auto f=local(fd.getName);
+                    auto f=local(fd.getName,true);
                     functions[fd]=f;
                     helpers~="noncomputable def " ~ f ~ " : " ~ (checked?"Checked ":"Program ") ~
                         carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
@@ -287,8 +322,23 @@ private final class SourceWriter {
             }
             throw unsupported(e);
         }
+        if(auto b=cast(ABinaryExp)e) if(cast(AndThenExp)e || cast(OrElseExp)e)
+            return read(b.e1,env,resultType,(x){
+                auto right=program(b.e2,env,Bool());
+                return cast(AndThenExp)e ? branch(x,right,point("some false"))
+                                         : branch(x,point("some true"),right);
+            });
         if(auto b=cast(ABinaryExp)e) return read(b.e1,env,resultType,(x)=>
-            read(b.e2,env,resultType,(y)=>point(binary(b,x,y))));
+            read(b.e2,env,resultType,(y){
+                auto ret=point(binary(b,x,y));
+                if(cast(DivExp)b && !isNonzero(b.e2,true)) {
+                    if(!checked) throw unsupported(e);
+                    auto d=isNumericTy(b.e2.type)<=NumericType.ℕt?ℤt():b.e2.type;
+                    auto suffix=["","","N","Z","Q","R"][isNumericTy(d)];
+                    return "check (nonzero" ~ suffix ~ " " ~ paren(castValue(y,b.e2.type,d)) ~ ") <|\n" ~ ret;
+                }
+                return ret;
+            }));
         if(auto u=cast(UNotExp)e) return read(u.e,env,resultType,(x)=>point("Value.not " ~ paren(x)));
         if(auto i=cast(IteExp)e) {
             if(!i.then || !i.othw || i.then.s.length!=1 || i.othw.s.length!=1) throw unsupported(i);
@@ -310,6 +360,7 @@ private final class SourceWriter {
         if(auto f=cast(ForgetExp)e) if(!f.val) return next(env);
         if(auto r=cast(ReturnExp)e) return r.e?program(r.e,env,resultType):point("some ()");
         if(auto a=cast(AssertExp)e) {
+            if(checked && isFalse(a.e)) return "fault";
             if(!checked) {
                 if(auto lit=cast(LiteralExp)a.e) if(auto k=lit.asIntegerConstant()) if(k.get()==1)
                     return "verifyTrue (some true) " ~ paren(next(env));
@@ -317,11 +368,41 @@ private final class SourceWriter {
             }
             return read(a.e,env,resultType,(p)=>"check " ~ paren(p) ~ " <|\n" ~ next(env));
         }
-        if(auto o=cast(ObserveExp)e) return read(o.e,env,resultType,
-            (p)=>"observe " ~ paren(p) ~ " <|\n" ~ next(env));
+        if(auto o=cast(ObserveExp)e) {
+            if(isFalse(o.e)) return "observe (some false) reject";
+            return read(o.e,env,resultType,(p)=>"observe " ~ paren(p) ~ " <|\n" ~ next(env));
+        }
         if(auto i=cast(IteExp)e) {
-            string arm(CompoundExp b) { return b?statements(b.s,env,resultType,&next):next(env); }
-            return read(i.cond,env,resultType,(p)=>branch(p,arm(i.then),arm(i.othw)));
+            import ast.semantic_ : definitelyReturns;
+            // A join passes the live binding to a single continuation.
+            Declaration merged;
+            bool join=i.then && i.othw && !definitelyReturns(i.then) && !definitelyReturns(i.othw);
+            foreach(arm;[i.then,i.othw]) if(arm && arm.blscope_) foreach(d;arm.blscope_.mergedVars) {
+                if(merged && merged !is d.mergedInto) join=false;
+                merged=d.mergedInto;
+            }
+            join=join && merged !is null;
+            auto state=join ? typeForDecl(merged) : resultType;
+            string arm(CompoundExp b) {
+                if(!b) return next(env);
+                return statements(b.s,env,state,(Locals live){
+                    auto after=live.dup;
+                    if(b.blscope_) foreach(d;b.blscope_.mergedVars) {
+                        auto v=lookup(d,live);
+                        if(!v) continue;
+                        if(join) return point(castValue("some " ~ v,typeForDecl(d),state));
+                        after[d.mergedInto]=v;
+                    }
+                    if(join) throw unsupported(b);
+                    return next(after);
+                });
+            }
+            auto block=read(i.cond,env,state,(p)=>branch(p,arm(i.then),arm(i.othw)));
+            if(!join) return block;
+            auto after=env.dup;
+            auto name=local(merged.getName);
+            after[merged]=name;
+            return sequence(block,name,next(after),resultType);
         }
         if(auto w=cast(WhileExp)e) return loop(w,env,resultType,&next);
         auto def=cast(DefineExp)e;
@@ -346,11 +427,8 @@ private final class SourceWriter {
             inner[d]=name;
             auto rest=next(inner);
             if(auto v=atomic(rhs,env)) return "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest;
-            if(auto b=cast(ABinaryExp)rhs) {
-                auto x=atomic(b.e1,env), y=atomic(b.e2,env);
-                if(x && y) return "assign " ~ paren(binary(b,x,y)) ~ " fun " ~ name ~ " =>\n" ~ rest;
-            }
-            return sequence(program(rhs,env,rhs.type),name,rest,resultType);
+            if(auto v=value(rhs,env)) return "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest;
+            return sequence(program(rhs,env,rhs.type,true),name,rest,resultType);
         }
         throw unsupported(e);
     }
@@ -363,6 +441,7 @@ private final class SourceWriter {
                 if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) {
                     if(slot) throw unsupported(w);
                     slot=d; exit=outgoing;
+                    break;
                 }
         if(!slot) throw unsupported(w);
         recursive=true;

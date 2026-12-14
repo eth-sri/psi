@@ -46,6 +46,10 @@ def sampleReal (d : Program α) (rest : α → Program ℝ) : Program ℝ :=
 def assign (x : Option α) (rest : α → Program β) : Program β :=
   ⟨x.bind fun v => (rest v).run⟩
 
+/-- The expression of a strict local binding, also used for implicit
+    temporaries introduced by the type checker. -/
+def evaluated (x : Option α) : Program α := assign x fun v => ret (some v)
+
 def branch (p : Option Bool) (yes no : Program α) : Program α :=
   ⟨Binding.conditionalValue p yes.run no.run⟩
 
@@ -69,6 +73,7 @@ def flip (q : ℚ) (_valid : 0 ≤ q ∧ q ≤ 1 := by decide) : Program Bool :=
 abbrev Checked (α : Type) := Program (D α)
 def ok (value : Option α) : Checked α := ret (diracValue value)
 def fault : Checked α := ret zeroValue
+def evaluatedChecked (x : Option α) : Checked α := assign x fun v => ok (some v)
 def check (p : Option Bool) (rest : Checked α) : Checked α := branch p rest fault
 def draw (d : Program α) : Checked α := sample d fun x => ok (some x)
 def sampleChecked (d : Checked α) (rest : α → Checked β) : Checked β :=
@@ -79,6 +84,7 @@ def successes (d : Checked α) : Program α := ⟨bindValue d.run (some some)⟩
 def successesReal (d : Checked ℝ) : Program ℝ := ⟨GraphFibre.realBindValue d.run (some some)⟩
 
 def bit (v : Option Bool) : Option ℕ := Value.mask v (some 1)
+def bitReal (v : Option Bool) : Option ℝ := Value.mask v (some ((1 : ℤ) : ℝ))
 def toInt := Functions.castNZ.apply
 def toRat := Functions.castZQ.apply
 def toReal := Functions.castQR.apply
@@ -91,6 +97,25 @@ def mulN := Functions.mulN.apply
 def mulZ := Functions.mulZ.apply
 def mulQ := Functions.mulQ.apply
 def mulR := Value.mul (α := ℝ)
+def subZ (x y : Option ℤ) := addZ x (mulZ (some (-1)) y)
+def subQ (x y : Option ℚ) := addQ x (mulQ (some (-1)) y)
+def subR (x y : Option ℝ) := addR x (mulR (some ((-1 : ℤ) : ℝ)) y)
+def divQ (x y : Option ℚ) := mulQ x (Functions.invQ.apply y)
+def divR (x y : Option ℝ) := mulR x (Value.inv y)
+def nonzeroN := Functions.nonzeroN.apply
+def nonzeroZ := Functions.nonzeroZ.apply
+def nonzeroQ := Functions.nonzeroQ.apply
+def nonzeroR := Value.nonzero (α := ℝ)
+def mulB (x y : Option Bool) := nonzeroZ (toInt (mulN (bit x) (bit y)))
+def eqZ (x y : Option ℤ) := Value.not (nonzeroZ (subZ x y))
+def eqQ (x y : Option ℚ) := Value.not (nonzeroQ (subQ x y))
+def eqR (x y : Option ℝ) := Value.not (nonzeroR (subR x y))
+
+-- Keep arithmetic recognizable even when the carrier changes at a cast.
+scoped infixl:65 " +ₙ " => addN
+scoped infixl:65 " +ᵣ " => addR
+scoped infixl:70 " *ₙ " => mulN
+scoped infixl:70 " *ᵣ " => mulR
 
 /-- Terminal PSI queries integrate over the joint distribution at the query
     point. The outer computation still accounts for the paths reaching it. -/

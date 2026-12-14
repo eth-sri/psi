@@ -222,7 +222,7 @@ struct Report {
 struct Runner {
 	string root, psi;
 	uint timeout = 60;
-	bool valid;
+	bool valid, structural;
 
 	Status test(string source, string label, bool legacy, ref Report report) {
 		auto program = parse(readText(source), legacy);
@@ -232,7 +232,7 @@ struct Runner {
 		foreach (check; program.checks) {
 			++report.checks;
 			try {
-				auto result = run(root, [psi] ~ program.args ~ check.flags ~ source,
+				auto result = run(root, (structural ? [psi,"--structural"] : [psi]) ~ program.args ~ check.flags ~ source,
 					timeout, check.value.length);
 				if (check.view == "compilation error") {
 					checkDiagnostics(result, source, program.errors);
@@ -293,6 +293,7 @@ int main(string[] args) {
 			"bad", "Show only regressions", &bad,
 			"todo", "Show regressions and programs awaiting expectations", &todo,
 			"jobs|j", "Number of programs to test concurrently (default 1)", &jobs,
+			"structural", "Run every check with --structural and the same expectations", &runner.structural,
 			"valid", "Skip compilation error tests and pending programs", &runner.valid,
 			"color", "Color output (auto, always, never)", &color,
 			"no-color", "Disable color and interactive progress", &noColor,

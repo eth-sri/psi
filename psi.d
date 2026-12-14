@@ -56,7 +56,7 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
 		"--success and --error-mass require a nullary entry function");
 	auto compiler=new Translator;
-	compiler.structural=cmd.structural||cmd.emitSource||cmd.presentation;
+	compiler.structural=cmd.structural;
 	auto term=compiler.translate(entry,cmd.successOnly,cmd.errorOnly,cmd.stages);
 	import qsymleansource : Source, leanSource;
 	Source input;
@@ -80,7 +80,7 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 	checkClosed(syntax);
 	if(cmd.structural && (cmd.sourceProof || !cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages)){
 		import qsymlean : structuralView;
-		writeln(structuralView(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,cmd.expectation,cmd.raw,
+		writeln(structuralView(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,cmd.expectation,cmd.raw,cmd.rawError,
 			session.arena,syntax,result,input,cmd.leanPath));
 		return;
 	}
@@ -207,7 +207,8 @@ int main(string[] args){
 		if(cmd.sourceProof) cmd.structural=true;
 		if(cmd.structural) enforce(!cmd.formats.active()&&!cmd.dexpr&&!cmd.summarize.length&&
 			(!cmd.query()||!cmd.errorOnly&&!cmd.outcomes&&!cmd.stages&&!cmd.emitSource&&(!cmd.leanPath.length||cmd.sourceProof))&&
-			!cmd.pdf&&!cmd.pmf&&!cmd.rawError&&!cmd.cdf&&!cmd.noNormalize&&!cmd.samples&&
+			!cmd.pdf&&!cmd.pmf&&!cmd.cdf&&!cmd.noNormalize&&!cmd.samples&&
+			!(cmd.rawError&&(cmd.successOnly||cmd.presentation||cmd.expectation))&&
 			!(cmd.expectation&&(cmd.successOnly||cmd.presentation)),
 			"--structural and --lean support the distribution, --success, --presentation or --expectation");
 		if((cmd.query()||cmd.samples)&&!cmd.structural)

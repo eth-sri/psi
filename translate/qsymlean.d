@@ -14,29 +14,38 @@ import std.string : startsWith;
 
 // Named and raw views use the same observation, with or without proof export.
 string structuralView(FunctionDef fd, bool checked, bool success, bool presentation, bool expectation,
-                      bool raw, Arena arena, ref FunctionSyntax syntax, FunctionResult result,
+                      bool raw, bool errorOnly, Arena arena, ref FunctionSyntax syntax, FunctionResult result,
                       Source input, string path) {
+    import std.array : join;
+    auto axis=fd.retNames.join(",");
     Report report;
     if(!presentation && !success && fd.getName=="main")
-        report=terminalReport(arena,result,checked,fd.retNames.length ? fd.retNames[0] : "r");
+        report=terminalReport(arena,result,checked,axis);
     auto law=report.law;
     enforce(!expectation || report.meanTactic.length,
             "no certified conditional mean available for this --structural query");
+    enforce(!errorOnly || law.literal.length,"no certified error probability available for this --structural query");
     auto shown=syntax.format(arena,result);
     if(law.literal.length) {
-        auto axis=fd.retNames[0];
+
         bool fault=law.error.length && law.error!="0";
-        if(expectation) {
+        if(errorOnly) shown=fault?law.error:"0";
+        else if(expectation) {
             auto condition=fault?"|¬error":"";
             shown=(raw?"":"𝔼[" ~ axis ~ condition ~ "] = ") ~ law.mean;
         } else {
             import std.string : replace;
             shown=report.measure(axis);
-            if(law.leanType=="Bool")
-                shown=shown.replace("δ(true)","δ(1)").replace("δ(false)","δ(0)");
+            if(law.leanType=="Unit") shown=shown.replace("·δ()","").replace("δ()","1");
+            else if(!report.indexed) {
+                // Bool is the PSI scalar subtype {0,1}. Replace only inside
+                // the arguments of a Dirac, never in an output identifier.
+                shown=shown.replace("(true","(1").replace("(false","(0")
+                    .replace(",true)",",1)").replace(",false)",",0)").replace(",true,",",1,").replace(",false,",",0,");
+            }
             if(!raw) shown="p[" ~ axis ~ "] = " ~ shown;
         }
-        if(!raw && fault) shown~="\nPr[error] = " ~ law.error;
+        if(!raw && !errorOnly && fault) shown~="\nPr[error] = " ~ law.error;
     }
     if(!path.length) return shown;
     auto certificate=syntax.exportCertificate(arena,result);
@@ -81,6 +90,10 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
                   "\n  " ~ report.tactic ~ "\n";
         }
         code~="#qsym_check_axioms reported\n";
+        if(report.relation=="BoundedEq")
+            code~="\ntheorem conserved" ~ args ~ " : Distribution.massValue source.run = some 1 := by\n" ~
+                  "  rw [(reported γ ξ ρ).mass]\n  unfold displayed\n" ~
+                  "  apply Distribution.Gaussian.mass_one\n  norm_num\n#qsym_check_axioms conserved\n";
         if(expectation) {
             auto successLaw=checked?"(Distribution.bindValue source.run (some some))":"source.run";
             code~="\ntheorem expected" ~ args ~ " :\n    Distribution.ConditionalMean " ~
@@ -113,6 +126,12 @@ private void checkAndWrite(string path,string code) {
     try check=execute(args,null,Config.none,size_t.max,lake?root:null);
     catch(ProcessException e)
         throw new Exception("cannot run " ~ args[0] ~ " for --lean. Build QSym in qsym/lean first. " ~ e.msg);
-    enforce(check.status==0, "Lean rejected the PSI source certificate. No certificate was written.\n" ~ check.output);
+    if(check.status!=0) {
+        import std.string : splitLines;
+        string message;
+        foreach(line;check.output.splitLines)
+            if(!line.startsWith("checked axioms for ")) message~=line ~ "\n";
+        throw new Exception("Lean rejected the PSI source certificate. No certificate was written.\n" ~ message);
+    }
     rename(tmp,destination);
 }

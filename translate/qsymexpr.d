@@ -466,6 +466,7 @@ mixin template QExpressions(){
 		if(cast(GtExp)b) cmp=">";
 		if(cast(EqExp)b) cmp="=";
 		if(cast(NeqExp)b) cmp="≠";
+		if(structural && bits && cmp=="=") return point("eqB("~l~","~r~")");
 		if(cmp && (!isNumericTy(b.e1.type) || (b.e1.type is Bool() && b.e2.type is Bool() && (cmp=="="||cmp=="≠"))))
 			return point("("~l~cmp~r~")");
 
@@ -496,7 +497,18 @@ mixin template QExpressions(){
 		if(cast(DivExp)b) op="/";
 		if(cast(PowExp)b) op="^";
 		string result;
-		if(op) result="("~x~op~y~")";
+		// An Iverson bracket in qsym's surface product guards the entire
+		// product. PSI evaluates both operands before multiplying, even
+		// when one is a Boolean. Use strict multiplication in this case.
+		if(structural && (op=="*" || op=="/") && (b.e1.type is Bool() || b.e2.type is Bool())
+				&& isNumericTy(b.type)<=NumericType.ℝ){
+			auto target=b.type is Bool()?ℕt():b.type;
+			auto kind=["","","N","Z","Q","R"][isNumericTy(target)];
+			auto lhs=coerceValue(x,b.e1.type is Bool()?ℕt():b.e1.type,target,env);
+			auto rhs=coerceValue(y,b.e2.type is Bool()?ℕt():b.e2.type,target,env);
+			if(op=="/") rhs="inv"~kind~"("~rhs~")";
+			result="mul"~kind~"("~lhs~","~rhs~")";
+		}else if(op) result="("~x~op~y~")";
 		else if(cast(IDivExp)b){
 			result=(isSubtype(b.type,ℕt())?"floorN(":"floor(")~x~"/"~y~")";
 		}else if(cast(ModExp)b){
