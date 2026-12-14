@@ -16,6 +16,25 @@ structure Program (α : Type) where
 def ret (x : Option α) : Program α := ⟨diracValue x⟩
 def reject : Program α := ⟨zeroValue⟩
 
+/-- Fixed vectors and homogeneous tuples are finite functions. A mixed
+    tuple is a product ending in a homogeneous suffix. Forming a tuple
+    requires every field to be defined, even if only one is read. -/
+abbrev Fields (n : ℕ) (α : Type) := Fin n → α
+
+private def fieldValues {α : Type} : (xs : List (Option α)) → Option (Fields xs.length α)
+  | [] => some Fin.elim0
+  | x :: xs => x.bind fun v => (fieldValues xs).map fun vs => Fin.cases v vs
+
+-- Keep the result type independent of local variables occurring in xs.
+def fields (n : ℕ) (xs : List (Option α)) (h : xs.length = n := by rfl) : Option (Fields n α) :=
+  h ▸ fieldValues xs
+
+def consField (x : Option α) (xs : Option β) : Option (α × β) :=
+  x.bind fun v => xs.map fun vs => (v, vs)
+
+def fieldAt {n : ℕ} (xs : Option (Fields n α)) (i : ℕ) (h : i < n := by decide) : Option α :=
+  xs.map fun vs => vs ⟨i, h⟩
+
 /-- A variable denotes a value, not another copy of the computation that produced it. -/
 def sample (d : Program α) (rest : α → Program β) : Program β :=
   ⟨bindValue d.run (some fun x => (rest x).run)⟩

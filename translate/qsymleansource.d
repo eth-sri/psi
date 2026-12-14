@@ -62,8 +62,39 @@ private final class SourceWriter {
     }
     string fresh() { return text("draw",++serial); }
 
+    // Use products up to the last run of equal carriers. The remaining
+    // fields form one finite function, just like a fixed vector.
+    size_t suffixStart(ITupleTy t) {
+        if(t.length < 2 || cast(VectorTy)t) return 0;
+        auto j=t.length-1;
+        auto last=carrier(t[j]);
+        while(j && carrier(t[j-1])==last) --j;
+        return j;
+    }
+    string product(ITupleTy t, string[] values) {
+        auto j=suffixStart(t);
+        auto xs=text("fields ",values.length-j," [",values[j..$].join(", "),"]");
+        foreach_reverse(v;values[0..j]) xs="consField " ~ paren(v) ~ " " ~ paren(xs);
+        return xs;
+    }
+    string projection(ITupleTy t, string v, size_t i) {
+        auto j=suffixStart(t);
+        foreach(k;0..j) {
+            if(k==i) return "Option.map Prod.fst " ~ paren(v);
+            v="Option.map Prod.snd " ~ paren(v);
+        }
+        return text("fieldAt ",paren(v)," ",i-j);
+    }
     string carrier(Expression t) {
         if(t is unit) return "Unit";
+        if(auto fields=t.isTupleTy) {
+            auto a=cast(VectorTy)t;
+            if(!fields.length && !a) return "Unit";
+            auto j=suffixStart(fields);
+            auto ty=text("(Fields ",fields.length-j," ",carrier(a?a.next:fields[j]),")");
+            foreach_reverse(i;0..j) ty=paren(carrier(fields[i]) ~ " × " ~ ty);
+            return ty;
+        }
         if(auto app=cast(CallExp)t) {
             import ast.semantic_ : isPreludeSymbol;
             if(app.isSquare && isPreludeSymbol(cast(Identifier)app.e)=="Distribution")
@@ -80,6 +111,15 @@ private final class SourceWriter {
     }
     string castValue(string v, Expression from, Expression to) {
         if (from is to || isEqual(from,to,null)) return v;
+        auto fields=from.isTupleTy, targets=to.isTupleTy;
+        if(fields && targets && fields.length==targets.length && fields.length) {
+            string[] values;
+            foreach(i;0..fields.length) {
+                visit();
+                values~=castValue(projection(fields,v,i),fields[i],targets[i]);
+            }
+            return product(targets,values);
+        }
         auto i=isNumericTy(from), j=isNumericTy(to);
         if(!i || j<i || j>NumericType.ℝ) throw unsupported(to);
         if(i==NumericType.Bool) {
@@ -136,6 +176,21 @@ private final class SourceWriter {
         return sequence(term,x,next("some " ~ x),answer);
     }
 
+    string literal(Expression e, Expression[] items, Locals env) {
+        auto fields=e.type.isTupleTy;
+        if(!fields || fields.length!=items.length) throw unsupported(e);
+        string[] values;
+        string collect(size_t i) {
+            if(i==items.length) return point(product(fields,values));
+            visit();
+            return read(items[i],env,e.type,(v){
+                values~=castValue(v,items[i].type,fields[i]);
+                return collect(i+1);
+            });
+        }
+        return collect(0);
+    }
+
     string binary(ABinaryExp b,string x,string y) {
         if(cast(AndExp)b) return "Value.and " ~ paren(x) ~ " " ~ paren(y);
         if(cast(OrExp)b) return "Value.or " ~ paren(x) ~ " " ~ paren(y);
@@ -174,6 +229,20 @@ private final class SourceWriter {
         }
         if(!isEqual(e.type,resultType,null))
             return read(e,env,resultType,(v)=>point(castValue(v,e.type,resultType)));
+        if(auto t=cast(TupleExp)e) return literal(t,t.e,env);
+        if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
+        if(auto i=cast(IndexExp)e) {
+            import std.conv : to;
+            auto fields=i.e.type.isTupleTy;
+            auto k=i.a.asIntegerConstant();
+            if(!fields || !cast(LiteralExp)i.a || !k || k.get()<0 || k.get()>=fields.length)
+                throw unsupported(i);
+            auto j=k.get().to!size_t;
+            return read(i.e,env,resultType,(v)=>point(castValue(projection(fields,v,j),fields[j],resultType)));
+        }
+        if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning)
+            if(auto t=f.e.type.isTupleTy)
+                return read(f.e,env,resultType,(v)=>point(text("some (",t.length," : ℕ)")));
         if(auto c=cast(CallExp)e) {
             auto name=isPreludeCall(c);
             if (name=="flip" || name=="bernoulli" || name=="uniform" || name=="gauss" ||
