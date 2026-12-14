@@ -33,6 +33,14 @@ def whileLoop (cond : σ → Program Bool)
     ⟨Distribution.bindValue (cond x).run (some fun b =>
       Binding.conditionalValue (some b) (step x next).run (exit x).run)⟩) init
 
+/-- A guard may itself fail. Observe its outcome before branching, and
+propagate a fault without entering the body or the exit. -/
+def whileChecked (cond : σ → Checked Bool)
+    (step : σ → (σ → Checked α) → Checked α)
+    (init : σ) (exit : σ → Checked α) : Checked α :=
+  recursiveAt (fun next x =>
+    sampleChecked (cond x) fun b => branch (some b) (step x next) (exit x)) init
+
 /-- A real-valued output uses the real integral observer, which retains
 parameter charts when a guard integrates over a continuous source. -/
 def whileLoopR (cond : σ → Program Bool)
@@ -76,7 +84,6 @@ private theorem evalIntAdd {Γ} (ξ : Env) (ρ : Binding.Env Γ)
 private theorem readCounter {n : ℕ} (v : Fin (n+1) → ℕ) :
     Tensor.getValue (some v) (some 0) = some (v ⟨0, Nat.zero_lt_succ _⟩) := by
   simp [Tensor.getValue]
-
 
 macro "psi_repeat_translation" : tactic => `(tactic| (
   simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,

@@ -482,7 +482,7 @@ private final class SourceWriter {
                     initial~=loopValue(seed,typeForDecl(d.splitFrom),ty);
                     break;
                 }
-        if(condition && !names.length) throw unsupported(block);
+        // A loop with no live locals is a kernel over the unit state.
         auto state=types.length==1 ? types[0] : tupleTy(types);
         string pack(string[] values) {
             if(!values.length) return "some ()";
@@ -515,7 +515,7 @@ private final class SourceWriter {
         if(condition) {
             auto cond=atomic(condition,before);
             if(!cond) cond=value(condition,before);
-            auto op=cond?"whileTest":resultType is ℝ()?"whileLoopR":"whileLoop";
+            auto op=cond?"whileTest":checked?"whileChecked":resultType is ℝ()?"whileLoopR":"whileLoop";
             if(!cond) cond=program(condition,before,Bool());
             head=op ~ " (fun " ~ param ~ " =>\n    " ~ indent(indent(unpack ~ cond)) ~ ")\n  (fun " ~ name;
         } else head="repeatLoop " ~ count ~ " (fun " ~ param;
@@ -533,7 +533,6 @@ private final class SourceWriter {
     }
 
     string loop(WhileExp w,Locals env,Expression resultType,Finish next) {
-        if(checked) throw unsupported(w);
         return iteration(w.bdy,env,resultType,next,w.cond,null);
     }
 
