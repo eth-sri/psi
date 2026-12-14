@@ -35,6 +35,7 @@ def export(proof, program, *args):
     output = run(PSI, *args, "--lean", proof, program)
     code = proof.read_text(encoding="utf-8")
     assert output, program
+    assert output == run(PSI, "--structural", *args, program), program
     for name in ("source", "answer"):
         body = definition(code, name).group()
         assert "BindingCertificate" not in body, body
@@ -69,6 +70,9 @@ def check(tmp):
     assert law == "1/4·δ(0)+1/2·δ(1)+1/4·δ(2)", output
     assert definition(code, "source").group().count("flip") == 2
     assert "#qsym_check_axioms reported" in code
+    before = two.read_bytes()
+    run(PSI, "--lean", two, two, error=True)
+    assert two.read_bytes() == before
     lean(proof)
     tamper(tmp / "WrongSource.lean", code, "source", r"1\s*/\s*2", "1 / 3", "translation")
     tamper(tmp / "WrongAnswer.lean", code, "answer", r"nat\s+2\b", "nat 7", "answer_eq")
@@ -103,17 +107,44 @@ def check(tmp):
     assert re.search(r"qsym_normalize\s+\(?2\s*/\s*3", conditioned)
 
     cases = [
-        ("geometricRecursion", (), ("recursive", "flip")),
-        ("qsym/geometric-while", ("--presentation",), ("whileLoop", "flip")),
-        ("add_gauss", ("--presentation",), ("gauss 1 2", "gauss 2 3")),
-        ("marginalTwoFlips", (), ("marginal", "flip")),
-        ("expectationTwoFlips", (), ("expectation", "flip")),
-        ("qsym/assert-observe", ("--success",), ("check", "observe")),
+        ("geometricRecursion", (), ("recursive", "flip"), "p[r] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[r]"),
+        ("geometricStride", ("--expectation",), ("recursive", "flip"), "𝔼[r] = 8"),
+        ("qsym/geometric-while", (), ("whileLoop", "flip"), "p[failures] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[failures]"),
+        ("whileRejectedBranch", (), ("whileTest", "observe"), "p[x] = δ(2)[x]"),
+        ("add_gauss", ("--expectation",), ("gauss 1 2", "gauss 2 3"), "𝔼[x₃] = 3"),
+        ("add_uniform", (), ("uniform 0 1",), "p[z] = max(min(1,z)-max(0,z-1),0)·λ[z]"),
+        ("scaleuniform", ("--expectation",), ("uniform",), "𝔼[y] = 1"),
+        ("marginalTwoFlips", (), ("marginal", "flip"), "p[r] = δ(1/4·δ(0)+1/2·δ(1)+1/4·δ(2))[r]"),
+        ("expectationTwoFlips", (), ("expectation", "flip"), "p[r] = δ(1)[r]"),
+        ("qsym/assert-observe", ("--success",), ("check", "observe"), "1/4·δ(5:ℝ)"),
+        ("qsym/assert-observe", ("--expectation",), ("check", "observe"), "𝔼[r|¬error] = 5\nPr[error] = 2/3"),
+        ("qsym/checked-division", ("--raw-error",), ("check", "divQ"), "1/2"),
+        ("assert", (), ("check",), "p[] = 1/3\nPr[error] = 2/3"),
+        ("tupleRet", (), ("fields",), "p[c₁,c₂] = δ(1,2)[c₁,c₂]"),
+        ("elseif", (), ("branch",), "p[x] = 1/4·δ(3)[x]+1/4·δ(2)[x]+1/2·δ(1)[x]"),
     ]
-    for name, flags, expected in cases:
-        _, code = export(tmp / "Program.lean", f"test/{name}.psi", *flags)
+    for name, flags, expected, view in cases:
+        result, code = export(tmp / "Program.lean", f"test/{name}.psi", *flags)
         source = " ".join(definition(code, "source").group().split())
         assert all(part in source for part in expected), (name, source)
+        assert result == view, (name, result)
+        assert "#qsym_check_axioms reported" in code, name
+        if "--expectation" in flags:
+            assert "#qsym_check_axioms expected" in code, name
+        if name == "geometricRecursion":
+            tamper(tmp / "WrongSeries.lean", code, "displayed", r"i\+1", "i+2", "reported")
+        if name == "add_gauss":
+            assert "#qsym_check_axioms conserved" in code
+            tamper(tmp / "WrongMean.lean", code, "average", r" := 3", " := 4", "expected")
+        print("PASS", name, *flags, flush=True)
+
+    # A rejected observation contributes no mass. It cannot justify division.
+    impossible = tmp / "Impossible.psi"
+    impossible.write_text("def main(){assert(flip(1)); observe(false); return 3;}\n")
+    output, empty = export(proof, impossible)
+    assert output == "p[r] = 0\nPr[error] = 1" and "Distribution.TotalEq source.run" in empty
+    run(PSI, "--expectation", "--lean", proof, impossible, error=True)
+    assert proof.read_text(encoding="utf-8") == empty
 
 
 if __name__ == "__main__":

@@ -6,11 +6,11 @@ import ast.declaration : FunctionDef;
 import qsym.report : Report, terminalReport, unnormalizedReport;
 import qsym.functional : FunctionSyntax, FunctionResult;
 import qsym.ir : Arena;
-import qsym.readable : readableLean;
+import qsym.observationproof : observationCertificate, SourceEmbedding;
 import qsymleansource : Source;
 import std.conv : text;
 import std.exception : enforce;
-import std.string : startsWith;
+
 
 // Named and raw views use the same observation, with or without proof export.
 string structuralView(FunctionDef fd, bool checked, bool success, bool presentation, bool expectation,
@@ -44,64 +44,12 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         if(!raw && !errorOnly && fault) shown~="\nPr[error] = " ~ law.error;
     }
     if(!path.length) return shown;
-    auto certificate=syntax.exportCertificate(arena,result);
-    auto endpoint=readableLean(arena,result);
-
-    // Keep the semantic boundary and both readable endpoints before the
-    // potentially long reconstruction of individual qsym reductions.
     enum header="import QSym\n";
-    enforce(certificate.startsWith(header),"unrecognized qsym certificate header");
-    string code=header ~ "\n/- Read source, answer and (when present) displayed together below.\n" ~
-        "   The final theorems connect these definitions through the reduction trace. -/\n" ~ import("model/PSI.lean")[header.length..$];
-    if(input.continuous) code~="\n" ~ import("model/PSIContinuous.lean");
-    if(input.recursive) code~="\n" ~ import("model/PSIRecursion.lean");
-    code~="\nnamespace QSym.PSIProof\nopen PSI\nopen scoped Distribution\n" ~
-          "attribute [local semireducible] Rat.add Rat.mul Rat.sub Rat.inv\nset_option linter.unusedVariables false\nset_option maxRecDepth 8192\n\n" ~
-          "/- PSI source, with the checker's implicit conversions. -/\n" ~ input.declarations ~
-          "\n/- The simplified qsym expression, before any terminal observation. -/\n" ~ endpoint.definition;
-    if(law.literal.length)
-        code~="\nnoncomputable def displayed : Option (Distribution.D " ~ law.leanType ~ ") :=\n  " ~ law.literal ~ "\n";
-    if(law.literal.length && checked && !success) code~="noncomputable def errorProbability : ℝ := " ~ law.error ~ "\n";
-    if(expectation) code~="noncomputable def average : ℝ := " ~ law.mean ~ "\n";
-    code~="\nend QSym.PSIProof\n\n/- qsym reduction steps -/\n" ~ certificate[header.length..$];
-    auto args=" (γ : Binding.Globals) (ξ : Env) (ρ : Binding.Env [])";
-    auto eval="(answer γ).evalDirect ξ ρ";
-    code~="\nnamespace QSym.PSIProof\nopen PSI\nset_option maxRecDepth 8192\nset_option maxHeartbeats 8000000\n" ~
-          "attribute [local semireducible] Rat.add Rat.mul Rat.sub Rat.inv\n" ~ endpoint.witness ~ "\n" ~
-          "theorem translation" ~ args ~ " :\n    " ~ input.run ~ " = (BindingCertificate.t" ~
-          text(result.reduction.input.id) ~ " γ).evalDirect ξ ρ := rfl\n\n" ~
-          "theorem sourceSound" ~ args ~ " :\n    " ~ input.run ~ " = " ~ eval ~ " := by\n" ~
-          "  rw [answer_eq]\n  exact (translation γ ξ ρ).trans ((BindingCertificate.reduction γ).soundDirect ξ ρ)\n" ~
-          "#qsym_check_axioms sourceSound\n";
-    if(law.literal.length) {
-        code~="\ntheorem reported" ~ args ~ " :\n    ";
-        if(success) {
-            code~="Distribution.TotalEq " ~ input.run ~ " displayed := by\n" ~
-                  "  rw [sourceSound γ ξ ρ]\n  unfold answer displayed\n  " ~ report.tactic ~ "\n";
-        } else if(law.mass=="0") {
-            code~="Distribution.TotalEq source.run Distribution.zeroValue ∧\n" ~
-                  "    displayed = Distribution.zeroValue ∧ errorProbability = 1 := by\n" ~
-                  "  refine ⟨?_, rfl, rfl⟩\n  rw [sourceSound γ ξ ρ]\n  unfold answer\n  qsym_collect\n";
-        } else {
-            auto outLaw=checked?"(Distribution.withFailure displayed errorProbability)":"displayed";
-            code~="Distribution." ~ report.relation ~ " source.run " ~ outLaw ~ " := by\n" ~
-                  "  rw [sourceSound γ ξ ρ]\n  unfold answer displayed" ~ (checked?" errorProbability":"") ~
-                  "\n  " ~ report.tactic ~ "\n";
-        }
-        code~="#qsym_check_axioms reported\n";
-        if(report.massTactic.length)
-            code~="\ntheorem conserved" ~ args ~ " : Distribution.massValue source.run = some 1 := by\n" ~
-                  "  rw [(reported γ ξ ρ).mass]\n  unfold displayed\n" ~
-                  "  " ~ report.massTactic ~ "\n#qsym_check_axioms conserved\n";
-        if(expectation) {
-            auto successLaw=checked?"(Distribution.bindValue source.run (some some))":"source.run";
-            code~="\ntheorem expected" ~ args ~ " :\n    Distribution.ConditionalMean " ~
-                  successLaw ~ " (" ~ law.score ~ ") average := by\n" ~
-                  "  rw [sourceSound γ ξ ρ]\n  unfold answer average\n  " ~ report.meanTactic ~ "\n" ~
-                  "#qsym_check_axioms expected\n";
-        }
-    }
-    code~="end QSym.PSIProof\n";
+    string model=import("model/PSI.lean")[header.length..$];
+    if(input.continuous) model~="\n" ~ import("model/PSIContinuous.lean");
+    if(input.recursive) model~="\n" ~ import("model/PSIRecursion.lean");
+    auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
+    auto code=observationCertificate(arena,syntax,result,report,expectation,source,checked && !success,success);
     checkAndWrite(path,code);
     return shown;
 }
@@ -126,7 +74,7 @@ private void checkAndWrite(string path,string code) {
     catch(ProcessException e)
         throw new Exception("cannot run " ~ args[0] ~ " for --lean. Build QSym in qsym/lean first. " ~ e.msg);
     if(check.status!=0) {
-        import std.string : splitLines;
+        import std.string : splitLines, startsWith;
         string message;
         foreach(line;check.output.splitLines)
             if(!line.startsWith("checked axioms for ")) message~=line ~ "\n";
