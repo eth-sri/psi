@@ -31,7 +31,13 @@ different location use `make DC=/absolute/path/to/ldc2`.
 
 ## Querying a PSI result
 
-The only inference engine on this branch is qsym. For example, the first
+Ordinary closed queries first ask qsym to observe the structurally translated
+law. The compatibility path still has PSI-side inference for cases without a
+native answer, including some array loops, parametric laws, mixtures and
+continuous transforms. Use `--structural` to check progress without that
+fallback. Neither path runs the lebesgue backend.
+
+For example, the first
 command below conditions on a red draw and gives the mean box number 5/3.
 The second keeps the evidence weight and gives 5/6.
 
@@ -101,26 +107,32 @@ laws. For example, `--plot=[-2:2] --plot-file=plot.eps` writes an EPS file.
 ## Inspecting a translation
 
 ```sh
-./psi --emit-qsym test/qsym/retry.psi
-./psi --lean Retry.lean test/qsym/retry.psi
+./psi --structural --emit-qsym test/whileCoinGuard.psi
+./psi --structural --presentation test/whileCoinGuard.psi
+(cd qsym/lean && lake build QSym)
+./psi --lean Coin.lean --expectation test/whileCoinGuard.psi
+(cd qsym/lean && lake env lean ../../Coin.lean)
 ./psi --help
 ```
 
-`--emit-qsym` type-checks and prints the generated term, including its fixed
-points. `--lean` also exports the qsym simplification certificate. The theorem
-relates the emitted expression to the simplified term printed with
-`--presentation`. Its imports come from the Lean project at `qsym/lean`.
-The ordinary display collects final concrete atoms using rational weights.
-It can also use solved masses for constant, Boolean and unit results.
-This final observation is separate from the certificate. A partial test
-inside a program can distinguish an absent atom from a zero-weight atom.
-For this reason the display step leaves the underlying term intact.
+`--emit-qsym` type-checks and prints the generated term, including fixed
+points. `--structural` disables the compatibility query implementation and
+whole-program translation shortcuts. A residual sum, integral or fixed
+point can remain when the observer cannot simplify it.
+
+`--lean FILE` implies `--structural`. It translates the checked PSI source
+into a separate Lean embedding, exports the qsym reduction and checks the
+resulting proof with Lean before replacing FILE. A source construct outside
+the embedding or a failed proof causes an error. Use `--lean-qsym FILE` for
+the older, translation-only certificate, which needs separate Lean checking.
+See [reading the proofs](docs/qsym-lean.md) for the exact claims and limits.
 
 For a nullary entry, `--success` projects a distribution on successful values
 and `--error-mass` computes the mass on explicit failures. Both views support
-`--emit-qsym` and `--lean`. Use `--outcomes` for the unnormalized tagged law.
-The default names the output coordinates and reports errors separately. Diverging executions and failed observations
-contribute zero mass. A failed assertion contributes an error outcome.
+`--emit-qsym` and `--lean-qsym`. The source proof supports `--success` and
+`--raw-error`, which is a probability after conditioning. Use `--outcomes`
+for the unnormalized tagged law. A failed observation or divergent execution
+contributes zero mass. A failed assertion contributes an error outcome.
 
 The capitalized source queries `Expectation(x)` and `Marginal(x)` inspect
 the distribution at the query's program point. For example,
@@ -152,7 +164,12 @@ regression programs against their expected masses and moments.
 `make test-cli` runs the compatibility, format and simulation checks.
 `make test-closed` checks the source annotations, starting with the original
 `test/` programs and then `test/qsym/`. To check individual cases, run
-`python3 test/closed_forms.py test/expectationTwoFlips.psi test/marginalTwoFlips.psi`.
+`./test/runtests --jobs=2 test/expectationTwoFlips.psi test/marginalTwoFlips.psi`.
+Use `--color=auto`, `--color=always` or `--no-color`. Worker output is ordered.
+Run `./test/runtests --jobs=4 --bad --structural` to apply the same checks
+without the compatibility fallback. This audit currently has failures.
+After building QSym, `make test-source-proof` exercises full exports and
+checks that changing the source or reported answer invalidates the proof.
 
 Put the exact `--raw` result after the return statement, for example
 `return x; // expected: 1/2·δ(0)[x]+1/2·δ(1)[x]`. Before updating an old
