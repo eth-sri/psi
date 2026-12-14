@@ -1,0 +1,5 @@
+def main() {
+    heads := 0;
+    for i in [1..4) { heads += flip(1/2); }
+    return heads; // expected: 1/8·δ(0)[heads]+3/8·δ(1)[heads]+3/8·δ(2)[heads]+1/8·δ(3)[heads]
+}

@@ -53,6 +53,20 @@ def evaluated (x : Option α) : Program α := assign x fun v => ret (some v)
 def branch (p : Option Bool) (yes no : Program α) : Program α :=
   ⟨Binding.conditionalValue p yes.run no.run⟩
 
+/-- A literal test can make the continuation unreachable, even when that
+continuation would have required error markers. Prove the actual test in
+Lean and allow an arbitrary interpretation of the unused arm. -/
+def literalBranch (p : Option Bool) (taken : Bool) (live : Program α)
+    (_h : p = some taken := by decide) : Program α := live
+
+theorem literalBranch_eq (p : Option Bool) (taken : Bool) (live dead : Program α)
+    (h : p = some taken) :
+    literalBranch p taken live h =
+      (if taken then branch p live dead else branch p dead live) := by
+  subst p
+  cases live
+  cases taken <;> rfl
+
 def verifyTrue (p : Option Bool) (rest : Program α) (_h : p = some true := by decide) := rest
 
 def observe (p : Option Bool) (rest : Program α) : Program α :=
@@ -114,6 +128,36 @@ def eqZ (x y : Option ℤ) := Value.not (nonzeroZ (subZ x y))
 def eqQ (x y : Option ℚ) := Value.not (nonzeroQ (subQ x y))
 def eqR (x y : Option ℝ) := Value.not (nonzeroR (subR x y))
 
+/-- The real logarithm in the checked prelude first asserts strict
+    positivity and then evaluates the primitive on its admissible domain. -/
+def checkedLog (value : Option ℝ) : Checked ℝ :=
+  assign value fun x =>
+  assign (Value.lt (realOfNat (bit (some false))) (some x)) fun positive =>
+  check (some positive) (draw (ret (Functions.logR.apply (some x))))
+
+/-- The Poisson sampler checks the rate, then chooses a natural count.
+    Its factorial is Γ(n+1), evaluated as a partial operation. -/
+def poisson (rate : Option ℝ) : Checked ℕ :=
+  assign rate fun r =>
+  assign (Value.le (realOfNat (bit (some false))) (some r)) fun valid =>
+  check (some valid) <| draw ⟨sumNatValue (some fun n =>
+    let numerator := mulR (Functions.expR.apply (negR (some r)))
+      (Functions.powRN.apply (some r) (some n))
+    let factorial := Functions.gammaR.apply (realOfNat (addN (some 1) (some n)))
+    scaleValue (divR numerator factorial) (diracValue (some n)))⟩
+
+/-- Number of failures before the first success. The checked prelude
+    evaluates its probability once and requires 0 < p ≤ 1. -/
+def geometric (probability : Option ℝ) : Checked ℕ :=
+  assign probability fun p =>
+  let valid := assign (Value.lt (realOfNat (bit (some false))) (some p)) fun positive =>
+    assign (Value.le (some p) (realOfNat (bit (some true)))) fun bounded =>
+    ok (Value.and (some positive) (some bounded))
+  sampleChecked valid fun accepted => check (some accepted) <|
+    draw ⟨sumNatValue (some fun n =>
+      let failure := subR (some ((1 : ℤ) : ℝ)) (some p)
+      scaleValue (mulR (some p) (Functions.powRN.apply failure (some n))) (diracValue (some n)))⟩
+
 /-- The discrete uniform prelude evaluates the size of the interval, checks
     it is nonempty, then samples a counting measure restricted to that same
     interval. The endpoints and every comparison remain in the model. -/
@@ -153,6 +197,32 @@ def expectation (d : Program α) (convert : Option α → Option ℝ) : Program 
 
 def expectationReal (d : Program ℝ) : Program ℝ :=
   sampleReal d fun _ => ret (mean d)
+
+/-- A checked expectation averages only successful outcomes of the joint
+    distribution. Executing the argument in the caller still propagates
+    its failures, rejections and nontermination. -/
+def checkedMean (joint : Checked ℝ) : Option ℝ :=
+  joint.run.bind fun markers =>
+    let d := (successesReal ⟨some markers⟩).run
+    divR (massValue (weightValue (some some) d)) (massValue d)
+
+def expectationChecked (d : Checked α) (convert : Option α → Option ℝ) : Checked ℝ :=
+  sampleChecked d fun _ => ok (checkedMean (sampleChecked d fun x => ok (convert (some x))))
+
+def expectationCheckedReal (d : Checked ℝ) : Checked ℝ :=
+  sampleChecked d fun _ => ok (checkedMean d)
+
+/-- A scope reaching a terminal expectation has two interpretations.
+First take the distribution of the argument over all visits. Then return
+its mean on each actual visit, retaining the effects of evaluating the
+argument. Both interpretations execute the same source prefix. -/
+def expectationAt (scope : (Program ℝ → (Program ℝ → Program ℝ) → Program ℝ) → Program ℝ) : Program ℝ :=
+  let joint := scope fun argument _ => argument
+  scope fun _ evaluate => evaluate (ret (mean joint))
+
+def expectationAtChecked (scope : (Checked ℝ → (Checked ℝ → Checked ℝ) → Checked ℝ) → Checked ℝ) : Checked ℝ :=
+  let joint := scope fun argument _ => argument
+  scope fun _ evaluate => evaluate (ok (checkedMean joint))
 
 end
 end QSym.PSI

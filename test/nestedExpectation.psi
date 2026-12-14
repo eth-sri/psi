@@ -1,6 +1,6 @@
-// skipped
-// this does not work anymore
-// TODO: Update once higher-order inference is in.
+// In call-by-value semantics foo receives a realized argument. Its
+// expectation is taken inside foo. The legacy annotation takes the
+// expectation over the caller's draw and gave 3·δ(0)[-3·r₁+1].
 
 def foo(x){
     return Expectation(x);
@@ -12,5 +12,5 @@ def bar(y){
 
 
 def main(){
-    return bar(flip(1/3)); // expected: 3·δ(0)[-3·r₁+1]
+    return bar(flip(1/3)); // expected: 2/3·δ(0)[r]+1/3·δ(1)[r]
 }

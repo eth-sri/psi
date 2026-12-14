@@ -2,3 +2,4 @@ def main(){
     x := poisson(2);
     return x; // expected: ∑(i:ℕ). exp(-2)·2^i/i!·δ(i)[x]
 }
+// qsym expectation: 2

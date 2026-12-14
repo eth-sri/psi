@@ -45,6 +45,7 @@ def compare(name, axis, operations, markers=False, mean=False):
 
 
 compare("whileBiasedWalk", "x", ["μ₀", "addD("], mean=True)
+compare("whileSharedStart", "near", ["μ₀", "sumD("], markers=True)
 compare("whileEarlyReturn", "odd", ["μ₀", "addD("])
 compare("whileObservedSteps", "x", ["μ₀", "zeroD("], markers=True)
 compare("walkObservedRetry", "r", ["μ₀", "zeroD("], markers=True)
@@ -60,3 +61,10 @@ compare("shortcut", "y", ["sumD(", "bindD("], markers=True)
 compare("divbyzero2", "", ["sumD(", "bindD("], markers=True)
 compare("multiret2", "r", ["sumD(", "bindD("], markers=True)
 compare("uniformint_nested", "b", ["sumD(", "bindD("], markers=True)
+
+compare("fibonacci", "r", ["μ₀", " sub ", "bindD("])
+compare("fibonacciChecked", "r", ["μ₀", " sub ", "bindD(", "zeroD("], markers=True)
+compare("geometricPGF", "r", ["sumD(", "weightD("], markers=True)
+compare("geometricThirdMoment", "r", ["sumD(", "weightD("], markers=True)
+compare("gaussExpectation", "r", ["lebesgueD(", "massD(", "bindD("])
+compare("gauss_moments2", "r", ["lebesgueD(", "massD(", "bindD("])

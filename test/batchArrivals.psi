@@ -2,3 +2,4 @@
 def main(){
     return 3*poisson(4)+5; // expected: ∑(i:ℕ). exp(-4)·4^i/i!·δ(5+3·i)[r]
 }
+// qsym expectation: 17

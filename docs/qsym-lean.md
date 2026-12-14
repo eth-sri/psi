@@ -86,13 +86,78 @@ probability one by convention. The empty law is checked separately.
 A marginal returned as a value retains the outer Dirac. Only the outer
 distribution is normalized.
 
+## Natural recursion and dependent results
+
+The two Fibonacci examples below have the same distribution. In
+`fibonacci.psi` the false branch of `n≤1` proves that both differences
+are natural. In `fibonacciChecked.psi` the explicit `sub` retains its
+runtime failure check. Compare their source definitions and their qsym inputs.
+
+```sh
+./psi --emit-qsym test/fibonacci.psi
+./psi --lean Fib.lean test/fibonacci.psi
+./psi --lean Checked.lean test/fibonacciChecked.psi
+./test/runtests --jobs=2 --timeout=300 --lean=build/proofs \
+  test/recursiveCoinTree.psi test/recursiveArgument.psi test/qsym/union-*.psi
+```
+
+PSI translates recursion to a distribution kernel. For a concrete input,
+qsym can prove that a row of the successive approximations becomes constant
+by using previously established rows. The replay checks each substitution
+and its stabilization argument. It shares the proof for a repeated input.
+Each sample of the resulting distribution is still a fresh draw. This handles
+branching and nested calls when the reachable dependencies can be resolved.
+Cycles need another argument, such as the finite absorption rules.
+
+For a dependent union, the checker supplies a witness for each hidden
+natural index. The translator pairs each witness with its payload. The
+[source model](../model/PSIUnion.lean) models dependent rows and preserves
+the order in which elements are evaluated. See `test/qsym/union-product.psi`
+for a length with two hidden factors and `test/qsym/union-initializer.psi`
+for an initializer whose failure must be preserved when reading the length.
+
+For a checked program, `--error-mass` asks for the unnormalized error weight.
+Its proof starts from the joint law. The default `--raw-error` query reports
+the error fraction. See [benchmark certificates](benchmark-proofs.md) for
+the per-query files and replay commands.
+
+## Open entries
+
+For `./psi --lean Equal.lean test/parameterized2.psi`, the source reads
+the two real inputs from `ξ.real 0` and `ξ.real 1`. The theorem quantifies
+over that environment. A guarded point requires both a defined test and a
+unit-mass live branch. The inactive branch has zero mass and receives error
+probability one under PSI's zero-evidence convention. `--presentation`
+instead exports the entire function before applying any arguments.
+
+Named placeholders are extra real parameters in sorted order before the
+declared arguments. A helper can close over these parameters. In
+`test/typeAnnotation.psi`, inspect the separate point expression in
+`Atom.answer`. Its Dirac measure is the `displayed` endpoint. The
+`reported` theorem proves normalization for the main entry and equality
+on total tests for unnormalized queries such as `test/sum.psi`.
+
+A local helper is a lexical Lean binding. In `test/closureCapture.psi`,
+the helper sees the original coin even after a new binding shadows it.
+For a literal branch with unreachable code, `literalBranch` requires Lean
+to check the selected Boolean. Its companion theorem proves agreement with
+the ordinary branch for every choice of the unused arm.
+
+A helper's ordinary parameters are values when its body runs. For example,
+`test/nestedExpectation.psi` passes a sampled coin through two calls. The
+inner expectation of the realized value returns that value. Averaging over
+the caller's draw would yield a different distribution. The test preserves
+the old Lebesgue answer in a comment for review.
+
 ## Current boundary
 
-The embedding handles a subset of closed, checked entries. Examples include
+The embedding handles a subset of checked PSI entries with scalar or no arguments. Examples include
 finite discrete draws including bounded integer intervals, sharing, branches,
 function calls with explicit arguments, tuples, direct
-Gaussian scores, constant-bound small repeats, while loops and simple
-recursion. Some higher-order, symbolic, array, inspection and observation
+Gaussian scores, bounded repeats, [constant integer ranges](../model/PSIRange.lean),
+while loops, recursion, and unions with natural witnesses and vector
+payloads. General dependent types, runtime-dependent ranges and arbitrary
+symbolic recursion lie outside this fragment. Some higher-order, symbolic, array, inspection and observation
 constructs still lack a source bridge. An unsupported request fails explicitly.
 `--lean-qsym FILE` exports the older qsym-only certificate and needs separate
 checking. It gives no PSI source theorem.

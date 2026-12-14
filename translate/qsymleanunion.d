@@ -1,0 +1,205 @@
+// Written in the D programming language
+// License: http://www.boost.org/LICENSE_1_0.txt, Boost License 1.0
+module qsymleanunion;
+
+// The source embedding gets its witnesses from PSI's checked types and
+// declarations. No qsym expressions or simplifier results are involved.
+mixin template LeanUnions() {
+    import ast.expression, ast.declaration, ast.type;
+    import ast.semantic_ : isPreludeSymbol;
+    import std.array : join;
+    import std.conv : text;
+
+    bool unions;
+
+    string unionCarrier(Expression t, Id[] bound=null) {
+        unions=true;
+        if(auto u=cast(UnionTy)t) {
+            if(isNumericTy(u.dom)!=NumericType.ℕt) throw unsupported(u);
+            return "(Packed " ~ unionCarrier(u.cod,bound~u.name) ~ ")";
+        }
+        if(auto a=cast(ArrayTy)t) return "(Row " ~ unionCarrier(a.next,bound) ~ ")";
+        if(auto v=cast(VectorTy)t) {
+            if(auto fields=t.isTupleTy)
+                return text("(Fields ",fields.length," ",unionCarrier(v.next,bound),")");
+            return "(Row " ~ unionCarrier(v.next,bound) ~ ")";
+        }
+        if(auto tuple=cast(TupleTy)t) if(bound.length && tuple.types.length) {
+            string[] components;
+            foreach(field;tuple.types) components~=unionCarrier(field,bound);
+            size_t i=components.length-1;
+            while(i && components[i-1]==components[i]) --i;
+            auto name=text("(Fields ",components.length-i," ",components[i],")");
+            foreach_reverse(u;components[0..i]) name=paren(u ~ " × " ~ name);
+            return name;
+        }
+        return carrier(t);
+    }
+
+    string witnessValue(Expression e, Locals env) {
+        if(auto n=e.asIntegerConstant()) return text("some (",n.get()," : ℕ)");
+        if(auto v=atomic(e,env)) return v;
+        if(auto b=cast(ABinaryExp)e) {
+            auto op=cast(AddExp)b?"addN":cast(MulExp)b?"mulN":cast(PowExp)b?"Functions.powNN.apply":null;
+            if(op) return op ~ " " ~ paren(witnessValue(b.e1,env)) ~ " " ~ paren(witnessValue(b.e2,env));
+        }
+        throw unsupported(e);
+    }
+
+    string openLocals(string name, VarDecl[] witnesses, Expression[] opened, ref Locals env) {
+        foreach(i,w;witnesses) {
+            unions=true;
+            env[w]=name ~ ".1";
+            if(cast(UnionTy)opened[i]) name=paren("unpackMember " ~ name);
+        }
+        return name;
+    }
+
+    string openValue(OpenExp o, Locals env, Expression answer, Then next) {
+        unions=true;
+        return read(o.e,env,answer,(string v) {
+            foreach(i,w;o.witnesses) if(cast(UnionTy)o.opened[i])
+                v="Option.map unpackMember " ~ paren(v);
+            return next(v);
+        });
+    }
+
+    // A square natural parameter represents the length inferred by PSI.
+    // Open the actual argument first when that length reads its witness.
+    string indexedApplication(CallExp c, Locals env, Expression answer) {
+        auto inst=cast(CallExp)c.e;
+        if(!inst || !inst.isSquare || c.isSquare) return null;
+        auto id=cast(Identifier)inst.e;
+        auto outer=id && id.meaning?cast(FunctionDef)id.meaning.canonicalSource:null;
+        if(!outer || !outer.isSquare || outer.params.length!=1 || outer.params[0].vtype !is ℕt() ||
+           !outer.body_ || outer.body_.s.length!=1 || outer.capturedDecls.length || outer.context) return null;
+        auto ret=cast(ReturnExp)outer.body_.s[0];
+        auto lambda=ret?cast(LambdaExp)ret.e:null;
+        auto fd=lambda?lambda.fd:null;
+        if(!fd || !fd.body_ || fd.isTuple || fd.params.length!=1 || !cast(VectorTy)fd.params[0].vtype)
+            return null;
+        auto input=c.arg;
+        while(auto l=cast(LetExp)input) {
+            auto arg=l.isForward(true);
+            if(!arg) break;
+            input=arg;
+        }
+        auto v=cast(VectorTy)input.type;
+        if(!v) return null;
+        bool dynamic;
+        foreach(x;v.num.freeIdentifiers) if(x.meaning && isUnionWitness(x.meaning)) dynamic=true;
+        if(!dynamic) return null;
+        unions=true;
+        auto name=local(outer.getName,"call");
+        if(outer !in functions) {
+            functions[outer]=name;
+            auto n=outer.params[0], x=fd.params[0];
+            Locals inner;
+            inner[n]=local(n.getName);
+            inner[x]=local(x.getName);
+            auto previous=current;
+            current=fd;
+            scope(exit) current=previous;
+            auto body=statements(fd.body_.s,inner,fd.ret,(Locals _){
+                if(fd.ret is unit) return point("some ()");
+                throw unsupported(fd);
+            });
+            helpers~=name ~ " ("
+                ~ inner[n] ~ " : ℕ) (" ~ inner[x] ~ " : " ~ unionCarrier(x.vtype,[n.getId]) ~ ") : "
+                ~ (checked?"Checked ":"Program ") ~ carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
+        }
+        string apply(string row,Locals scope_) {
+            return read(inst.arg,scope_,answer,(size)=>"assign " ~ paren(size) ~ " fun index =>\n"
+                ~ "assign " ~ paren(row) ~ " (" ~ name ~ " index)");
+        }
+        if(auto opening=cast(OpenExp)input) {
+            auto variable=fresh();
+            auto inner=env.dup;
+            auto row=openLocals(variable,opening.witnesses,opening.opened,inner);
+            return read(opening.e,env,answer,(value)=>"assign " ~ paren(value) ~ " fun " ~ variable
+                ~ " =>\n" ~ apply("some " ~ row,inner));
+        }
+        return read(input,env,answer,(value)=>apply(value,env));
+    }
+
+    string packedArgument(Expression e, UnionTy target, Locals env, Expression answer, Then next) {
+        unions=true;
+        Expression member=target;
+        string[] indices;
+        Id[] bound;
+        Expression payload=target;
+        while(auto u=cast(UnionTy)member) {
+            auto ty=cast(UnionTy)payload;
+            if(!ty || isNumericTy(u.dom)!=NumericType.ℕt) throw unsupported(u);
+            UnionTy relabeled;
+            auto w=unionWitness(e.type,u,relabeled,null,statedType(e));
+            if(!w) throw unsupported(e);
+            indices~=witnessValue(w,env);
+            member=relabeled.cod.substitute(relabeled.name,w);
+            bound~=ty.name;
+            payload=ty.cod;
+        }
+        return memberArgument(e,payload,bound,env,answer,(string v) {
+            foreach_reverse(w;indices) v="packMember " ~ paren(w) ~ " " ~ paren(v);
+            return next(v);
+        });
+    }
+
+    string rowConstructor(Expression e,Expression element,Locals env,Expression answer,Then next) {
+        auto row=cast(CallExp)e;
+        if(!row) return null;
+        auto f=row.e;
+        if(auto inst=cast(CallExp)f) if(inst.isSquare) f=inst.e;
+        if(isPreludeSymbol(cast(Identifier)f)!="vector") return null;
+        auto args=cast(TupleExp)row.arg;
+        if(!args || args.e.length!=2) throw unsupported(e);
+        unions=true;
+        return read(args.e[0],env,answer,(n)=>read(args.e[1],env,answer,(item)=>
+            next("repeatRow " ~ paren(castValue(n,args.e[0].type,ℕt())) ~ " " ~
+                 paren(castValue(item,args.e[1].type,element)))));
+    }
+
+    // Array types and vectors of hidden length use the same finite lookup.
+    string rowValue(Expression e,Expression element,Locals env,Expression answer,Then next) {
+        if(auto row=rowConstructor(e,element,env,answer,next)) return row;
+        if(auto literal=cast(VectorExp)e) {
+            unions=true;
+            string collect(size_t i,string[] items) {
+                if(i==literal.e.length) return next("rowLiteral [" ~ items.join(", ") ~ "]");
+                auto x=literal.e[i];
+                return argument(x,element,env,answer,(item)=>collect(i+1,items~item));
+            }
+            return collect(0,null);
+        }
+        return null;
+    }
+
+    string materialize(string computation, Expression result) {
+        auto fields=result.isTupleTy;
+        auto row=fresh();
+        string[] entries;
+        foreach(i;0..fields.length) {
+            visit();
+            entries~=text("rowEntry ",row," ",i);
+        }
+        return sequence(computation,row,point(product(fields,entries)),result);
+    }
+
+    string memberArgument(Expression e,Expression payload,Id[] bound,Locals env,Expression answer,Then next) {
+        if(auto l=cast(LetExp)e) if(auto src=l.isForward(true))
+            return memberArgument(src,payload,bound,env,answer,next);
+        if(auto v=cast(VectorTy)payload) if(v.num.hasAnyFreeVar(bound)) {
+            if(auto row=rowValue(e,v.next,env,answer,next)) return row;
+            return read(e,env,answer,next);
+        }
+        if(auto tuple=cast(TupleExp)e) if(auto fields=payload.isTupleTy) {
+            if(fields.length!=tuple.e.length) throw unsupported(e);
+            string collect(size_t i,string[] items) {
+                if(i==fields.length) return next(product(fields,items));
+                return memberArgument(tuple.e[i],fields[i],bound,env,answer,(item)=>collect(i+1,items~item));
+            }
+            return collect(0,null);
+        }
+        return argument(e,payload,env,answer,next);
+    }
+}

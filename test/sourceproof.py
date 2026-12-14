@@ -82,7 +82,7 @@ def check(tmp):
     # A failed request must preserve a previous export and must never downgrade
     # the requested guarantee to the translation-only --lean-qsym certificate.
     for args in [("--nocheck", two), ("--lean-qsym", proof, two),
-                 ("test/parameterized.psi",)]:
+                 ("test/concat.psi",)]:
         message = run(PSI, "--lean", proof, *args, error=True)
         assert "--lean" in message or "Lean export" in message, message
         assert proof.read_text(encoding="utf-8") == code
@@ -97,6 +97,11 @@ def check(tmp):
     raw, exact = export(tmp / "Exact.lean", two, "--presentation")
     assert raw == run(PSI, "--presentation", two)
     assert "theorem reported " not in exact
+
+    # The presentation is still a function, with no artificial Env argument.
+    raw, exact = export(tmp / "Function.lean", "test/parameterized2.psi", "--presentation")
+    assert raw == run(PSI, "--presentation", "test/parameterized2.psi")
+    assert "→ Program Unit" in definition(exact, "source").group()
 
     for flags in [(), ("--nonormalize",)]:
         err, report = export(tmp / "NoFailure.lean", "test/expectationTwoFlips.psi", "--raw-error", *flags)
@@ -131,6 +136,42 @@ def check(tmp):
     assert "#qsym_check_axioms expected" in code and "#qsym_check_axioms reported" in code
 
     cases = [
+        ("monotoneZeroScale", (), ("checkedLog", "uniform"), "p[r] = 0\nPr[error] = 1"),
+        ("powerCancel", (), ("powerR", "isIntR", "check"), "p[r] = δ(4)[r]"),
+        ("qsym/uniform-floor-zero", (), ("floorR", "nonzeroZ", "check"), "p[r] = 0\nPr[error] = 1"),
+        ("sum", (), ("ξ.real 0", "ξ.real 1", "+ᵣ"), "p[r|a,b] = δ(a+b)[r]"),
+        ("product", (), ("ξ.real 0", "ξ.real 1", "*ᵣ"), "p[r|a,b] = δ(a·b)[r]"),
+        ("typeAnnotation", (), ("hole_y", "hole_z"), "p[x] = δ(y+z)[x]"),
+        ("qsym/query-parameter", (), ("call_mean", "flip"), "p[r] = 2/3·δ(1/2)[r]+1/3·δ(3/2)[r]"),
+        ("parameterized", (), ("ξ.real 0", "ξ.real 1", "eqR", "observe"),
+         "p[arg1',arg2'|arg1,arg2] = [arg1=arg2]·δ(arg1)[arg1']·δ(arg2)[arg2']\nPr[error|arg1,arg2] = [arg1≠arg2]"),
+        ("parameterized2", (), ("ξ.real 0", "ξ.real 1", "branch", "observe"),
+         "p[|arg1,arg2] = [arg1=arg2]\nPr[error|arg1,arg2] = [arg1≠arg2]"),
+        ("parameterized3", (), ("ξ.real 0", "ξ.real 1", "branch", "observe"),
+         "p[|arg1,arg2] = 1"),
+        ("zeroweightobs", (), ("gauss", "eqR", "observe"), "p[x] = 0\nPr[error] = 1"),
+        ("gaussExpectation", (), ("expectationAt", "gauss"), "p[r] = δ(1398/89)[r]"),
+        ("gauss_moments2", (), ("expectationAt", "gauss"), "p[r] = δ(1)[r]"),
+        ("gauss_moments3", (), ("expectationAt", "gauss"), "p[r] = δ(15)[r]"),
+        ("poisson", ("--expectation",), ("poisson",), "𝔼[x] = 2"),
+        ("batchArrivals", ("--expectation",), ("poisson", "*ₙ", "+ₙ"), "𝔼[r] = 17"),
+        ("degpoisson", ("--expectation",), ("poisson",), "𝔼[r] = 0"),
+        ("qsym/union-pair", (), ("packMember", "rowLiteral"), "p[r] = δ(4)[r]"),
+        ("qsym/union-bool", (), ("flip", "unpackMember", "rowIndex"), "p[r] = δ(1)[r]"),
+        ("closure1", (), ("literalBranch", "foo"), "p[r] = δ(5)[r]"),
+        ("closureCapture", (), ("local_", "flip", "«psi_y»"),
+         "p[r] = 1/4·δ(2)[r]+1/4·δ(1)[r]+1/2·δ(3)[r]"),
+        ("parameterShadowsLocalVariable", (), ("uniform", "foo"), "p[r] = [0≤r∧r≤1]·λ[r]"),
+        ("localTypeGeneric", (), ("«psi_T»", "«call_ident»"), "p[r] = δ(2)[r]"),
+        ("nestedExpectation", (), ("flip", "«call_bar»"), "p[r] = 2/3·δ(0)[r]+1/3·δ(1)[r]"),
+        ("fibonacci", (), ("call_fib",), "p[r] = δ(55)[r]"),
+        ("fibonacciChecked", (), ("call_fib",), "p[r] = δ(55)[r]"),
+        ("walkObservedRetry", ("--error-mass",), ("call_draw",), "1/13"),
+        ("forStep", (), ("forRange", "step := (-1)", "rightOpen := false"), "p[r] = δ(34)[r]"),
+        ("forLoop", (), ("forRange (range 1 10)", "psi_j"), "p[i] = δ(45)[i]"),
+        ("geometricLaw", ("--expectation",), ("geometric",), "𝔼[r] = 1"),
+        ("geometricPGF", (), ("geometric", "expectationChecked"), "p[r] = δ(1/3)[r]"),
+        ("geometricThirdMoment", (), ("geometric", "expectationChecked"), "p[r] = δ(26)[r]"),
         ("geometricRecursion", (), ("recursive", "flip"), "p[r] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[r]"),
         ("geometricStride", ("--expectation",), ("recursive", "flip"), "𝔼[r] = 8"),
         ("qsym/geometric-while", (), ("whileLoop", "flip"), "p[failures] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[failures]"),
@@ -169,6 +210,12 @@ def check(tmp):
         ("assert", (), ("check",), "p[] = 1/3\nPr[error] = 2/3"),
         ("tupleRet", (), ("call_b",), "p[c₁,c₂] = δ(1)[c₁]·δ(2)[c₂]"),
         ("elseif", (), ("branch",), "p[x] = 1/4·δ(3)[x]+1/4·δ(2)[x]+1/2·δ(1)[x]"),
+        ("degcauchy", (), ("cauchy", "toReal"), "p[r] = δ(367/50)[r]"),
+        ("degchisquared", (), ("chiSquared",), "p[r] = δ(0)[r]"),
+        ("deggamma", ("--expectation",), ("gamma",), "𝔼[r] = 0"),
+        ("gammaInvalid", (), ("gamma",), "p[r] = 0\nPr[error] = 1"),
+        ("degrayleigh", (), ("rayleigh",), "p[r] = δ(0)[r]"),
+        ("degstudentT", (), ("studentT",), "p[r] = δ(0)[r]"),
     ]
     for name, flags, expected, view in cases:
         result, code = export(tmp / "Program.lean", f"test/{name}.psi", *flags)
@@ -178,6 +225,9 @@ def check(tmp):
         assert "#qsym_check_axioms reported" in code, name
         if "--expectation" in flags:
             assert "#qsym_check_axioms expected" in code, name
+        if name == "fibonacci":
+            assert code.count("Functions.subN.apply") >= 2
+            tamper(tmp / "WrongFib.lean", code, "source", r"10 : ℕ", "11 : ℕ", "translation")
         if name == "whileCoinGuard":
             assert "Probe.BindingCertificate.reduction" in code
             if "--expectation" in flags:
@@ -194,6 +244,18 @@ def check(tmp):
             assert "#qsym_check_axioms conserved" in code
             tamper(tmp / "WrongMean.lean", code, "average", r" := 3", " := 4", "expected")
         print("PASS", name, *flags, flush=True)
+
+    holes = tmp / "Holes.psi"
+    holes.write_text("def readY():ℝ ⇒ ?y;\ndef main() ⇒ ?z+readY();\n")
+    result, code = export(proof, holes)
+    assert result == "p[r] = δ(y+z)[r]"
+    assert "let «call_readY»" in code and "#qsym_check_axioms reported" in code
+    tamper(tmp / "WrongAtom.lean", code, "displayed", r"Distribution.diracValue .*",
+           "(Distribution.zeroValue : Option (Distribution.D ℝ))", "reported")
+
+    result, code = export(proof, "test/piecewiseAssertion.psi", "--raw-error")
+    assert result == "1/2"
+    assert "#qsym_check_axioms reportedError" in code
 
     # Check a scalar integral independently of any density calculation.
     product = tmp / "Product.psi"

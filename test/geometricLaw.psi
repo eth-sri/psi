@@ -1,0 +1,2 @@
+def main() ⇒ geometric(1/2); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i)[r]
+// qsym expectation: 1

@@ -43,10 +43,12 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
 		"--success and --error-mass require a nullary entry function");
 	auto compiler=new Translator;
-	auto term=compiler.translate(entry,cmd.successOnly,cmd.errorOnly,cmd.stages);
+	// Source certificates start at the whole law. Its unnormalized error
+	// observation is the same projection as the standalone scalar query.
+	auto term=compiler.translate(entry,cmd.successOnly,cmd.errorOnly && !cmd.sourceProof,cmd.stages);
 	import qsymleansource : Source, leanSource;
 	Source input;
-	if(cmd.sourceProof) input=leanSource(entry,compiler.hasOutcomeMarkers,cmd.successOnly);
+	if(cmd.sourceProof) input=leanSource(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation);
 	auto session=Session.open();
 	FunctionSyntax syntax;
 	syntax.integration=cmd.integration;
@@ -61,7 +63,8 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 	bool terminal=!cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages &&
 		!cmd.successOnly && !cmd.presentation;
 	string[string] aliases;
-	if(terminal) term=applyArguments(syntax,term,entry,compiler,aliases);
+	if(terminal || cmd.sourceProof && !cmd.presentation && !cmd.successOnly && !cmd.errorOnly)
+		term=applyArguments(syntax,term,entry,compiler,aliases);
 	auto options=Options(DensityMode.preserve,cmd.leanPath.length!=0);
 	auto result=syntax.run(session.arena,term,[],options);
 	checkArguments(syntax,aliases);
@@ -79,8 +82,8 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 	if(cmd.sourceProof || !cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages && !cmd.formats.active()){
 		import qsymlean : structuralView;
 		auto named=namedSyntax(syntax,aliases);
-		writeln(structuralView(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,cmd.expectation,cmd.raw,cmd.rawError,
-			session.arena,named,result,input,cmd.leanPath,cmd.pmf,cmd.cdf,cmd.noNormalize));
+		writeln(structuralView(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,cmd.expectation,cmd.raw,cmd.rawError||cmd.errorOnly,
+			session.arena,named,result,input,cmd.leanPath,cmd.pmf,cmd.cdf,cmd.noNormalize||cmd.errorOnly));
 		return;
 	}
 	if(cmd.leanPath.length) file.write(cmd.leanPath,syntax.exportCertificate(session.arena,result));
@@ -208,7 +211,7 @@ int main(string[] args){
 				(!cmd.leanPath.length||cmd.sourceProof)&&!cmd.successOnly&&!cmd.presentation,
 				"choose a PSI result query or a qsym translation view");
 		if(cmd.sourceProof) enforce(!cmd.cdf&&!cmd.samples,
-			"--lean supports the distribution, --success, --presentation or --expectation");
+			"--lean supports the distribution, --success, --error-mass, --presentation or --expectation");
 		if(cmd.outcomes)
 			enforce(!cmd.presentation&&!cmd.emitSource&&!cmd.dexpr&&!cmd.formats.active()&&!cmd.summarize.length,
 				"--outcomes requires the collected qsym view");
@@ -218,9 +221,9 @@ int main(string[] args){
 		if(cmd.successOnly||cmd.errorOnly)
 			enforce(cmd.files.length==1&&!cmd.summarize.length,"outcome views need one PSI program");
 		if(cmd.stages) enforce(!cmd.dexpr&&!cmd.summarize.length,"--stages requires PSI translation");
-		if(cmd.sourceProof) enforce(!cmd.formats.active()&&!cmd.stages&&!cmd.outcomes&&!cmd.errorOnly&&
+		if(cmd.sourceProof) enforce(!cmd.formats.active()&&!cmd.stages&&!cmd.outcomes&&!(cmd.errorOnly&&cmd.presentation)&&
 			!astopt.noCheck&&!astopt.noBoundsCheck&&!astopt.trace,
-			"--lean requires checked PSI and supports --presentation and --success. Use --lean-qsym for translation-only views.");
+			"--lean requires checked PSI and supports --presentation, --success and --error-mass. Use --lean-qsym for translation-only views.");
 		if(cmd.dexpr){
 			enforce(!cmd.files.length&&!cmd.leanPath.length&&!cmd.emitSource,"--dexpr reads qsym expressions from stdin");
 			foreach(line;stdin.byLineCopy){
