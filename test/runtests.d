@@ -6,9 +6,9 @@ import std.algorithm : canFind, max, min, sort, startsWith;
 import std.conv : text, to;
 import std.datetime.stopwatch : StopWatch;
 import std.exception : enforce;
-import std.file : SpanMode, dirEntries, exists, readText, thisExePath;
+import std.file : SpanMode, dirEntries, exists, mkdir, mkdirRecurse, readText, rename, rmdirRecurse, thisExePath;
 import std.getopt : getopt, defaultGetoptPrinter;
-import std.path : absolutePath, buildNormalizedPath, dirSeparator, buildPath, dirName, relativePath;
+import std.path : absolutePath, baseName, buildNormalizedPath, dirSeparator, buildPath, dirName, relativePath;
 import std.process : spawnProcess, tryWait, wait, kill, Config;
 import std.regex : matchFirst, regex;
 import std.stdio : File, stdin, stdout, stderr, writeln, writefln;
@@ -177,8 +177,16 @@ Result run(string root, string[] command, uint timeout, size_t expectedLength) {
 	// Separate temporary streams avoid pipe deadlocks on large diagnostics.
 	auto output = temporaryStream(), diagnostic = temporaryStream();
 	auto timer = StopWatch(Yes.autoStart);
-	auto pid = spawnProcess(command, stdin, output, diagnostic, null,
-		Config.retainStdout | Config.retainStderr, root);
+	auto config = Config.retainStdout | Config.retainStderr;
+	version (Posix) {
+		// Put this invocation and any lake/lean descendants in a group
+		// before exec. Each worker must be able to stop only its own job.
+		import core.sys.posix.unistd : setpgid;
+		config.preExecFunction = function () @trusted nothrow @nogc {
+			return setpgid(0, 0) == 0;
+		};
+	}
+	auto pid = spawnProcess(command, stdin, output, diagnostic, null, config, root);
 	scope (exit) wait(pid);
 	while (true) {
 		auto result = tryWait(pid);
@@ -188,8 +196,8 @@ Result run(string root, string[] command, uint timeout, size_t expectedLength) {
 				capture(diagnostic, expectedLength ? 4096 : 65536));
 		if (timer.peek >= seconds(timeout)) {
 			version (Posix) {
-				import core.sys.posix.signal : SIGKILL;
-				kill(pid, SIGKILL);
+				import core.sys.posix.signal : SIGKILL, stopGroup = kill;
+				if (stopGroup(-pid.processID, SIGKILL) != 0) kill(pid, SIGKILL);
 			} else kill(pid);
 			throw new Exception(text("timed out after ", timeout, "s"));
 		}
@@ -222,17 +230,78 @@ void checkDiagnostics(Result result, string source, string[size_t] expected) {
 
 enum Status { passed, skipped, pending, unspecified, failed }
 
+void checkResult(Result result, Check check) {
+	enforce(result.status == 0 && !result.diagnostic.length,
+		text("exit ", result.status, " ", result.diagnostic));
+	enforce(result.output == check.value ~ "\n",
+		text("expected ", check.value, "\\n, got ", result.output.replace("\n", "\\n")));
+	enforce(!residual(result.output), "result still contains a residual operation");
+}
+
+// PSI runs Lean before installing the file. Also check which claim was
+// exported. sourceSound alone can certify an unevaluated presentation.
+void checkCertificate(string path, Check check) {
+	enforce(exists(path), "PSI did not write a Lean certificate");
+	auto code = readText(path);
+	bool checked(string theorem) {
+		return code.canFind("\n#qsym_check_axioms " ~ theorem ~ "\n");
+	}
+	enforce(code.canFind("\nnamespace QSym.PSIProof\n") &&
+		code.canFind("\nnoncomputable def source ") && checked("sourceSound"),
+		"missing PSI source certificate");
+	switch (check.view) {
+		case "qsym expectation":
+			enforce(checked("expected"), "missing certified expectation");
+			break;
+		case "qsym raw-error":
+		case "qsym error-mass":
+			// A joint law can establish the error weight together with
+			// the successful returns, without a separate mass theorem.
+			enforce(checked("reportedError") ||
+				(checked("reported") && code.canFind("\nnoncomputable def errorProbability ")),
+				"missing certified error weight");
+			break;
+		default:
+			enforce(checked("reported"), "missing certified distribution");
+	}
+}
+
 struct Report {
 	Status status;
-	size_t checks, failures;
+	size_t checks, failures, requested, certified;
 	string[] messages;
 	long elapsed;
 }
 
 struct Runner {
-	string root, psi;
+	string root, psi, lean;
 	uint timeout = 60;
-	bool valid, structural;
+	bool valid, structural, primary;
+
+	string proofPath(string source, string label, Check check) {
+		// Never let a selected file outside the checkout escape the
+		// proof directory. Distinguish external files with equal names.
+		if (label.startsWith(".." ~ dirSeparator)) {
+			import std.digest : toHexString;
+			import std.digest.sha : sha256Of;
+			label = buildPath("external", text(toHexString(sha256Of(source))), baseName(source));
+		}
+		return buildPath(lean, label, check.view.replace(" ", "-") ~ ".lean");
+	}
+
+	void certify(string[] command, string source, Check check, string path) {
+		import std.uuid : randomUUID;
+		mkdirRecurse(dirName(path));
+		// A stale proof must never satisfy this run. Only publish the
+		// new file once both Lean and the result checks have succeeded.
+		auto stage = buildPath(dirName(path), text("Candidate_", randomUUID()));
+		mkdir(stage);
+		scope (exit) rmdirRecurse(stage); // Includes PSI's own temporary file on timeout.
+		auto tmp = buildPath(stage, "Proof.lean");
+		checkResult(run(root, command ~ ["--lean", tmp, source], timeout, check.value.length), check);
+		checkCertificate(tmp, check);
+		rename(tmp, path);
+	}
 
 	Status test(string source, string label, bool legacy, ref Report report) {
 		auto program = parse(readText(source), legacy);
@@ -241,22 +310,27 @@ struct Runner {
 		if (!program.checks.length && !program.pending) return Status.unspecified;
 		foreach (check; program.checks) {
 			++report.checks;
+			bool proof = lean.length && check.view != "compilation error" &&
+				(!primary || check.view == "expected" || check.view == "qsym expected");
+			if (proof) ++report.requested;
+			string path;
 			try {
-				auto result = run(root, (structural ? [psi,"--structural"] : [psi]) ~ program.args ~ check.flags ~ source,
-					timeout, check.value.length);
+				auto command = (structural ? [psi,"--structural"] : [psi]) ~ program.args ~ check.flags;
+				auto result = run(root, command ~ source, timeout, check.value.length);
 				if (check.view == "compilation error") {
 					checkDiagnostics(result, source, program.errors);
 				} else {
-					enforce(result.status == 0 && !result.diagnostic.length,
-						text("exit ", result.status, " ", result.diagnostic));
-					enforce(result.output == check.value ~ "\n",
-						text("expected ", check.value, "\\n, got ", result.output.replace("\n", "\\n")));
-					enforce(!residual(result.output), "result still contains a residual operation");
+					checkResult(result, check);
+					if (proof) {
+						path = proofPath(source, label, check);
+						certify(command, source, check, path);
+						++report.certified;
+					}
 				}
 			} catch (Exception e) {
 				++report.failures;
 				report.messages ~= text(label, check.line ? text(":", check.line) : "",
-					" (", check.view, "): ", e.msg);
+					" (", check.view, path.length ? ", --lean " ~ path : "", "): ", e.msg);
 			}
 		}
 		if (report.failures) return Status.failed;
@@ -299,11 +373,14 @@ int main(string[] args) {
 		bool bad, todo, noColor;
 		uint jobs = 1;
 		string color = "auto";
+		enforce(!args.canFind("--lean="), "--lean requires a directory");
 		auto options = getopt(args,
 			"bad", "Show only regressions", &bad,
 			"todo", "Show regressions and programs awaiting expectations", &todo,
 			"jobs|j", "Number of programs to test concurrently (default 1)", &jobs,
 			"structural", "Run every check with --structural and the same expectations", &runner.structural,
+			"lean", "Check and save a PSI source proof per result in DIR", &runner.lean,
+			"lean-primary", "With --lean DIR, prove only the primary distribution per program", &runner.primary,
 			"valid", "Skip compilation error tests and pending programs", &runner.valid,
 			"color", "Color output (auto, always, never)", &color,
 			"no-color", "Disable color and interactive progress", &noColor,
@@ -315,6 +392,10 @@ int main(string[] args) {
 		}
 		enforce(runner.timeout, "timeout must be positive");
 		enforce(jobs, "jobs must be positive");
+		enforce(runner.lean is null || (runner.lean.length && !runner.lean.startsWith("-")),
+			"--lean requires a directory");
+		enforce(!runner.primary || runner.lean.length, "--lean-primary requires --lean DIR");
+		if (runner.lean.length) runner.lean = normalized(runner.lean);
 		enforce(["auto", "always", "never"].canFind(color), "color must be auto, always or never");
 		bool terminal = interactive() && !noColor && color != "never";
 		bool colors = terminal || (!noColor && color == "always");
@@ -359,7 +440,7 @@ int main(string[] args) {
 			}
 		}
 		size_t[Status.max + 1] counts;
-		size_t checks, failures;
+		size_t checks, failures, requested, certified;
 		foreach (i, source; sources) {
 			auto label = relativePath(source, runner.root);
 			if (terminal) {
@@ -377,6 +458,8 @@ int main(string[] args) {
 			counts[status]++;
 			checks += report.checks;
 			failures += report.failures;
+			requested += report.requested;
+			certified += report.certified;
 			if (bad && status != Status.failed) continue;
 			if (todo && (status == Status.passed || status == Status.skipped)) continue;
 			immutable names = ["passed", "skipped", "TODO (legacy result)", "unspecified", "failed"];
@@ -391,6 +474,14 @@ int main(string[] args) {
 			"  ", paint("TODOs:", "1;36"), " ", counts[Status.pending],
 			"  ", paint("unspecified:", "33"), " ", counts[Status.unspecified]);
 		writeln("Checks: ", checks - failures, " passed, ", failures, " failed");
+		if (runner.lean.length) {
+			writeln("Lean: ", certified, " certified, ", requested - certified,
+				" failed", runner.primary ? " (primary distributions only)" : "");
+			if (!requested) {
+				stderr.writeln("runtests: no result annotations selected for Lean certification");
+				return 1;
+			}
+		}
 		if (terminal) writefln("Total time: %.2fs", timer.peek.total!"msecs" / 1000.0);
 		return counts[Status.failed] ? 1 : 0;
 	} catch (Exception e) {

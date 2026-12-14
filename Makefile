@@ -6,7 +6,7 @@ PSI_MODULES := psi.d help.d $(wildcard translate/qsym*.d)
 CHECKER_MODULES := $(wildcard ast/*.d util/*.d) astopt.d samplefrom.d
 PSI_FLAGS := -I. -Itranslate -J. -Jlibrary
 
-.PHONY: all prepare test test-cli test-closed test-observer test-source-proof FORCE
+.PHONY: all prepare test test-cli test-closed test-observer test-source-proof test-benchmark-proofs FORCE
 .DELETE_ON_ERROR:
 
 all: psi
@@ -51,6 +51,11 @@ test-cli: all
 
 test-source-proof: all
 	python3 test/sourceproof.py ./psi
+
+# See docs/benchmark-proofs.md for selecting programs and certificate coverage.
+PROOF_DIR ?= build/proofs
+test-benchmark-proofs: all test/runtests
+	./test/runtests --lean="$(PROOF_DIR)" --timeout=240 $(PROOF_FLAGS) $(BENCHMARKS)
 
 test-observer: all
 	$(MAKE) -C qsym all UTIL_PARENT=.. DC="$(DC)"

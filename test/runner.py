@@ -21,6 +21,46 @@ args = tuple(sys.argv[1:-1])
 if os.environ.get("PSI_TEST_STRUCTURAL") == "1":
     assert args[0] == "--structural" and args.count("--structural") == 1
     args = args[1:]
+proof = None
+if "--lean" in args:
+    assert args[-2] == "--lean" and args.count("--lean") == 1
+    proof = Path(args[-1])
+    args = args[:-2]
+    assert not proof.exists() and args != ("--error-json",)
+    kind = path.read_text(encoding="utf-8").splitlines()[-1]
+    if kind == "// proof timeout":
+        (proof.parent / "PsiProof_incomplete.lean").touch()
+        if os.name == "posix":
+            # Model the compiler waiting for Lean. The child holds a lock
+            # until the runner has terminated the whole invocation.
+            import fcntl
+            if os.fork() == 0:
+                with path.with_suffix(".lock").open("w") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    time.sleep(10)
+                os._exit(0)
+        time.sleep(10)
+    if kind != "// no proof":
+        claims = ["namespace QSym.PSIProof", "noncomputable def source : Unit := ()",
+                  "#qsym_check_axioms sourceSound"]
+        if kind != "// source only":
+            claim = "expected" if "--expectation" in args else (
+                    "reportedError" if "--error-mass" in args else "reported")
+            if "--raw-error" in args:
+                claims.append("noncomputable def errorProbability : ℝ := 0")
+            claims.append("#qsym_check_axioms " + claim)
+        if kind == "// translation only":
+            claims = claims[2:]
+        proof.write_text(chr(10).join(["-- " + str(path), *claims, ""]), encoding="utf-8")
+    if kind == "// lean failed":
+        print("Lean rejected the proof", file=sys.stderr)
+        sys.exit(1)
+    if kind == "// result changed":
+        print("δ(7)[r]")
+        sys.exit(0)
+elif path.read_text(encoding="utf-8").endswith("// ordinary changed"):
+    print("δ(9)[r]")
+    sys.exit(0)
 if path.stem in {"invalid", "badline", "missingline", "badmessage", "badfile"}:
     assert args == ("--error-json",)
     source = "another.psi" if path.stem == "badfile" else str(path)
@@ -133,7 +173,8 @@ return x; // expected: different legacy spelling
     assert "pending.psi" in report and "unknown.psi" in report and "a.psi" not in report
 
     assert "passed: 3  skipped: 4" in run("--valid", "--jobs=3")
-    for option in ("--jobs=0", "--jobs=-1", "--jobs=foo", "--color=maybe"):
+    for option in ("--jobs=0", "--jobs=-1", "--jobs=foo", "--color=maybe",
+                   "--lean-primary", "--lean=", "--lean"):
         run(option, status=2)
     for name in ("pair1.psi", "pair2.psi"):
         case(name, inline)
@@ -213,8 +254,72 @@ return x; // expected: different legacy spelling
     assert "TOTAL: 4  passed: 1  skipped: 0  regressions: 3" in report, report
     assert "passed test/exact.psi" in report and report.count("[truncated]") == 3, report
 
+    # Keep each exported query distinct, including equal file names, paths
+    # with spaces and external programs. Diagnostics never request proofs.
+    case("qsym/flags.psi", inline)
+    external = root.parent / "flags.psi"
+    external.write_text(inline, encoding="utf-8")
+    paths = ["flags.psi", "qsym/flags.psi", "z with spaces.psi", "invalid.psi",
+             "pending.psi", "skip.psi", "unknown.psi", external]
+    proofs = root / "proof files"
+    report = run("--lean=../proof files", "--jobs=3", "--structural", *paths, cwd=suite)
+    assert "Checks: 10 passed, 0 failed" in report and "Lean: 9 certified, 0 failed" in report, report
+    for name in ("flags.psi", "qsym/flags.psi"):
+        proof = proofs / "test" / name / "expected.lean"
+        assert str(suite / name) in proof.read_text(encoding="utf-8")
+    assert len(list((proofs / "external").glob("*/flags.psi/expected.lean"))) == 1
+    assert len(list(proofs.rglob("*.lean"))) == 9
+    assert {p.name for p in (proofs / "test/z with spaces.psi").iterdir()} == {
+        "expected.lean", "qsym-success.lean", "qsym-raw-error.lean",
+        "qsym-error-mass.lean", "qsym-expectation.lean"}
+    primary = root / "primary"
+    report = run("--lean", primary, "--lean-primary", *paths)
+    assert "Checks: 10 passed" in report and "Lean: 4 certified, 0 failed (primary" in report, report
+    assert len(list(primary.rglob("*.lean"))) == 4
+    empty = run("--lean", primary, "--lean-primary", "unknown.psi", "skip.psi", "pending.psi", status=1)
+    assert "no result annotations selected" in empty, empty
+
+    # A successful previous run cannot mask a failed or incomplete export.
+    # Equally, proof generation cannot mask an ordinary output regression.
+    case("retry.psi", inline)
+    run("--lean", proofs, "retry.psi")
+    saved = proofs / "test/retry.psi/expected.lean"
+    saved.write_text("-- old proof", encoding="utf-8")
+    for kind, message in [
+            ("no proof", "did not write a Lean certificate"),
+            ("translation only", "missing PSI source certificate"),
+            ("source only", "missing certified distribution"),
+            ("lean failed", "Lean rejected the proof"),
+            ("result changed", "δ(7)[r]"),
+            ("ordinary changed", "δ(9)[r]"),
+            ("proof timeout", "timed out")]:
+        case("retry.psi", inline + "// " + kind)
+        report = run("--lean", proofs, "--timeout=1", "retry.psi", status=1)
+        assert "Lean: 0 certified, 1 failed" in report and message in report, report
+        assert list(saved.parent.iterdir()) == [saved]
+        assert saved.read_text(encoding="utf-8") == "-- old proof"
+    if os.name == "posix":
+        import fcntl
+        import time
+        with (suite / "retry.lock").open() as lock:
+            for attempt in range(100):
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    time.sleep(.01)
+            else:
+                raise AssertionError("a timed out Lean process survived")
+    case("retry.psi", inline + "// qsym expectation: 1\n// qsym raw-error: 0\n// source only")
+    report = run("--lean", proofs, "retry.psi", status=1)
+    assert "missing certified expectation" in report and "missing certified error weight" in report, report
+    assert "Lean: 0 certified, 3 failed" in report, report
+    case("retry.psi", inline)
+    run("--lean", proofs, "retry.psi")
+    assert "sourceSound" in saved.read_text(encoding="utf-8")
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
-        check(Path(folder))
+        check(Path(folder) / "checkout")
     print("PASS native test runner")
