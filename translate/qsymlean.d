@@ -3,7 +3,7 @@
 module qsymlean;
 
 import ast.declaration : FunctionDef;
-import qsym.report : Report, terminalReport, unnormalizedReport;
+import qsym.report : Report, queryReport, unnormalizedReport;
 import qsym.functional : FunctionSyntax, FunctionResult;
 import qsym.ir : Arena;
 import qsym.observationproof : observationCertificate, SourceEmbedding;
@@ -22,19 +22,20 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(!presentation && success)
         report=unnormalizedReport(arena,result);
     else if(!presentation && fd.getName=="main")
-        report=terminalReport(arena,result,checked,axis);
+        report=queryReport(arena,result,checked,axis,expectation,errorOnly);
     auto law=report.law;
-    if(requireReport && (!law.literal.length || expectation && !report.meanTactic.length)) return null;
-    enforce(!expectation || report.meanTactic.length,
+    auto available=law.literal.length || report.readings !is null;
+    if(requireReport && (!available || expectation && !law.mean.length)) return null;
+    enforce(!expectation || law.mean.length,
             "no certified conditional mean available for this --structural query");
-    enforce(!errorOnly || law.literal.length,"no certified error probability available for this --structural query");
-    auto shown=law.literal.length ? null : syntax.format(arena,result);
+    enforce(!errorOnly || available,"no certified error probability available for this --structural query");
+    auto shown=available ? null : syntax.format(arena,result);
     if(success && law.literal.length) {
         auto view=result;
         if(report.probe !is null) view.reduction.output=report.probedTree;
         shown=syntax.formatOutcomes(arena,view);
     }
-    else if(law.literal.length) {
+    else if(available) {
         bool fault=law.error.length && law.error!="0";
         if(errorOnly) shown=fault?law.error:"0";
         else if(expectation) {

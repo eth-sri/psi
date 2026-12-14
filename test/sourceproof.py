@@ -124,6 +124,9 @@ def check(tmp):
         ("qsym/geometric-while", (), ("whileLoop", "flip"), "p[failures] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[failures]"),
         ("whileCoinGuard", ("--expectation",), ("whileLoop", "flip"), "𝔼[odd] = 2/5"),
         ("whileCoinGuard", ("--success",), ("whileLoop", "flip"), "3/5·δ(false)+2/5·δ(true)"),
+        ("whileParity", (), ("whileTest", "flip"), "p[odd] = 3/4·δ(1)[odd]+1/4·δ(0)[odd]"),
+        ("whileClosedClass", (), ("whileTest", "flip"), "p[x] = δ(3)[x]"),
+        ("whileRetryError", ("--expectation",), ("check", "flip"), "𝔼[r|¬error] = 23/3\nPr[error] = 2/5"),
         ("whileRejectedBranch", (), ("whileTest", "observe"), "p[x] = δ(2)[x]"),
         ("add_gauss", ("--expectation",), ("gauss 1 2", "gauss 2 3"), "𝔼[x₃] = 3"),
         ("repeatedGaussianAlias", (), ("repeatLoop 2", "gauss"), "p[y] = (sqrt(18·π)⁻¹·exp(-1/18·y^2))·λ[y]"),
@@ -156,6 +159,13 @@ def check(tmp):
             assert "#qsym_check_axioms conserved" in code
             tamper(tmp / "WrongMean.lean", code, "average", r" := 3", " := 4", "expected")
         print("PASS", name, *flags, flush=True)
+
+    # The convolution can have a solved moment even before qsym derives
+    # the density. The two mass reductions must be checked individually.
+    result, scalar = export(proof, "test/add_gauss_uniform.psi", "--expectation")
+    assert result == "𝔼[z] = 1/2"
+    assert "#qsym_check_axioms expected" in scalar
+    assert "#qsym_check_axioms reportedError" in scalar
 
     # A rejected observation contributes no mass. It cannot justify division.
     impossible = tmp / "Impossible.psi"
