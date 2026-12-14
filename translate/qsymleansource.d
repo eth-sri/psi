@@ -448,27 +448,29 @@ private final class SourceWriter {
         throw unsupported(e);
     }
 
+    // A state slot is initialized in its declared carrier. A widened
+    // Boolean is the indicator of its value in that carrier.
+    string loopValue(string name,Expression from,Expression to) {
+        auto v="some " ~ name;
+        if(from is Bool() && to !is Bool()) {
+            if(to is ℝ()) return "bitReal " ~ paren(v);
+            if(to is ℤt() || to is ℚt()) return "Value.mask " ~ paren(v) ~ " (some (1 : " ~ carrier(to) ~ "))";
+        }
+        return castValue(v,from,to);
+    }
+
     // Only updated locals travel around the back edge. Values read from the
     // enclosing scope remain captures, so repeated reads share a single draw.
-    string counted(RepeatExp r,Locals env, Expression resultType,Finish next) {
-        if(!cast(LiteralExp)r.num || !r.bdy.blscope_) throw unsupported(r);
-        auto count=r.num.asIntegerConstant();
-        if(!count || count.get()<0 || count.get()>10) throw unsupported(r);
+    string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
+                     Expression condition,string count) {
+        if(!block.blscope_) throw unsupported(block);
         recursive=true;
-        countedLoop |= count.get()>1;
         auto before=env.dup, after=env.dup;
         Declaration[] exits;
         Expression[] types;
-        string[] names, carriers, initial;
-        string setup;
-        string argument(string v,Expression from,Expression to,ref string bindings) {
-            if(isEqual(from,to,null)) return v;
-            auto name=fresh();
-            bindings~="assign " ~ paren(castValue("some " ~ v,from,to)) ~ " fun " ~ name ~ " =>\n";
-            return name;
-        }
-        foreach(d;r.bdy.blscope_.splitVars) if(auto seed=lookup(d.splitFrom,env))
-            foreach(outgoing;r.bdy.blscope_.mergedVars)
+        string[] names, initial;
+        foreach(d;block.blscope_.splitVars) if(auto seed=lookup(d.splitFrom,env))
+            foreach(outgoing;block.blscope_.mergedVars)
                 if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) {
                     auto ty=typeForDecl(d);
                     auto name=local(d.getName);
@@ -477,66 +479,62 @@ private final class SourceWriter {
                     exits~=outgoing;
                     types~=ty;
                     names~=name;
-                    carriers~=carrier(ty);
-                    initial~=argument(seed,typeForDecl(d.splitFrom),ty,setup);
+                    initial~=loopValue(seed,typeForDecl(d.splitFrom),ty);
                     break;
                 }
-        string tuple(string[] values) {
-            return values.length==1 ? values[0] : paren(values.join(", "));
+        if(condition && !names.length) throw unsupported(block);
+        auto state=types.length==1 ? types[0] : tupleTy(types);
+        string pack(string[] values) {
+            if(!values.length) return "some ()";
+            return values.length==1 ? values[0] : product(state.isTupleTy,values);
         }
-        auto body=statements(r.bdy.s,before,resultType,(Locals live){
-            string bindings;
+        auto name=names.length==1 ? names[0] : names.length ? fresh() : "_";
+        auto param=paren(name ~ " : " ~ carrier(state));
+        string unpack;
+        if(names.length>1) {
+            auto first=suffixStart(state.isTupleTy);
+            auto suffix=name;
+            foreach(i,v;names) {
+                auto field=i<first ? suffix ~ ".1" : text(suffix," ⟨",i-first,", by decide⟩");
+                unpack~="let " ~ v ~ " := " ~ field ~ "\n";
+                if(i<first) suffix~=".2";
+            }
+        }
+        auto body=statements(block.s,before,resultType,(Locals live){
             string[] values;
             foreach(i,d;exits) {
                 auto v=lookup(d,live);
-                if(!v) throw unsupported(r);
-                values~=argument(v,typeForDecl(d),types[i],bindings);
+                if(!v) throw unsupported(block);
+                values~=loopValue(v,typeForDecl(d),types[i]);
             }
-            return bindings ~ "again " ~ tuple(values);
+            if(values.length==1 && isEqual(typeForDecl(exits[0]),types[0],null))
+                return "again " ~ lookup(exits[0],live);
+            return "assign " ~ paren(pack(values)) ~ " again";
         });
-        auto ty=carriers.length?carriers.join(" × "):"Unit";
-        auto state=names.length==1 ? names[0] : names.length ? fresh() : "_";
-        auto unpack=names.length>1 ? "let " ~ tuple(names) ~ " := " ~ state ~ "\n" : "";
-        auto param=paren(state ~ " : " ~ ty);
-        return setup ~ text("repeatLoop ",count.get()," (fun ",param," again =>\n    ",
-            indent(indent(unpack ~ body)),")\n  ",tuple(initial)," (fun ",state," =>\n    ",
-            indent(indent(unpack ~ next(after))),")");
+        string head;
+        if(condition) {
+            auto cond=atomic(condition,before);
+            if(!cond) cond=value(condition,before);
+            auto op=cond?"whileTest":resultType is ℝ()?"whileLoopR":"whileLoop";
+            if(!cond) cond=program(condition,before,Bool());
+            head=op ~ " (fun " ~ param ~ " =>\n    " ~ indent(indent(unpack ~ cond)) ~ ")\n  (fun " ~ name;
+        } else head="repeatLoop " ~ count ~ " (fun " ~ param;
+        return "assign " ~ paren(pack(initial)) ~ " fun initial =>\n" ~
+            head ~ " again =>\n    " ~ indent(indent(unpack ~ body)) ~ ")\n  initial (fun " ~ name ~
+            " =>\n    " ~ indent(indent(unpack ~ next(after))) ~ ")";
     }
 
-    string loop(WhileExp w,Locals env, Expression resultType,Finish next) {
-        if(checked || !w.bdy.blscope_) throw unsupported(w);
-        Declaration slot,exit;
-        foreach(d;w.bdy.blscope_.splitVars) if(lookup(d.splitFrom,env))
-            foreach(outgoing;w.bdy.blscope_.mergedVars)
-                if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) {
-                    if(slot) throw unsupported(w);
-                    slot=d; exit=outgoing;
-                    break;
-                }
-        if(!slot) throw unsupported(w);
-        recursive=true;
-        auto state=typeForDecl(slot), name=local(slot.getName);
-        auto before=env.dup, after=env.dup;
-        before[slot.splitFrom]=before[slot]=name;
-        after[exit.mergedInto]=name;
-        auto start=castValue("some " ~ lookup(slot.splitFrom,env),typeForDecl(slot.splitFrom),state);
-        auto op=resultType is ℝ()?"whileLoopR":"whileLoop";
-        string cond;
-        if(auto b=cast(ABinaryExp)w.cond) {
-            auto x=atomic(b.e1,before), y=atomic(b.e2,before);
-            if(x && y) { op="whileTest"; cond=binary(b,x,y); }
-        }
-        if(!cond) cond=program(w.cond,before,Bool());
-        auto body=statements(w.bdy.s,before,resultType,(Locals live){
-            auto value=lookup(exit,live);
-            if(!value) throw unsupported(w);
-            if(typeForDecl(exit) !is state) throw unsupported(w);
-            return "again " ~ value;
-        });
-        auto param=paren(name ~ " : " ~ carrier(state));
-        return "assign " ~ paren(start) ~ " fun initial =>\n" ~
-            op ~ " (fun " ~ param ~ " => " ~ cond ~ ")\n  (fun " ~ name ~ " again =>\n    " ~
-            indent(indent(body)) ~ ")\n  initial (fun " ~ name ~ " =>\n    " ~ indent(indent(next(after))) ~ ")";
+    string counted(RepeatExp r,Locals env,Expression resultType,Finish next) {
+        if(!cast(LiteralExp)r.num) throw unsupported(r);
+        auto count=r.num.asIntegerConstant();
+        if(!count || count.get()<0 || count.get()>10) throw unsupported(r);
+        countedLoop |= count.get()>1;
+        return iteration(r.bdy,env,resultType,next,null,text(count.get()));
+    }
+
+    string loop(WhileExp w,Locals env,Expression resultType,Finish next) {
+        if(checked) throw unsupported(w);
+        return iteration(w.bdy,env,resultType,next,w.cond,null);
     }
 
     string functionBody(FunctionDef fd) {
