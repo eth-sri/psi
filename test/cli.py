@@ -119,10 +119,10 @@ def check():
     assert "unknown option" in run("--dp", mean, error=True)
     with tempfile.TemporaryDirectory() as tmp:
         proof = Path(tmp) / "Marginal.lean"
-        assert run("--lean", proof, marginal) == run("--outcomes", marginal)
+        assert run("--lean-qsym", proof, marginal) == run("--outcomes", marginal)
         assert proof.stat().st_size and "theorem" in proof.read_text(encoding="utf-8")
         assert run("--presentation", marginal) != run("--outcomes", marginal)
-        assert run("--lean", proof, "--presentation", marginal) == run("--presentation", marginal)
+        assert run("--lean-qsym", proof, "--presentation", marginal) == run("--presentation", marginal)
         assert run("--pmf", "test/inferUniform.psi") == "p[r] = [r=Λ(pv4:ℝ). [0≤pv4∧pv4≤1]·λ[pv4]]"
         dependent = Path(tmp) / "capture.psi"
         dependent.write_text("def main(){x:=uniform(0,1);return infer(()=>gauss(x,1));}", encoding="utf-8")

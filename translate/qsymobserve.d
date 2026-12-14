@@ -303,13 +303,19 @@ mixin template QObserve(){
 		auto b=args.length==2?observedScalar(args[1],env):Scalar.init;
 		if(!a.term || (args.length==2 && !b.term)) return Coordinate.init;
 		Coordinate coord;
+		// Literal parameters denote exact rationals. Keep a single typed
+		// coefficient in a structural kernel, including for a singular draw.
+		if(structural){
+			if(a.constant) a.term="("~a.value.toString~":ℝ)";
+			if(b.constant) b.term="("~b.value.toString~":ℝ)";
+		}
 		coord.law=ContinuousLaw(kind,"("~a.term~")","("~b.term~")");
 		if(kind==Token.exponential){
 			if(!a.positive) coord.valid="0<"~a.term;
 			return coord;
 		}
 		if(kind!=Token.uniform){
-			if(b.positive) return coord;
+			if(b.positive || (structural && b.constant && b.value.zero && !target.term)) return coord;
 			if(!a.constant || !target.constant || a.value==target.value) return Coordinate.init;
 			// At zero variance/scale the atom is at the fixed mean. This
 			// observation misses it; a negative parameter still faults.
@@ -318,7 +324,7 @@ mixin template QObserve(){
 			return coord;
 		}
 		if(a.constant && b.constant)
-			return a.value<b.value?coord:Coordinate.init;
+			return a.value<b.value || structural && !target.term && a.value==b.value ? coord : Coordinate.init;
 
 		// Affine endpoints in one shared parameter may coincide, e.g.
 		// uniform(x,2*x). At their intersection the sampler emits an atom.

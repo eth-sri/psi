@@ -6,13 +6,13 @@ PSI_MODULES := psi.d help.d $(wildcard translate/qsym*.d)
 CHECKER_MODULES := $(wildcard ast/*.d util/*.d) astopt.d samplefrom.d
 PSI_FLAGS := -I. -Itranslate -J. -Jlibrary
 
-.PHONY: all prepare test test-cli test-closed FORCE
+.PHONY: all prepare test test-cli test-closed test-source-proof FORCE
 .DELETE_ON_ERROR:
 
 all: psi
 
 # Compile the checker, engine and translator in separate processes.
-psi: Makefile $(PSI_MODULES) library/prelude.psi test/synopsis.psi build/libchecker.a build/libqsym.a
+psi: Makefile $(PSI_MODULES) $(wildcard model/PSI*.lean) library/prelude.psi test/synopsis.psi build/libchecker.a build/libqsym.a
 	$(DC) $(DFLAGS) $(PSI_FLAGS) $(PSI_MODULES) build/libchecker.a build/libqsym.a -of=$@
 
 # Invalidate native objects when the compiler or flags change.
@@ -48,6 +48,9 @@ test-cli: all
 	python3 test/cli.py ./psi
 	python3 test/formats.py ./psi
 	python3 test/simulate.py ./psi
+
+test-source-proof: all
+	python3 test/sourceproof.py ./psi
 
 test: test-closed test-cli
 	$(MAKE) -C qsym all UTIL_PARENT=.. DC="$(DC)"

@@ -178,9 +178,9 @@ mixin template QStatements(){
 		queryFrame=QueryFrame(fd,env);
 		scope(exit) queryFrame=savedFrame;
 		if(fd.isConstructor) return constructorBody(fd,env,savedMethod);
-		if(!start && !resultAs && !updatingMethod) if(auto law=finiteArrayLaw(fd)) return law;
+		if(!structural && !start && !resultAs && !updatingMethod) if(auto law=finiteArrayLaw(fd)) return law;
 		auto savedDraws=thresholdDraws;
-		thresholdDraws=sampledThresholds(fd);
+		if(!structural) thresholdDraws=sampledThresholds(fd);
 		scope(exit) thresholdDraws=savedDraws;
 		auto resultType=updatingMethod?methodResultType(fd):resultAs?resultAs:fd.ret;
 		return block(fd.body_,env,resultType,(Env after){
@@ -1001,7 +1001,7 @@ mixin template QStatements(){
 			foreach(c;carried) done[c.merged]=splitValue(c.entry,live);
 			return next(done);
 		}
-		if(condition && !insideLoopStep && !sourceStage && !countVisits && !carriesVector)
+		if(!structural && condition && !insideLoopStep && !sourceStage && !countVisits && !carriesVector)
 			if(auto law=finiteLoopLaw(body,condition,resultType,outer,carried,state,&finish))
 				return law;
 		// A step maps the kernel for the remaining iterations to a kernel
@@ -1065,7 +1065,7 @@ mixin template QStatements(){
 				return "(λ("~step~":"~stateResult~"→"~stateResult~")."~exit~")("~advance~")("~pack(initial)~")";
 			}
 		}
-		if(!insideLoopStep && !sourceStage && !countVisits && !carriesVector){
+		if(!structural && !insideLoopStep && !sourceStage && !countVisits && !carriesVector){
 			// A fixed range whose index is never read has the same transition
 			// on every visit. Early returns are absorbing in finiteRepeat.
 			auto count=shortLoopCount(sourceLoop,outer,512);

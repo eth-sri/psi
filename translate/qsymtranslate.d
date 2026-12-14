@@ -46,6 +46,9 @@ final class Translator {
     // A constant error projection can erase the entire kernel. Its source
     // still has to satisfy qsym's typing and fixed-point admissibility checks.
     string erasedKernel;
+    // Emit the structural kernel when proving the correspondence to the
+    // independently embedded source. Never replace it with a derived law.
+    bool structural;
     private bool tagged;
     @property bool hasOutcomeMarkers() const { return tagged; }
     private string answerType;
@@ -549,7 +552,7 @@ final class Translator {
         if (genericClosure(fd, env).function_)
             throw new Exception(text("first-class type abstraction needs a concrete instantiation at ", fd.loc));
         if (!fd.body_) throw new Exception(text("no PSI body for ", fd.getName));
-        if (enter && external && !sourceStage && !tagged) {
+        if (!structural && enter && external && !sourceStage && !tagged) {
             if (auto trials = trialLaw(fd)) return trials;
             if (auto product = independentProduct(fd)) return product;
             if (auto moment = independentMoment(fd)) return moment;
@@ -575,7 +578,7 @@ final class Translator {
         answerType = typeName(fd.ret, inner);
         trackRankFields(fd,inner,self);
         scope(exit) rankedCalls.remove(self);
-        if (auto distribution = sampledRetry(fd, inner, self))
+        if (!structural) if (auto distribution = sampledRetry(fd, inner, self))
             return enter ? distribution : "(λ(" ~ arg ~ ":" ~ dom ~ ")." ~ distribution ~ ")";
         auto body = external && fd.params.length ? fixedInputBody(fd, inner, self) : functionBody(fd, inner);
         // Recursive invocations may supply different arguments.
@@ -591,7 +594,7 @@ final class Translator {
         auto kernel = "λ(" ~ arg ~ ":" ~ dom ~ ")." ~ body;
         if (recursive[self]) {
             string seedError;
-            if (!sourceStage && finiteInspection(fd,inner,seedError)) {
+            if (!structural && !sourceStage && finiteInspection(fd,inner,seedError)) {
                 // The body reads its callback only through the certified
                 // bit. One call with a witness gives the selected branch.
                 auto seed = seedError=="0" ? reject(answerType) : fault(answerType);

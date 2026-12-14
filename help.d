@@ -34,7 +34,9 @@ Without main, report each top-level function in source order.
 --emit-qsym, --qsym   print the type-checked qsym input before simplification
 --outcomes           show the unnormalized qsym law with final atoms collected
 --presentation       show the exact qsym presentation before collecting final atoms
---lean FILE          certify --presentation and display --outcomes by default
+--structural         translate without whole-program shortcuts, implied by --lean
+--lean FILE          check and export PSI source to qsym result correspondence
+--lean-qsym FILE     certify only qsym simplification of the translated term
 --success            keep the successful outcomes of a nullary PSI program
 --error-mass         compute the mass of its error outcomes
 --stages             return a function of the finite unfolding depth

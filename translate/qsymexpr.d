@@ -297,7 +297,7 @@ mixin template QExpressions(){
 					return liftRaw(raw,"𝔹");
 				}
 			}
-			if(!builtin) if(auto d=finiteTailCall(c,env)) return d;
+			if(!structural && !builtin) if(auto d=finiteTailCall(c,env)) return d;
 			if(!builtin) if(auto d=bitwiseCall(c,env)) return d;
 			auto ft=cast(FunTy)c.e.type;
 			enforce(ft !is null,text("qsym cannot apply ",c.e," at ",c.loc));

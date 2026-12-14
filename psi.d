@@ -23,14 +23,14 @@ import util.terminal : isATTy;
 static this(){ astopt.importPath ~= buildPath(dirName(file.thisExePath),"library"); }
 
 private struct Command{
-	bool emitSource, presentation, outcomes, jsonErrors, dexpr, successOnly, errorOnly, stages;
+	bool structural, sourceProof, emitSource, presentation, outcomes, jsonErrors, dexpr, successOnly, errorOnly, stages;
 	bool expectation, cdf, raw, rawError, noNormalize, pdf, pmf;
 	ulong samples;
 	IntegrationLevel integration;
 	Formats formats;
 	bool query() const { return expectation||cdf||raw||rawError||noNormalize||pdf||pmf; }
 	bool translation() const {
-		return emitSource||presentation||outcomes||successOnly||errorOnly||stages||leanPath.length;
+		return structural||emitSource||presentation||outcomes||successOnly||errorOnly||stages||leanPath.length;
 	}
 	string leanPath;
 	string[] summarize, files;
@@ -56,10 +56,15 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
 		"--success and --error-mass require a nullary entry function");
 	auto compiler=new Translator;
+	compiler.structural=cmd.structural||cmd.emitSource||cmd.presentation;
 	auto term=compiler.translate(entry,cmd.successOnly,cmd.errorOnly,cmd.stages);
+	import qsymleansource : Source, leanSource;
+	Source input;
+	if(cmd.sourceProof) input=leanSource(entry,compiler.hasOutcomeMarkers,cmd.successOnly);
 	auto session=Session.open();
 	FunctionSyntax syntax;
 	syntax.integration=cmd.integration;
+	syntax.preserveInputOrder=compiler.structural;
 	if(compiler.erasedKernel.length){
 		syntax.inspectType(session.arena,compiler.erasedKernel);
 		checkClosed(syntax);
@@ -73,10 +78,13 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 	auto options=Options(DensityMode.preserve,cmd.leanPath.length!=0);
 	auto result=syntax.run(session.arena,term,[],options);
 	checkClosed(syntax);
-	if(cmd.leanPath.length){
-		auto proof=syntax.exportCertificate(session.arena,result);
-		file.write(cmd.leanPath,proof);
+	if(cmd.structural && (cmd.sourceProof || !cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages)){
+		import qsymlean : structuralView;
+		writeln(structuralView(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,cmd.expectation,cmd.raw,
+			session.arena,syntax,result,input,cmd.leanPath));
+		return;
 	}
+	if(cmd.leanPath.length) file.write(cmd.leanPath,syntax.exportCertificate(session.arena,result));
 	if(cmd.formats.active()) writeln(cmd.formats.render(session.arena,syntax,result,path));
 	else writeln(cmd.presentation?syntax.format(session.arena,result):syntax.formatOutcomes(session.arena,result));
 	if(result.exhausted) stderr.writeln("simplification budget exhausted; showing the partial result");
@@ -84,6 +92,11 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 
 private int run(string path, ref Command cmd){
 	path=getActualPath(path);
+	if(cmd.leanPath.length){
+		import std.path : absolutePath, buildNormalizedPath;
+		enforce(buildNormalizedPath(absolutePath(cmd.leanPath))!=buildNormalizedPath(absolutePath(path)),
+			"--lean requires a different path from the PSI input");
+	}
 	auto previousImportPath=astopt.importPath;
 	astopt.importPath=previousImportPath~dirName(path);
 	scope(exit) astopt.importPath=previousImportPath;
@@ -155,12 +168,15 @@ int main(string[] args){
 				case "--nocheck": astopt.noCheck=true; break;
 				case "--dexpr": cmd.dexpr=true; break;
 				case "--stages": cmd.stages=true; break;
+				case "--structural": cmd.structural=true; break;
 				case "--presentation": cmd.presentation=true; break;
 				case "--outcomes": cmd.outcomes=true; break;
 				case "--success": cmd.successOnly=true; break;
 				case "--error-mass": cmd.errorOnly=true; break;
-				case "--lean":
-					enforce(++i<args.length,"expected a certificate path after --lean");
+				case "--lean","--lean-qsym":
+					enforce(!cmd.leanPath.length,"choose one Lean export");
+					cmd.sourceProof=arg=="--lean";
+					enforce(++i<args.length && args[i].length,"expected a certificate path after "~arg);
 					cmd.leanPath=args[i]; break;
 				default:
 					if(arg.startsWith("--simulate=")){
@@ -188,7 +204,13 @@ int main(string[] args){
 		enforce(!cmd.formats.plotFile.length||cmd.files.length==1,"--plot-file requires a single PSI input");
 		if(cmd.samples) enforce(!cmd.formats.active()&&!cmd.noNormalize&&!astopt.deferIntegration,
 			"simulation requires normalized sampling without a symbolic output format");
-		if(cmd.query()||cmd.samples)
+		if(cmd.sourceProof) cmd.structural=true;
+		if(cmd.structural) enforce(!cmd.formats.active()&&!cmd.dexpr&&!cmd.summarize.length&&
+			(!cmd.query()||!cmd.errorOnly&&!cmd.outcomes&&!cmd.stages&&!cmd.emitSource&&(!cmd.leanPath.length||cmd.sourceProof))&&
+			!cmd.pdf&&!cmd.pmf&&!cmd.rawError&&!cmd.cdf&&!cmd.noNormalize&&!cmd.samples&&
+			!(cmd.expectation&&(cmd.successOnly||cmd.presentation)),
+			"--structural and --lean support the distribution, --success, --presentation or --expectation");
+		if((cmd.query()||cmd.samples)&&!cmd.structural)
 			enforce(!cmd.translation()&&!cmd.dexpr&&!cmd.summarize.length,
 				"choose a PSI result query or a qsym translation view");
 		if(cmd.outcomes)
@@ -200,6 +222,9 @@ int main(string[] args){
 		if(cmd.successOnly||cmd.errorOnly)
 			enforce(cmd.files.length==1&&!cmd.summarize.length,"outcome views need one PSI program");
 		if(cmd.stages) enforce(!cmd.dexpr&&!cmd.summarize.length,"--stages requires PSI translation");
+		if(cmd.sourceProof) enforce(!cmd.formats.active()&&!cmd.stages&&!cmd.outcomes&&!cmd.errorOnly&&
+			!astopt.noCheck&&!astopt.noBoundsCheck&&!astopt.trace,
+			"--lean requires checked PSI and supports --presentation and --success. Use --lean-qsym for translation-only views.");
 		if(cmd.dexpr){
 			enforce(!cmd.files.length&&!cmd.leanPath.length&&!cmd.emitSource,"--dexpr reads qsym expressions from stdin");
 			foreach(line;stdin.byLineCopy){

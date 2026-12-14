@@ -1,0 +1,46 @@
+namespace QSym.PSI
+noncomputable section
+
+/-- A recursive PSI function denotes a kernel on its arguments. An unfolding
+gets the preceding kernel as the meaning of recursive calls. Use the same
+partial fixed point and zero-initialized distribution approximants as μ₀.
+This makes no termination or finite-support assumption. -/
+def recursiveAt (body : (σ → Program α) → σ → Program α) (init : σ) : Program α :=
+  let kernel := Distribution.Atomic.functionValue (some fun recCall =>
+    some fun state => (body (fun x => ⟨recCall x⟩) state).run)
+  ⟨kernel.bind (· init)⟩
+
+/-- A nullary function has a single possible argument. -/
+def recursive (body : Program α → Program α) : Program α :=
+  recursiveAt (fun self _ => body (self ())) ()
+
+/-- The guard runs afresh at each visit. Only the back edge of the body
+calls `next`. A return or failed observation skips the remaining visits.
+The exit is inside the fixed point, so its effects take place only on the
+selected path. -/
+def whileLoop (cond : σ → Program Bool)
+    (step : σ → (σ → Program α) → Program α)
+    (init : σ) (exit : σ → Program α) : Program α :=
+  recursiveAt (fun next x =>
+    ⟨Distribution.bindValue (cond x).run (some fun b =>
+      Binding.conditionalValue (some b) (step x next).run (exit x).run)⟩) init
+
+/-- A real-valued output uses the real integral observer, which retains
+parameter charts when a guard integrates over a continuous source. -/
+def whileLoopR (cond : σ → Program Bool)
+    (step : σ → (σ → Program ℝ) → Program ℝ)
+    (init : σ) (exit : σ → Program ℝ) : Program ℝ :=
+  recursiveAt (fun next x =>
+    ⟨Distribution.GraphFibre.realBindValue (cond x).run (some fun b =>
+      Binding.conditionalValue (some b) (step x next).run (exit x).run)⟩) init
+
+/-- A deterministic guard tests a partial Boolean directly. An undefined
+test is undefined, even if the body and the exit return the same value. -/
+def whileTest (cond : σ → Option Bool)
+    (step : σ → (σ → Program α) → Program α)
+    (init : σ) (exit : σ → Program α) : Program α :=
+  recursiveAt (fun next x =>
+    ⟨Binding.conditionalValue (cond x) (step x next).run (exit x).run⟩) init
+
+end
+end QSym.PSI

@@ -1,0 +1,93 @@
+import QSym
+
+/-! A shallow embedding of the checked, call-by-value PSI core. The source
+    program is a Lean expression in these operations. There is no qsym syntax
+    tree, source optimizer, or rule for recognizing a whole program here.
+    Partial arithmetic, distributions and the interpretation of recursion are
+    shared mathematical objects. An undefined computation is distinct from
+    rejection (a defined zero measure). -/
+namespace QSym.PSI
+open Distribution
+noncomputable section
+
+structure Program (α : Type) where
+  run : Option (D α)
+
+def ret (x : Option α) : Program α := ⟨diracValue x⟩
+def reject : Program α := ⟨zeroValue⟩
+
+/-- A variable denotes a value, not another copy of the computation that produced it. -/
+def sample (d : Program α) (rest : α → Program β) : Program β :=
+  ⟨bindValue d.run (some fun x => (rest x).run)⟩
+
+/-- A real result retains the original continuous parameter charts. -/
+def sampleReal (d : Program α) (rest : α → Program ℝ) : Program ℝ :=
+  ⟨GraphFibre.realBindValue d.run (some fun x => (rest x).run)⟩
+
+def assign (x : Option α) (rest : α → Program β) : Program β :=
+  ⟨x.bind fun v => (rest v).run⟩
+
+def branch (p : Option Bool) (yes no : Program α) : Program α :=
+  ⟨Binding.conditionalValue p yes.run no.run⟩
+
+def verifyTrue (p : Option Bool) (rest : Program α) (_h : p = some true := by decide) := rest
+
+def observe (p : Option Bool) (rest : Program α) : Program α :=
+  branch p rest reject
+
+def literalReal (q : ℚ) : ℝ := if q.den = 1 then (q.num : ℝ) else (q : ℝ)
+
+/-- A Bernoulli trial, including both endpoints. Keep the zero-weight branch,
+    since a subsequent partial operation can observe its definedness. -/
+def flip (q : ℚ) (_valid : 0 ≤ q ∧ q ≤ 1 := by decide) : Program Bool :=
+  let p := literalReal q
+  let negative := ((-1 : ℤ) : ℝ) * p
+  ⟨some (.add (.scale (((1 : ℤ) : ℝ) + negative) (.dirac false))
+              (.scale p (.dirac true)))⟩
+
+/-- Checked PSI uses a second layer of outcomes. A Dirac marker represents a
+    return, an empty marker represents a fault, and no marker represents rejection. -/
+abbrev Checked (α : Type) := Program (D α)
+def ok (value : Option α) : Checked α := ret (diracValue value)
+def fault : Checked α := ret zeroValue
+def check (p : Option Bool) (rest : Checked α) : Checked α := branch p rest fault
+def draw (d : Program α) : Checked α := sample d fun x => ok (some x)
+def sampleChecked (d : Checked α) (rest : α → Checked β) : Checked β :=
+  sample d fun marker =>
+    branch (Value.not (Value.nonzero (massValue (some marker)))) fault
+      (sample ⟨some marker⟩ rest)
+def successes (d : Checked α) : Program α := ⟨bindValue d.run (some some)⟩
+def successesReal (d : Checked ℝ) : Program ℝ := ⟨GraphFibre.realBindValue d.run (some some)⟩
+
+def bit (v : Option Bool) : Option ℕ := Value.mask v (some 1)
+def toInt := Functions.castNZ.apply
+def toRat := Functions.castZQ.apply
+def toReal := Functions.castQR.apply
+def realOfNat (x : Option ℕ) := toReal (toRat (toInt x))
+def addN := Functions.addN.apply
+def addZ := Functions.addZ.apply
+def addQ := Functions.addQ.apply
+def addR := Value.add (α := ℝ)
+def mulN := Functions.mulN.apply
+def mulZ := Functions.mulZ.apply
+def mulQ := Functions.mulQ.apply
+def mulR := Value.mul (α := ℝ)
+
+/-- Terminal PSI queries integrate over the joint distribution at the query
+    point. The outer computation still accounts for the paths reaching it. -/
+def marginal (d : Program α) : Program (D α) :=
+  sample d fun _ => ret (d.run.bind fun m =>
+    scaleValue (Value.mul (some ((1 : ℤ) : ℝ)) (Value.inv (massValue (some m)))) (some m))
+
+def mean (d : Program ℝ) : Option ℝ :=
+  d.run.bind fun m =>
+    Value.mul (massValue (weightValue (some some) (some m))) (Value.inv (massValue (some m)))
+
+def expectation (d : Program α) (convert : Option α → Option ℝ) : Program ℝ :=
+  sampleReal d fun _ => ret (mean (sampleReal d fun x => ret (convert (some x))))
+
+def expectationReal (d : Program ℝ) : Program ℝ :=
+  sampleReal d fun _ => ret (mean d)
+
+end
+end QSym.PSI

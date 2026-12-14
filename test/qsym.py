@@ -423,7 +423,7 @@ def check_case(psi, qsym, path, observations, check_lean):
         # the total mass alone would allow a residual fixed point to pass.
         with tempfile.TemporaryDirectory() as directory:
             proof = Path(directory) / "Certificate.lean"
-            normal = checked([psi, "--success", "--lean", proof, path])
+            normal = checked([psi, "--success", "--lean-qsym", proof, path])
             if normal != checked([psi, "--success", path]):
                 raise ValueError("enabling proof export changed the normal form")
             if path.stem.startswith("retry") and normal not in (["δ(7:ℝ)"], ["δ(7)"]):
