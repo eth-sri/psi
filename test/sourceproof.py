@@ -137,6 +137,7 @@ def check(tmp):
         ("shortcut", (), ("uniformInt", "nonzeroQ", "branch"), "p[y] = 1/3·δ(1)[y]+1/3·δ(0)[y]\nPr[error] = 1/3"),
         ("qsym/boolean-walk", (), ("call_walk",), "p[r] = 2/3·δ(0)[r]+1/3·δ(1)[r]"),
         ("qsym/defective-tree", (), ("call_tree",), "p[r] = δ(7)[r]"),
+        ("walkObservedRetry", ("--success",), ("call_draw",), "6/13·δ(3:ℝ)+2/13·δ(8:ℝ)"),
         ("walkObservedRetry", (), ("call_draw",), "p[r] = 2/3·δ(3)[r]+2/9·δ(8)[r]\nPr[error] = 1/9"),
         ("bertrand", ("--expectation",), ("uniformInt", "observe"), "𝔼[whichBox] = 5/3"),
         ("bernoulli_comp", (), ("leN", "flip"), "p[y,z] = 1/2·δ(1)[y]·δ(1)[z]+1/2·δ(1)[y]·δ(0)[z]"),
