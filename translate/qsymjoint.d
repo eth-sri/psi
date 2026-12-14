@@ -56,11 +56,7 @@ void renameFixedPointFormals(ref SampleLiteral literal) {
 // sym accepts lambda[x] and delta(a)[x]. Translate only those primitive
 // spellings, never substrings of identifiers or bound parameter names.
 string kernelBody(SampleLiteral literal){
-	// sym fixes the primitive of exp(-x²) by integrating from -∞.
-	// A closed lambda keeps its argument scoped when the host literal has
-	// binders of its own. This is the same CDF (including the constant).
-	auto body=literal.body.replace("(d/dx)⁻¹[e^(-x²)](",
-		"(λ(kernelArg:ℝ).sqrt(π)*(1+erf(kernelArg))/2)(");
+	auto body=literal.body;
 	bool canRename(string name){
 		return !literal.parameters.canFind(name) && !literal.results.canFind(name) &&
 			!body.matchFirst(regex(r"\b"~name~r"\s*:"));
@@ -99,56 +95,6 @@ string[string] legacyAliases(ref SampleLiteral literal, ref string body) {
     body = rewritten;
     original[safe] = "lambda";
     return original;
-}
-
-// Translation and reflection are invertible with absolute derivative one.
-// Moving δ(a)[s*x+c] to δ(s*(a-c))[x], s=±1, is valid for all real parameters
-// when c is total. Evaluate the coordinate at zero under its own binder,
-// avoiding textual substitution underneath any enclosing scopes.
-string translatedDirac(string body, string axis) {
-    auto lex = Lexer(body);
-    if (lex.next().text != "δ") return body;
-    string group(string open, string close) {
-        auto first = lex.next();
-        if (first.text != open) return null;
-        auto start = first.offset + open.length;
-        for (size_t level = 1;;) {
-            auto tok = lex.next();
-            if (tok.kind == TokenKind.end) return null;
-            if (tok.text == open) ++level;
-            if (tok.text == close && --level == 0) return lex.spelling(start, tok.offset);
-        }
-    }
-    auto atom = group("(", ")");
-    if (!atom) return body;
-    auto coordinate = group("[", "]");
-    if (!coordinate || lex.next().kind != TokenKind.end) return body;
-    auto arg = Parser(coordinate).parseRawExpression();
-    if ((arg.name != "$add" && arg.name != "$neg") || distributionOccurs(Parser(atom).parseRawExpression(), axis)) return body;
-    bool total(Pattern p) {
-        import qsym.spec : isConstructor;
-        if (!p.args.length)
-            return p.name == "#" || p.name == "e" || p.name == "π" ||
-                (!p.called && !p.name.startsWith("$") && !isConstructor(p.name));
-        if (p.name == "$neg" || p.name == "exp") return total(p.args[0]);
-        if (p.name == "$mul" || p.name == "$add") return total(p.args[0]) && total(p.args[1]);
-        if (p.name == "$pow") return total(p.args[0]) && total(p.args[1]) &&
-            (p.args[0].name == "e" || (p.args[1].name == "#" && p.args[1].number >= 0));
-        return false;
-    }
-    int slope(Pattern p) {
-        if (!p.called && !p.args.length) return p.name == axis ? 1 : 0;
-        if (p.name == "$neg") return -slope(p.args[0]);
-        if (p.name != "$add") return 0;
-        foreach (i; 0..2)
-            if (!distributionOccurs(p.args[i], axis) && total(p.args[i])) return slope(p.args[1-i]);
-        return 0;
-    }
-    auto sign = slope(arg);
-    if (!sign) return body;
-    auto point = "(" ~ atom ~ ")-((λ(" ~ axis ~ ":ℝ)." ~ coordinate ~ ")((0:ℝ)))";
-    if (sign < 0) point = "-(" ~ point ~ ")";
-    return "δ(" ~ point ~ ")[" ~ axis ~ "]";
 }
 
 // Bind each sampled coordinate once, then return them together in the order

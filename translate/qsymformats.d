@@ -2,6 +2,7 @@
 // License: http://www.boost.org/LICENSE_1_0.txt, Boost License 1.0
 module qsymformats;
 
+import ast.declaration : FunctionDef;
 import qsym.binding : Bindings, BoundOp, BoundTerm;
 import qsym.functional : FunctionSyntax, FunctionResult;
 import qsym.ir;
@@ -60,6 +61,95 @@ struct Formats {
 
     bool active() const { return target.length != 0 || plot || casBench; }
 
+    // Share the terminal observation with ordinary output and proof export.
+    // When an input parameter remains symbolic, request the defining score
+    // from qsym on the same typed program. The printer only sees qsym IR.
+    string query(Arena a, FunctionSyntax syntax, FunctionResult result, FunctionDef entry,
+                 bool markers, string path, bool expectation, bool cdf, bool rawError,
+                 bool noNormalize, bool raw) {
+        import qsym.formatquery : Query, project;
+        import qsym.report : queryReport;
+        import std.array : join;
+        import std.string : replace;
+        auto normalize = entry.getName == "main" && !noNormalize;
+        enum variable = "psiOutputAxis";
+        auto report = queryReport(a,result,markers,variable,expectation && !rawError,rawError,normalize);
+        auto names = entry.retNames;
+        string[] inputs;
+        foreach (p; entry.params) inputs ~= p.getName;
+        auto axis = names.join(",");
+        auto fmt = this;
+        Term threshold;
+        if (!rawError && !expectation) {
+            enforce(names.length == 1 && !report.law.coordinates.length &&
+                    report.relation != "NestedNormalized", "external output requires a univariate scalar law");
+            // The PSI checker appends primes to disambiguate return names.
+            // Use a portable numbered suffix when a parameter owns the stem.
+            while (axis.length && axis[$-1] == '\'') axis = axis[0..$-1];
+            if (!axis.length) axis = "x";
+            auto preferred = axis;
+            uint suffix;
+            while (inputs.canFind(axis)) axis = preferred ~ to!string(++suffix);
+            if (cdf || report.law.density.length || report.law.values.length || report.law.scalarPMF.length) {
+                threshold = a.variable(Sort.real_,cast(uint)syntax.scalar.variables.length);
+                syntax.declare(variable ~ ":ℝ");
+                fmt.aliases = aliases.dup;
+                fmt.aliases[variable] = axis;
+            }
+        }
+        FunctionResult expression(Query kind) {
+            string source;
+            final switch (kind) {
+                case Query.error: source = report.law.error; break;
+                case Query.mean:
+                    source = report.law.mean;
+                    enforce(source.length || !report.law.literal.length,
+                            "the reported measure has no scalar expectation");
+                    break;
+                case Query.cdf: source = report.pointView(variable,true); break;
+                case Query.measure:
+                    source = report.law.density.length ? report.law.density.replace("@axis@",variable)
+                           : report.law.scalarPMF.length ? report.law.scalarPMF
+                                                       : report.pointView(variable);
+                    break;
+            }
+            auto value = source.length ? syntax.run(a,source)
+                                       : project(a,result,markers,kind,normalize,threshold);
+            enforce(!value.exhausted, "simplification budget exhausted during external output");
+            return value;
+        }
+        auto kind = rawError ? Query.error : expectation ? Query.mean : cdf ? Query.cdf : Query.measure;
+        auto value = expression(kind);
+        // Isolated atoms are easily missed on a plot grid. Use the matching
+        // CDF for plotting while keeping the PMF in any simultaneous export.
+        if (plot && kind == Query.measure && (report.law.scalarPMF.length || report.law.values.length)) {
+            auto curve = expression(Query.cdf);
+            auto printer = Printer("gnuplot",a,syntax,curve.bindings,fmt.aliases,axis,true);
+            auto graph = printer.render(curve);
+            draw(graph,printer.names.length);
+            fmt.plot = false;
+        }
+        auto answer = fmt.render(a,syntax,value,path,axis);
+        if (raw || rawError) return answer;
+        string error;
+        if (markers || report.law.error.length && report.law.error != "0") {
+            auto failed = expression(Query.error);
+            fmt.plot = fmt.casBench = false;
+            error = fmt.render(a,syntax,failed,path);
+            if (error == "0") error = null;
+        }
+        if (target == "mathematica") {
+            auto args = inputs.length ? inputs.join("_,") ~ "_" : "";
+            auto head = expectation ? "E[" : "p[";
+            head ~= axis ~ "_" ~ (args.length ? ", " ~ args : "") ~ (expectation ? "] = " : "] := ");
+            return head ~ answer ~ (error.length ? "\nPr_error[" ~ args ~ "] := " ~ error : "");
+        }
+        auto given = inputs.length ? "|" ~ inputs.join(",") : "";
+        if (expectation && error.length) given = "|¬error" ~ (inputs.length ? "," ~ inputs.join(",") : "");
+        auto header = expectation ? "𝔼[" ~ axis ~ given ~ "] = " : "p(" ~ axis ~ given ~ ") = ";
+        return header ~ answer ~ (error.length ? "\nPr[error] = " ~ error : "");
+    }
+
     string render(Arena a, ref FunctionSyntax syntax, ref FunctionResult result,
                   string path = null, string axis = null) {
         if (!axis.length) axis = result.outputAxis.length ? result.outputAxis : "x";
@@ -78,9 +168,8 @@ struct Formats {
             auto printer = Printer(target, a, syntax, result.bindings, aliases, axis);
             value = printer.render(result);
         } else {
-            import std.string : replace;
-            value = syntax.format(a,result);
-            foreach (symbol, name; aliases) value = value.replace(symbol,name);
+            import qsymarguments : namedSyntax;
+            value = namedSyntax(syntax,aliases).format(a,result);
         }
         if (plot) {
             auto printer = Printer("gnuplot", a, syntax, result.bindings, aliases, axis, true);
@@ -218,7 +307,9 @@ private struct Printer {
         bool inverse = ["acos","asin","atan"].canFind(name);
         switch (target) {
             case "python":
-                if (name != "abs" && name != "min" && name != "max") name = "math." ~ name;
+                if (name == "min" || name == "max")
+                    return conditional(binary(name == "min" ? "<=" : ">=",x,y),x,y);
+                name = "math." ~ (name == "abs" ? "fabs" : name);
                 break;
             case "sympy", "mathematica":
                 if (target == "mathematica" || ["abs","min","max"].canFind(name))
@@ -235,7 +326,8 @@ private struct Printer {
                 if (name == "gamma") name = "GAMMA";
                 break;
             case "gnuplot":
-                if (name == "min" || name == "max") throw unsupported(name);
+                if (name == "min" || name == "max")
+                    return conditional(binary(name == "min" ? "<=" : ">=",x,y),x,y);
                 break;
             case "lisp":
                 if (["erf","erfc","gamma"].canFind(name)) throw unsupported(name);
@@ -278,6 +370,7 @@ private struct Printer {
                 case ltN, ltZ, ltQ: op = Op.lt; break;
                 case nonzeroN, nonzeroZ, nonzeroQ: op = Op.nonzero; break;
                 case invQ: op = Op.inv; break;
+                case floorN: return call("max","0",call("floor",x));
                 case eqB: return target == "lisp" ? "(eq " ~ x ~ " " ~ y ~ ")" : binary("=",x,y);
                 case powNN, powZN, powQN, powRN, powQZ, powRZ, powerR: return binary("^",x,y);
                 case pi:

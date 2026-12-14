@@ -117,11 +117,7 @@ mixin template QTensorLiterals() {
         reader.take("δ"); reader.take("(");
         auto root = reader.comparison(); reader.take(")"); reader.take("[");
         auto output = spec.results[0];
-        if (reader.current.text == "-") {
-            enforce(root.op == "number" && root.name == "0" && result is ℝ(),
-                    "translated Dirac coordinate requires δ(0)[-r+e] at a real result");
-            reader.take("-"); reader.take(output); reader.take("+"); root = reader.comparison();
-        } else reader.take(output);
+        reader.take(output);
         reader.take("]"); reader.take("");
 
         struct Value { string term; Expression type; string valid; }

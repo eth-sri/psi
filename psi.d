@@ -12,7 +12,6 @@ import ast.declaration, ast.error, ast.expression, ast.lexer, ast.modules, ast.s
 import astopt;
 import qsym.binding : IntegrationLevel;
 import qsymformats : Formats;
-import qsymresults : queryResult;
 import qsymsimulate : simulate;
 import qsym.functional : FunctionSyntax;
 import qsym.ir : Session;
@@ -23,15 +22,12 @@ import util.terminal : isATTy;
 static this(){ astopt.importPath ~= buildPath(dirName(file.thisExePath),"library"); }
 
 private struct Command{
-	bool structural, sourceProof, emitSource, presentation, outcomes, jsonErrors, dexpr, successOnly, errorOnly, stages;
+	bool sourceProof, emitSource, presentation, outcomes, jsonErrors, dexpr, successOnly, errorOnly, stages;
 	bool expectation, cdf, raw, rawError, noNormalize, pdf, pmf;
 	ulong samples;
 	IntegrationLevel integration;
 	Formats formats;
 	bool query() const { return expectation||cdf||raw||rawError||noNormalize||pdf||pmf; }
-	bool translation() const {
-		return structural||emitSource||presentation||outcomes||successOnly||errorOnly||stages||leanPath.length;
-	}
 	string leanPath;
 	string[] summarize, files;
 }
@@ -43,56 +39,10 @@ private void checkClosed(ref FunctionSyntax syntax){
 		throw new Exception("unbound function in qsym translation: "~syntax.functions[0].name);
 }
 
-// A closed terminal law can be observed directly from the structural
-// translation. Keep the existing query implementation available while
-// support for more carriers and observations moves into qsym.
-private string nativeQuery(FunctionDef entry, ref Command cmd){
-	import qsymlean : structuralView;
-	import qsymleansource : Source;
-	if(entry.getName!="main" || entry.params.length || cmd.formats.active() || cmd.noNormalize ||
-		cmd.cdf || cmd.pmf || astopt.noCheck || astopt.noBoundsCheck || astopt.trace || astopt.deferIntegration)
-		return null;
-	auto compiler=new Translator;
-	compiler.structural=true;
-	string term;
-	try term=compiler.translate(entry);
-	catch(Exception e){
-		// Some source constructs require features only the compatibility
-		// translator implements, such as fixed-point inspection.
-		return null;
-	}
-	if(compiler.realParameters.length) return null;
-	auto session=Session.open();
-	FunctionSyntax syntax;
-	syntax.preserveInputOrder=true;
-	import qsym.functional : FunctionResult;
-	FunctionResult result;
-	try {
-		result=syntax.run(session.arena,term);
-		checkClosed(syntax);
-	} catch(Exception e) { return null; }
-	return structuralView(entry,compiler.hasOutcomeMarkers,false,false,cmd.expectation,cmd.raw,cmd.rawError,
-		session.arena,syntax,result,Source.init,null,true);
-}
-
 private void output(FunctionDef entry, string path, ref Command cmd){
-	if(cmd.samples){
-		simulate(entry,cmd.samples,cmd.expectation,cmd.cdf,cmd.raw,cmd.rawError);
-		return;
-	}
-	if(!cmd.translation()){
-		if(auto report=nativeQuery(entry,cmd)){
-			writeln(report);
-			return;
-		}
-		writeln(queryResult(entry,cmd.expectation,cmd.cdf,cmd.raw,cmd.rawError,
-			cmd.noNormalize,cmd.formats,path,cmd.integration,!cmd.query()&&!cmd.formats.active(),cmd.pmf));
-		return;
-	}
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
 		"--success and --error-mass require a nullary entry function");
 	auto compiler=new Translator;
-	compiler.structural=cmd.structural;
 	auto term=compiler.translate(entry,cmd.successOnly,cmd.errorOnly,cmd.stages);
 	import qsymleansource : Source, leanSource;
 	Source input;
@@ -100,24 +50,37 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 	auto session=Session.open();
 	FunctionSyntax syntax;
 	syntax.integration=cmd.integration;
-	syntax.preserveInputOrder=compiler.structural;
-	if(compiler.erasedKernel.length){
-		syntax.inspectType(session.arena,compiler.erasedKernel);
-		checkClosed(syntax);
-	}
+	syntax.preserveInputOrder=true;
 	if(cmd.emitSource){
 		syntax.inspectType(session.arena,term);
 		checkClosed(syntax);
 		writeln(term);
 		return;
 	}
+	import qsymarguments : applyArguments, checkArguments, namedSyntax;
+	bool terminal=!cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages &&
+		!cmd.successOnly && !cmd.presentation;
+	string[string] aliases;
+	if(terminal) term=applyArguments(syntax,term,entry,compiler,aliases);
 	auto options=Options(DensityMode.preserve,cmd.leanPath.length!=0);
 	auto result=syntax.run(session.arena,term,[],options);
-	checkClosed(syntax);
-	if(cmd.structural && (cmd.sourceProof || !cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages)){
+	checkArguments(syntax,aliases);
+	if(cmd.samples){
+		simulate(entry,cmd.samples,cmd.expectation,cmd.cdf,cmd.raw,cmd.rawError,
+			session.arena,result,compiler.hasOutcomeMarkers);
+		return;
+	}
+	if(terminal && cmd.formats.active()){
+		cmd.formats.aliases=aliases;
+		writeln(cmd.formats.query(session.arena,syntax,result,entry,compiler.hasOutcomeMarkers,
+			path,cmd.expectation,cmd.cdf,cmd.rawError,cmd.noNormalize,cmd.raw));
+		return;
+	}
+	if(cmd.sourceProof || !cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages && !cmd.formats.active()){
 		import qsymlean : structuralView;
+		auto named=namedSyntax(syntax,aliases);
 		writeln(structuralView(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,cmd.expectation,cmd.raw,cmd.rawError,
-			session.arena,syntax,result,input,cmd.leanPath));
+			session.arena,named,result,input,cmd.leanPath,cmd.pmf,cmd.cdf,cmd.noNormalize));
 		return;
 	}
 	if(cmd.leanPath.length) file.write(cmd.leanPath,syntax.exportCertificate(session.arena,result));
@@ -204,7 +167,7 @@ int main(string[] args){
 				case "--nocheck": astopt.noCheck=true; break;
 				case "--dexpr": cmd.dexpr=true; break;
 				case "--stages": cmd.stages=true; break;
-				case "--structural": cmd.structural=true; break;
+				case "--structural": break; // Retained for existing scripts.
 				case "--presentation": cmd.presentation=true; break;
 				case "--outcomes": cmd.outcomes=true; break;
 				case "--success": cmd.successOnly=true; break;
@@ -235,21 +198,17 @@ int main(string[] args){
 		if(cmd.pmf)
 			enforce(!cmd.pdf&&!cmd.cdf&&!cmd.expectation&&!cmd.rawError&&!cmd.samples&&!cmd.formats.active(),
 				"--pmf requires a discrete PSI query without another result view or external format");
-		enforce(!(cmd.raw&&cmd.rawError),"choose one of --raw and --raw-error");
+		enforce(!(cmd.rawError&&(cmd.raw||cmd.expectation)),"choose one of --raw-error and a result or expectation view");
 		enforce(!(cmd.cdf&&cmd.expectation),"choose one of --cdf and --expectation");
 		enforce(!cmd.formats.plotFile.length||cmd.files.length==1,"--plot-file requires a single PSI input");
 		if(cmd.samples) enforce(!cmd.formats.active()&&!cmd.noNormalize&&!astopt.deferIntegration,
 			"simulation requires normalized sampling without a symbolic output format");
-		if(cmd.sourceProof) cmd.structural=true;
-		if(cmd.structural) enforce(!cmd.formats.active()&&!cmd.dexpr&&!cmd.summarize.length&&
-			(!cmd.query()||!cmd.errorOnly&&!cmd.outcomes&&!cmd.stages&&!cmd.emitSource&&(!cmd.leanPath.length||cmd.sourceProof))&&
-			!cmd.pdf&&!cmd.pmf&&!cmd.cdf&&!cmd.noNormalize&&!cmd.samples&&
-			!(cmd.rawError&&(cmd.successOnly||cmd.presentation||cmd.expectation))&&
-			!(cmd.expectation&&(cmd.successOnly||cmd.presentation)),
-			"--structural and --lean support the distribution, --success, --presentation or --expectation");
-		if((cmd.query()||cmd.samples)&&!cmd.structural)
-			enforce(!cmd.translation()&&!cmd.dexpr&&!cmd.summarize.length,
+		if(cmd.query()||cmd.samples)
+			enforce(!cmd.dexpr&&!cmd.summarize.length&&!cmd.errorOnly&&!cmd.outcomes&&!cmd.stages&&!cmd.emitSource&&
+				(!cmd.leanPath.length||cmd.sourceProof)&&!cmd.successOnly&&!cmd.presentation,
 				"choose a PSI result query or a qsym translation view");
+		if(cmd.sourceProof) enforce(!cmd.cdf&&!cmd.samples,
+			"--lean supports the distribution, --success, --presentation or --expectation");
 		if(cmd.outcomes)
 			enforce(!cmd.presentation&&!cmd.emitSource&&!cmd.dexpr&&!cmd.formats.active()&&!cmd.summarize.length,
 				"--outcomes requires the collected qsym view");

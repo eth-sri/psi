@@ -32,6 +32,7 @@ def check_simulation(directory):
     assert run(failure, "--simulate=2") == "⊥\n⊥"
     assert run(failure, "--simulate=2", "--expectation") == "⊥"
     assert run(failure, "--simulate=2", "--cdf") == "p[r] = 0\nPr[error] = 1"
+    assert run(failure, "--simulate=2", "--raw-error") == "1"
     assert run(failure, "--simulate=2", "--cdf", "--raw-error") == "1"
     assert run("return 1/3;", "--simulate=2", "--cdf", "--raw") == "[-r+1/3≤0]"
     assert run("return;", "--simulate") == "()"

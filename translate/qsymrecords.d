@@ -296,11 +296,7 @@ mixin template QRecords(){
 		auto mutates=changesReceiver(fd);
 		updatingMethod=mutates?fd:null;
 		answerType=typeName(mutates?methodResultType(fd):fd.ret,inner);
-		bool used;
-		auto computed=withLiteralArgumentFacts(fd,actual,inner,used,()=>functionBody(fd,inner));
-		// A recursive call can supply different numbers. Its shared fixed
-		// point needs the body valid for every argument.
-		if(used && recursive[self]) computed=functionBody(fd,inner);
+		auto computed=functionBody(fd,inner);
 		auto body="λ("~arg~":"~dom~")."~computed;
 		auto kind=recordOf(fd.context.vtype);
 		auto family=pathFamily(kind);

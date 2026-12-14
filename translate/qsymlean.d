@@ -15,52 +15,84 @@ import std.exception : enforce;
 // Named and raw views use the same observation, with or without proof export.
 string structuralView(FunctionDef fd, bool checked, bool success, bool presentation, bool expectation,
                       bool raw, bool errorOnly, Arena arena, ref FunctionSyntax syntax, FunctionResult result,
-                      Source input, string path, bool requireReport=false) {
+                      Source input, string path, bool pmf, bool cdf, bool noNormalize) {
     import std.array : join;
     auto axis=fd.retNames.join(",");
+    auto normalize = fd.getName=="main" && !noNormalize;
     Report report;
     if(!presentation && success)
         report=unnormalizedReport(arena,result);
-    else if(!presentation && fd.getName=="main")
-        report=queryReport(arena,result,checked,axis,expectation,errorOnly);
+    else if(!presentation)
+        report=queryReport(arena,result,checked,axis,expectation,errorOnly,normalize,&syntax);
     auto law=report.law;
     auto available=law.literal.length || report.readings !is null;
-    if(requireReport && (!available || expectation && !law.mean.length)) return null;
-    enforce(!expectation || law.mean.length,
-            "no certified conditional mean available for this --structural query");
-    enforce(!errorOnly || available,"no certified error probability available for this --structural query");
-    auto shown=available ? null : syntax.format(arena,result);
-    if(success && law.literal.length) {
+    bool failure=law.error.length && law.error!="0";
+    string[] names;
+    foreach(p;fd.params) names~=p.getName;
+    auto given=names.length?"|"~names.join(","):"";
+    string title(string value) {
+        if(raw || errorOnly) return value;
+        auto condition=given;
+        if(expectation && failure && normalize) condition~=(given.length?",":"|")~"¬error";
+        auto label=(expectation?"𝔼[":"p[") ~ axis ~ condition ~ "] = ";
+        return label ~ value;
+    }
+    string shown;
+    if(!available || expectation && !law.mean.length ||
+       cdf && !law.coordinates.length && !report.pointView(axis,true).length) {
+        enforce(!pmf, "--pmf requires a discrete distribution with known point masses");
+        // Never label a residual tagged kernel as a probability or return it
+        // as an unlabelled normalized answer. Build the defining query in qsym.
+        bool projection = expectation || errorOnly || cdf || raw && (checked || normalize);
+        if(expectation && normalize && law.successMass=="0" && !path.length)
+            shown=title("⊥");
+        else if(projection && !path.length) {
+            import qsym.formatquery : Query, project;
+            import qsym.ir : Term, Sort;
+            Term x;
+            if(cdf) {
+                enforce(fd.retNames.length==1, "--cdf needs a scalar result");
+                x=arena.variable(Sort.real_,cast(uint)syntax.scalar.variables.length);
+                import qsym.spec : Parameter;
+                syntax.scalar.variables~=Parameter(axis,Sort.real_);
+            }
+            auto query=project(arena,result,checked,expectation?Query.mean:errorOnly?Query.error:cdf?Query.cdf:Query.measure,normalize,x);
+            shown=title(syntax.format(arena,query));
+        } else {
+            enforce(!projection, "no certified terminal report for this --lean query");
+            auto residual=syntax.format(arena,result);
+            shown=presentation || success || raw ? residual : "unnormalized outcomes[" ~ axis ~ given ~ "] = " ~ residual;
+        }
+    } else if(success && law.literal.length) {
         auto view=result;
         if(report.probe !is null) view.reduction.output=report.probedTree;
         shown=syntax.formatOutcomes(arena,view);
     }
     else if(available) {
-        bool fault=law.error.length && law.error!="0";
-        if(errorOnly) shown=fault?law.error:"0";
-        else if(expectation) {
-            auto condition=fault?"|¬error":"";
-            shown=(raw?"":"𝔼[" ~ axis ~ condition ~ "] = ") ~ law.mean;
-        } else {
+        if(errorOnly) shown=failure?law.error:"0";
+        else if(expectation) shown=title(law.mean);
+        else {
             if(law.coordinates.length) {
                 import qsymresults : formatPoint;
                 string[] points;
                 foreach(atom;law.coordinates) {
-                    auto value=formatPoint(arena,syntax,result,result.bindings.at(atom.value),fd.retNames);
+                    auto value=formatPoint(arena,syntax,result,result.bindings.at(atom.value),fd.retNames,pmf,cdf);
                     if(!value.length) {
                         // Keep tuple axes grouped when the carrier does not
                         // have one component per syntactic return name.
-                        points=[report.measure(axis,true)];
+                        points=[pmf||cdf ? report.pointView(axis,cdf) : report.measure(axis,true)];
                         break;
                     }
                     if(!axis.length && atom.factor.length) points~=atom.factor[0..$-"·".length];
                     else points~=atom.factor ~ value;
                 }
                 shown=points.join("+");
-            } else shown=report.measure(axis,true);
-            if(!raw) shown="p[" ~ axis ~ "] = " ~ shown;
+            } else shown=pmf||cdf ? report.pointView(axis,cdf) : report.measure(axis,true);
+            enforce(shown.length,cdf?"no cumulative distribution available":
+                "--pmf requires a discrete distribution with known point masses");
+            shown=title(shown);
         }
-        if(!raw && !errorOnly && fault) shown~="\nPr[error] = " ~ law.error;
+        if(!raw && !errorOnly && failure) shown~="\nPr[error" ~ given ~ "] = " ~ law.error;
     }
     if(!path.length) return shown;
     enum header="import QSym\n";
@@ -77,7 +109,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         source.translationProof="by\n  change _ = (original γ).evalDirect ξ ρ\n" ~
             "  unfold original\n  psi_repeat_translation";
     }
-    auto code=observationCertificate(arena,syntax,result,report,expectation,source,checked && !success,success);
+    auto code=observationCertificate(arena,syntax,result,report,expectation,source,checked && !success,success || !normalize,errorOnly);
     checkAndWrite(path,code);
     return shown;
 }
@@ -95,7 +127,7 @@ private void checkAndWrite(string path,string code) {
     write(tmp,code);
     auto root=buildPath(dirName(thisExePath),"qsym","lean");
     auto lake=environment.get("LEAN_PATH").length==0 && exists(buildPath(root,"lakefile.toml"));
-    auto args=lake?["lake","env","lean",tmp]:["lean",tmp];
+    auto args=lake?["lake","env","lean","-s65536",tmp]:["lean","-s65536",tmp];
     import std.process : ProcessException;
     typeof(execute(args)) check;
     try check=execute(args,null,Config.none,size_t.max,lake?root:null);

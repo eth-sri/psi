@@ -110,21 +110,7 @@ mixin template QExpressions(){
 			if(cast(LiteralExp)e && staticNatural(e,env,n)) naturalArguments[v]=n;
 			return k(v);
 		}
-		if(thresholdDraws.length) if(auto call=cast(CallExp)observationOperand(e))
-			if(auto law=call in thresholdDraws) return bindThreshold(*law,k);
 		auto d=expr(e,env);
-		// Refine the successful continuation only. The key is its fresh SSA
-		// value, so reassignment cannot inherit a previous draw's support.
-		IntegerBound bound;
-		if((e.type is ℕt() || e.type is ℤt()) && integerSupport(e,env,bound)){
-			if(e.type is ℕt() && bound.first<0) bound.first=0;
-			if(bound.first>bound.last) return sequence(d,typeName(e.type,env),answerType,k);
-			return sequence(d,typeName(e.type,env),answerType,(string v){
-				drawBounds[v]=bound;
-				scope(exit) drawBounds.remove(v);
-				return k(v);
-			});
-		}
 		return sequence(d,typeName(e.type,env),answerType,k);
 	}
 
@@ -272,7 +258,6 @@ mixin template QExpressions(){
 			if(auto id=cast(Identifier)c.e) if(!id.meaning && id.name=="array" &&
 					!c.isSquare && isSubtype(c.arg.type,ℕt()) && c.type==arrayTy(ℝ()))
 				return bindValue(c.arg,env,(n)=>point(arrayInit(coerceValue(n,c.arg.type,ℕt(),env),"(0:ℝ)","ℝ")));
-			if(auto poly=polynomialDerivative(c,env)) return poly;
 			if(auto vector=vectorApplication(c,env)) return vector;
 			if(auto vec=literalVector(c,env)) return vec;
 			if(isBuiltInCall(c)==BuiltIn.readCSV) return csvKernel(c);
@@ -282,29 +267,18 @@ mixin template QExpressions(){
 			if(auto infer=inferenceCall(c,env)) return infer;
 			if(auto query=queryExpression(c,env)) return query;
 			if(isBuiltInCall(c)==BuiltIn.sampleFrom) return sampleExpr(c,env);
-			if(auto d=observedFreshArgument(c,env)) return d;
 			if(auto d=certifiedContinuousSampler(c,env)) return d;
 			auto builtin=isPreludeCall(c);
-			if(builtin=="uniformInt") if(auto d=finiteUniform(c,env)) return d;
-			if(builtin=="categorical") if(auto d=finiteCategorical(c,env)) return d;
-			if(builtin=="binomial") if(auto d=finiteBinomial(c,env)) return d;
 			// The prelude flip range assertion is decidable before translating
 			// its body when both numerator and denominator are integer literals.
 			if(builtin=="flip" || builtin=="bernoulli"){
-				auto weights=coinWeights(c.arg);
-				if(weights.yes){
-					auto raw="addD(scaleD(1-"~weights.yes~",δ(false)),scaleD("~weights.yes~",δ(true)))";
+				if(auto probability=literalProbability(c.arg)){
+					auto raw="addD(scaleD(1-"~probability~",δ(false)),scaleD("~probability~",δ(true)))";
 					return liftRaw(raw,"𝔹");
 				}
 			}
-			if(!structural && !builtin) if(auto d=finiteTailCall(c,env)) return d;
-			if(!builtin) if(auto d=bitwiseCall(c,env)) return d;
 			auto ft=cast(FunTy)c.e.type;
 			enforce(ft !is null,text("qsym cannot apply ",c.e," at ",c.loc));
-			auto chart=inferredSource(c.arg,env);
-			if(chart.function_ && chart.function_.ret.isTupleTy)
-				if(auto f=specializedFunction(c.e,env,chart))
-					return bindAs(c.arg,ft.dom,env,(a)=>"("~f~")("~a~")");
 			return bindValue(c.e,env,(f)=>bindAs(c.arg,ft.dom,env,(a)=>"("~f~")("~a~")"));
 		}
 		// Constant folding can turn a vector into a TupleExp whose fields
@@ -386,36 +360,6 @@ mixin template QExpressions(){
 		throw new Exception(text("unsupported qsym expression ",e.kind," at ",e.loc));
 	}
 
-	// Specialize direct integer helpers at their actual operands. Only use
-	// this for nonrecursive bodies and keep the ordinary call-by-value bind
-	// even when the resulting kernel does not mention all its arguments.
-	private string bitwiseCall(CallExp call,Env env){
-		auto id=cast(Identifier)call.e;
-		if(!id || !id.meaning || call.isSquare || call.arg in methodOperands) return null;
-		auto fd=cast(FunctionDef)id.meaning.canonicalSource;
-		if(!fd || fd in env || !fd.body_ || fd.isSquare || fd.context || fd.isConstructor ||
-				fd.capturedDecls.length || !fd.params.length) return null;
-		auto tuple=cast(TupleExp)call.arg;
-		if(fd.isTuple && !tuple) return null;
-		auto args=fd.isTuple ? tuple.e : [call.arg];
-		if(args.length!=fd.params.length) return null;
-		bool bits;
-		if(containsInScope(fd.body_,(Expression e){
-			if(cast(BitAndExp)e || cast(BitOrExp)e || cast(BitXorExp)e ||
-					cast(BitAndAssignExp)e || cast(BitOrAssignExp)e || cast(BitXorAssignExp)e) bits=true;
-			return !!cast(CallExp)e;
-		}) || !bits) return null;
-		IntegerBound[] inputs;
-		foreach(i,p;fd.params){
-			if(p.vtype !is ℕt() && p.vtype !is ℤt()) return null;
-			IntegerBound n;
-			if(!integerSupport(args[i],env,n) || n.first!=n.last) return null;
-			inputs~=n;
-		}
-		auto fn=functionValue(fd,env,false,false,GenericClosure.init,inputs);
-		return bindAs(call.arg,fd.ftype.dom,env,(v)=>"("~fn~")("~v~")");
-	}
-
 	// Arithmetic right shift reaches 0 or -1. At that point all remaining
 	// bits equal the sign bit, including for operands of opposite signs.
 	private string bitwiseValue(string op,string left,string right){
@@ -466,7 +410,7 @@ mixin template QExpressions(){
 		if(cast(GtExp)b) cmp=">";
 		if(cast(EqExp)b) cmp="=";
 		if(cast(NeqExp)b) cmp="≠";
-		if(structural && bits && cmp=="=") return point("eqB("~l~","~r~")");
+		if(bits && cmp=="=") return point("eqB("~l~","~r~")");
 		if(cmp && (!isNumericTy(b.e1.type) || (b.e1.type is Bool() && b.e2.type is Bool() && (cmp=="="||cmp=="≠"))))
 			return point("("~l~cmp~r~")");
 
@@ -475,16 +419,10 @@ mixin template QExpressions(){
 		}
 		auto x=number(l,b.e1.type), y=number(r,b.e2.type);
 		if(cmp){
-			if(auto known=arraySizeComparison(b.e1,b.e2,cmp,env)) return point(known);
 			return point("("~x~cmp~y~")");
 		}
 		if(cast(BitAndExp)b || cast(BitOrExp)b || cast(BitXorExp)b){
 			auto op=cast(BitAndExp)b?"∧":cast(BitOrExp)b?"∨":"≠";
-			IntegerBound fixed;
-			if(integerSupport(b,env,fixed) && fixed.first==fixed.last){
-				if(b.type is Bool()) return point(fixed.first==0?"false":"true");
-				return point(text("(",fixed.first,":",typeName(b.type,env),")"));
-			}
 			auto value=bitwiseValue(op,x,y);
 			if(b.type is Bool()) value="("~value~"≠0)";
 			if(b.type is ℕt()) value="floorN("~value~")";
@@ -500,7 +438,7 @@ mixin template QExpressions(){
 		// An Iverson bracket in qsym's surface product guards the entire
 		// product. PSI evaluates both operands before multiplying, even
 		// when one is a Boolean. Use strict multiplication in this case.
-		if(structural && (op=="*" || op=="/") && (b.e1.type is Bool() || b.e2.type is Bool())
+		if((op=="*" || op=="/") && (b.e1.type is Bool() || b.e2.type is Bool())
 				&& isNumericTy(b.type)<=NumericType.ℝ){
 			auto target=b.type is Bool()?ℕt():b.type;
 			auto kind=["","","N","Z","Q","R"][isNumericTy(target)];
@@ -533,240 +471,21 @@ mixin template QExpressions(){
 		return success;
 	}
 
-	// Keep a compact sum for large or symbolic supports. For a small concrete
-	// support, expose the atoms directly to the bind and projection rules.
-	private enum maxFiniteAtoms=32;
-
-	private static string addAtoms(string[] atoms){
-		assert(atoms.length);
-		if(atoms.length==1) return atoms[0];
-		auto middle=atoms.length/2;
-		return "addD("~addAtoms(atoms[0..middle])~","~addAtoms(atoms[middle..$])~")";
+	// Only erase the prelude range assertion for a literal in its domain.
+	// A narrowing coercion can fail even when its operand lies in [0,1].
+	private string literalProbability(Expression e){
+		if(auto a=cast(TypeAnnotationExp)e)
+			return isSubtype(a.e.type,a.type)?literalProbability(a.e):null;
+		if(auto d=cast(DivExp)e){
+			if(!cast(LiteralExp)d.e1 || !cast(LiteralExp)d.e2) return null;
+			auto n=d.e1.asIntegerConstant(), den=d.e2.asIntegerConstant();
+			if(n && den && den.get()>0 && n.get()>=0 && n.get()<=den.get())
+				return text("(",n.get(),"/",den.get(),":ℝ)");
+		}
+		if(auto l=cast(LiteralExp)e) if(auto n=l.asIntegerConstant())
+			if(n.get()==0 || n.get()==1) return text("(",n.get(),":ℝ)");
+		return null;
 	}
-
-	private struct IntegerBound {
-		import qsym.number : BigInt;
-		BigInt first, last;
-		Expression operand;
-	}
-
-	private IntegerBound[string] drawBounds;
-
-	private enum Rounding { exact, down, up }
-
-	private bool integerBound(Expression e,Env env,bool lower,out IntegerBound bound){
-		return integerSupport(e,env,bound,lower?Rounding.up:Rounding.down);
-	}
-
-	// Bound integer-valued operands before expanding a finite sampler. A
-	// nonconstant operand must still be evaluated, even for a singleton
-	// range: it can fail, and different uses must see the same draw.
-	private bool integerSupport(Expression e, Env env, out IntegerBound bound, Rounding rounding=Rounding.exact){
-		import qsym.number : BigInt;
-		e=observationOperand(e);
-		if(auto id=cast(Identifier)e) if(auto support=splitValue(id.meaning,env) in drawBounds){
-			bound=IntegerBound(support.first,support.last,e);
-			return true;
-		}
-		size_t n;
-		if(staticNatural(e,env,n)){
-			bound=IntegerBound(BigInt(n),BigInt(n));
-			return true;
-		}
-		if(cast(BitAndExp)e || cast(BitOrExp)e || cast(BitXorExp)e){
-			auto b=cast(ABinaryExp)e;
-			IntegerBound x,y;
-			if(b.e1 !in methodOperands && b.e2 !in methodOperands &&
-					integerSupport(b.e1,env,x) && x.first==x.last &&
-					integerSupport(b.e2,env,y) && y.first==y.last){
-				auto value=cast(BitAndExp)b ? x.first & y.first :
-					cast(BitOrExp)b ? x.first | y.first : x.first ^ y.first;
-				bound=IntegerBound(value,value,e);
-				return true;
-			}
-		}
-		if(e.type is Bool()){
-			bound=IntegerBound(BigInt(0),BigInt(1),e);
-			return true;
-		}
-		if(auto c=cast(CallExp)e){
-			auto name=isPreludeCall(c);
-			auto args=cast(TupleExp)observationOperand(c.arg);
-			IntegerBound l,r;
-			if(name=="uniformInt" && args && args.e.length==2 &&
-					integerBound(args.e[0],env,true,l) && integerBound(args.e[1],env,false,r) && l.first<=r.last)
-				bound=IntegerBound(l.first,r.last,e);
-			else if(name=="binomial" && args && args.e.length==2 && integerSupport(args.e[0],env,l) && l.last>=0)
-				bound=IntegerBound(BigInt(0),l.last,e);
-			else if(name=="categorical"){
-				auto fields=tupleFields(c.arg.type,env);
-				if(!fields || !fields.length) return false;
-				bound=IntegerBound(BigInt(0),BigInt(fields.length-1),e);
-			}else return false;
-			return true;
-		}
-		IntegerBound l,r;
-		if(auto a=cast(TypeAnnotationExp)e) if(integerSupport(a.e,env,l)){
-			// Keep the conversion itself: narrowing may reject a branch.
-			bound=IntegerBound(l.first,l.last,e);
-			return true;
-		}
-		if(auto u=cast(UMinusExp)e) if(integerSupport(u.e,env,l)){
-			bound=IntegerBound(-l.last,-l.first,l.operand?e:null);
-			return true;
-		}
-		auto b=cast(ABinaryExp)e;
-		if(b && (cast(SubExp)b || cast(AddExp)b) && integerSupport(b.e1,env,l) && integerSupport(b.e2,env,r)){
-			auto operand=l.operand || r.operand ? e : null;
-			bound=cast(SubExp)b ? IntegerBound(l.first-r.last,l.last-r.first,operand)
-				: IntegerBound(l.first+r.first,l.last+r.last,operand);
-			return true;
-		}
-		BigInt value;
-		auto f=cast(FieldExp)e;
-		ArraySizes sizes;
-		if(f && !f.f.meaning && f.f.name=="length" && cast(Identifier)f.e &&
-				cast(ArrayTy)f.e.type && arraySizeRange(f.e,env,sizes)){
-			bound=IntegerBound(BigInt(sizes.first),BigInt(sizes.last),e);
-			return true;
-		}
-		if(f && !f.f.meaning && f.f.name=="length" && cast(Identifier)f.e &&
-				splitValue((cast(Identifier)f.e).meaning,env) && f.e.type.isTupleTy)
-			value=f.e.type.isTupleTy.length;
-		else{
-			auto scalar=observedScalar(e,env);
-			if(!scalar.constant) return false;
-			auto q=scalar.value;
-			value=q.numerator/q.denominator;
-			if(!q.integral){
-				if(rounding==Rounding.exact) return false;
-				if(rounding==Rounding.up && q.numerator>0) ++value;
-				if(rounding==Rounding.down && q.numerator<0) --value;
-			}
-		}
-		bound=IntegerBound(value,value);
-		return true;
-	}
-
-	private string withIntegerBound(IntegerBound bound,Env env,string delegate(string) k){
-		if(!bound.operand) return k(text(bound.first));
-		return bindValue(bound.operand,env,(v)=>k(bound.operand.type is Bool()?"["~v~"]":v));
-	}
-
-	private string finiteUniform(CallExp call, Env env){
-		import astopt : noCheck;
-		auto args=cast(TupleExp)observationOperand(call.arg);
-		if(!args || args.e.length!=2) return null;
-		IntegerBound lo, hi;
-		if(!integerBound(args.e[0],env,true,lo) || !integerBound(args.e[1],env,false,hi)) return null;
-		// An assertion guards the normalizing denominator on paths where the
-		// conditional range might be empty. Keep the unchecked sampler intact
-		// if no such assertion is available.
-		auto mayBeEmpty=lo.last>hi.first;
-		if(lo.first>hi.last || hi.last-lo.first>=maxFiniteAtoms || (mayBeEmpty && noCheck)) return null;
-		return withIntegerBound(lo,env,(l)=>withIntegerBound(hi,env,(h){
-			string[] atoms;
-			for(auto i=lo.first; i<=hi.last; ++i){
-				auto atom=text("δ((",i,":ℤ))");
-				if(i<lo.last) atom=text("(if ",l,"≤",i," then ",atom," else zeroD(ℤ))");
-				if(i>hi.first) atom=text("(if ",i,"≤",h," then ",atom," else zeroD(ℤ))");
-				atoms~=atom;
-			}
-			auto size=lo.operand || hi.operand ? text("(",h,"-(",l,")+1)") : text(atoms.length);
-			auto d=liftRaw(atoms.length==1?atoms[0]:text("scaleD(1/",size,",",addAtoms(atoms),")"),"ℤ");
-			if(mayBeEmpty) d=text("(if ",l,"≤",h," then ",d," else ",fault("ℤ"),")");
-			return d;
-		}));
-	}
-
-	private string finiteCategorical(CallExp call, Env env){
-		import astopt : noCheck;
-		auto fields=tupleFields(call.arg.type,env);
-		if(!fields || !fields.length || fields.length>maxFiniteAtoms) return null;
-		// Bind the entire vector before projecting its entries. In particular
-		// checking that the probabilities sum to one must not resample them.
-		return bindValue(call.arg,env,(v){
-			string[] weights, checks, atoms;
-			foreach(i;0..fields.length){
-				auto p=coerceValue(text("get(",v,",",i,")"),fields[i],ℝ(),env);
-				weights~=p;
-				checks~="0≤"~p;
-				atoms~=text("scaleD(",p,",δ((",i,":ℕ)))");
-			}
-			auto d=liftRaw(addAtoms(atoms),"ℕ");
-			if(noCheck) return d;
-			checks~=weights.join("+")~"=1";
-			return "(if "~checks.join("∧")~" then "~d~" else "~fault("ℕ")~")";
-		});
-	}
-
-	private string finiteBinomial(CallExp call, Env env){
-		import astopt : noCheck;
-		import qsym.number : BigInt, Rational;
-		auto args=cast(TupleExp)observationOperand(call.arg);
-		if(!args || args.e.length!=2) return null;
-		IntegerBound support;
-		if(!integerSupport(args.e[0],env,support) || support.last<0 ||
-			support.last>=maxFiniteAtoms || (support.first<0 && noCheck)) return null;
-		auto chance=observedScalar(args.e[1],env);
-		auto valid=chance.constant && chance.nonnegative && chance.value<=Rational(1);
-		string row(long n,string p){
-			string[] atoms;
-			// C(n,k+1) = C(n,k)*(n-k)/(k+1). Only include nonzero
-			// exponents, so p=0 and p=1 do not require evaluating 0^0.
-			auto choose=BigInt(1);
-			foreach(k;0..n+1){
-				auto weight=text(choose);
-				if(k) weight~=text("*(",p,")^",k);
-				if(k<n) weight~=text("*(1-(",p,"))^",n-k);
-				atoms~=text("scaleD(",weight,",δ((",k,":ℕ)))");
-				choose=choose*(n-k)/(k+1);
-			}
-			return addAtoms(atoms);
-		}
-		string sample(string n,string p){
-			// Select the row by its already evaluated count. Balanced tests
-			// keep nesting logarithmic even at the finite support limit.
-			string choose(long lo,long hi){
-				if(lo==hi) return row(lo,p);
-				auto m=(lo+hi)/2;
-				return text("(if ",n,"≤",m," then ",choose(lo,m)," else ",choose(m+1,hi),")");
-			}
-			auto d=liftRaw(choose(support.first<0?0:support.first.toLong(),support.last.toLong()),"ℕ");
-			if(support.first<0) d=text("(if 0≤",n," then ",d," else ",fault("ℕ"),")");
-			if(noCheck || valid) return d;
-			return "(if 0≤"~p~"∧"~p~"≤1 then "~d~" else "~fault("ℕ")~")";
-		}
-		return withIntegerBound(support,env,(n){
-			if(valid) return sample(n,"("~chance.value.toString~":ℝ)");
-			return bindAs(args.e[1],ℝ(),env,(p)=>sample(n,p));
-		});
-	}
-
-    private struct CoinWeights {
-        import qsym.number : Rational;
-        string no, yes;
-        bool interior;
-        Rational chance;
-    }
-
-    private CoinWeights coinWeights(Expression e) {
-        import qsym.number : Rational;
-        if (auto a=cast(TypeAnnotationExp)e) return coinWeights(a.e);
-        if (auto d=cast(DivExp)e) {
-            auto n=d.e1.asIntegerConstant(), den=d.e2.asIntegerConstant();
-            if (n && den && den.get()>0 && n.get()>=0 && n.get()<=den.get()) {
-                auto p=n.get(), total=den.get();
-                return CoinWeights(text("(",total-p,"/",total,":ℝ)"),
-                    text("(",p,"/",total,":ℝ)"),p>0 && p<total,Rational(p,total));
-            }
-        }
-        if (auto n=e.asIntegerConstant()) {
-            if (n.get()==0) return CoinWeights("(1:ℝ)","(0:ℝ)");
-            if (n.get()==1) return CoinWeights("(0:ℝ)","(1:ℝ)",false,Rational(1));
-        }
-        return CoinWeights.init;
-    }
 
 	private string sampleExpr(CallExp c,Env env){
 		import qsymsample : parseSampleLiteral;
@@ -843,7 +562,7 @@ mixin template QExpressions(){
 				auto i=fresh(),a=arg(0),b=arg(1);
 				auto size="max(0,floor("~b~")-ceil("~a~")+1)";
 				if(kind==Token.uniformIntPrecondition) return raw(ret(size));
-				return raw("scaleD(1/"~size~",sumD(λ("~i~":ℤ).scaleD(["~a~"≤"~i~"∧"~i~"≤"~b~"],"~ret(i)~")))");
+				return raw("scaleD(1/"~size~",sumD(λ("~i~":ℤ).if "~a~"≤"~i~"∧"~i~"≤"~b~" then "~ret(i)~" else zeroD("~typeName(c.type,env)~")))");
 			}
 			case Token.geometric,Token.poisson,Token.binomial,Token.negBinomial:{
 				auto i=fresh();
@@ -879,11 +598,10 @@ mixin template QExpressions(){
 				// A literal whose body already uses qsym distribution syntax
 				// is a first-class kernel. Bind its formal parameters before
 				// applying the actuals, so no textual substitution can capture.
-				import qsymjoint : kernelBody, jointKernel, legacyAliases, renameFixedPointFormals, translatedDirac;
+				import qsymjoint : kernelBody, jointKernel, legacyAliases, renameFixedPointFormals;
 				renameFixedPointFormals(spec);
 				auto body=kernelBody(spec);
 				auto originals=legacyAliases(spec,body);
-				if(spec.results.length==1 && c.type is ℝ()) body=translatedDirac(body,spec.results[0]);
 				string kernel;
 				if(spec.results.length==1)
 					kernel="(Λ("~spec.results[0]~":"~typeName(c.type,env)~")."~body~")";

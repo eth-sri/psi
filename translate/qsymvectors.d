@@ -251,16 +251,7 @@ mixin template QVectors() {
                     projectedFunctions.remove(nativeSelf);
                     sliceConsumers.remove(fd); recursive.remove(nativeSelf); recursive.remove(self); answerType = saved;
                 }
-                bool sameDimension(Expression callee, Env branch) {
-                    auto inst = cast(CallExp)callee;
-                    if (!inst || !inst.isSquare) return false;
-                    auto name = cast(Identifier)inst.e;
-                    auto sizeArg = cast(Identifier)rankArgument(inst.arg);
-                    return name && name.meaning && name.meaning.canonicalSource is outer && sizeArg &&
-                           sizeArg.meaning && splitValue(sizeArg.meaning, branch) == inner[outer.params[0]];
-                }
-                auto body = sampledRetry(fd, inner, self, projected, dimensioned ? &sameDimension : null);
-                if (!body) body = functionBody(fd, inner, 0, projected);
+                auto body = functionBody(fd, inner, 0, projected);
                 enforce(!recursive[nativeSelf], "a first-class recursive slice consumer requires its native vector ABI");
                 fn = "λ(" ~ packed ~ ":" ~ domain ~ ")." ~ body;
                 if (recursive[self]) {

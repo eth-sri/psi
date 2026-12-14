@@ -5,7 +5,6 @@ import ast.expression;
 import ast.semantic_ : isPreludeSymbol;
 import ast.type;
 import qsymarrays : QArrays;
-import qsymconvolution : QConvolution;
 import qsymdata : QData;
 import qsymvectors : QVectors;
 import qsymtensorliteral : QTensorLiterals;
@@ -23,13 +22,6 @@ import std.conv : text;
 alias Env = string[Declaration];
 
 final class Translator {
-    import qsympolynomial : QPolynomials;
-    mixin QPolynomials!();
-    mixin QConvolution!();
-    import qsymtrials : QTrials;
-    mixin QTrials!();
-    import qsymindependent : QIndependentMoments;
-    mixin QIndependentMoments!();
     mixin QExpressions!();
     mixin QQueries!();
     mixin QInfer!();
@@ -43,12 +35,6 @@ final class Translator {
     mixin QStatements!();
     mixin QOutcomes!();
 
-    // A constant error projection can erase the entire kernel. Its source
-    // still has to satisfy qsym's typing and fixed-point admissibility checks.
-    string erasedKernel;
-    // Emit the structural kernel when proving the correspondence to the
-    // independently embedded source. Never replace it with a derived law.
-    bool structural;
     private bool tagged;
     @property bool hasOutcomeMarkers() const { return tagged; }
     private string answerType;
@@ -430,7 +416,7 @@ final class Translator {
     // Instantiate a type abstraction at its source application. Its resolved
     // value lambda can then use concrete type annotations in qsym. A reference
     // back to the same instantiation reuses that lambda's fixed point.
-    string specializedFunction(Expression e, Env env, GenericClosure source = GenericClosure.init) {
+    string specializedFunction(Expression e, Env env) {
         auto call = cast(CallExp)e;
         if (!call || !call.isSquare) return null;
         auto closure = sourceClosure(call.e, env);
@@ -453,95 +439,13 @@ final class Translator {
         }
         activeTypes[value.fd] = arguments;
         scope(exit) activeTypes.remove(value.fd);
-        return functionValue(value.fd, concrete, false, false, source);
-    }
-
-    // A state-preserving retry draws the terminal kernel as a first-class value, then
-    // samples it once. RetrySampling.stages justifies this ordering for every
-    // unfolding, including when the terminal is a partial continuous chart.
-    private string sampledRetry(FunctionDef fd, Env env, string self, Expression resultAs = null,
-                                bool delegate(Expression, Env) sameFunction = null) {
-        import ast.semantic_ : isPreludeCall;
-        if (updatingMethod || fd.isConstructor || sourceStage || hasScopeQuery(fd)) return null;
-        auto body = fd.body_.s;
-        if (!body.length) return null;
-        auto guard = cast(IteExp)unscopedStatement(body[0]);
-        if (!guard || !guard.then) return null;
-        auto coin = cast(CallExp)rankArgument(guard.cond);
-        if (!coin || isPreludeCall(coin) != "flip") return null;
-        auto weights = coinWeights(coin.arg);
-        if (!weights.interior) return null;
-        struct Arm {
-            Expression[] statements;
-            Env entry;
-        }
-        auto entry = enterBlock(fd.body_,env);
-        auto yes = Arm(guard.then.s,enterBlock(guard.then,entry));
-        Arm no;
-        if (guard.othw && guard.othw.s.length) {
-            if (body.length != 1) return null;
-            no = Arm(guard.othw.s,enterBlock(guard.othw,entry));
-        } else {
-            // The suffix uses the PSI checker's merged declarations after the
-            // condition. The empty else branch carries their incoming values.
-            if (body.length == 1) return null;
-            auto after = guard.othw ? leaveBlock(guard.othw,entry,enterBlock(guard.othw,entry)) : entry;
-            no = Arm(body[1..$],after);
-        }
-        bool again(Arm arm) {
-            if (arm.statements.length != 1) return false;
-            auto ret = cast(ReturnExp)unscopedStatement(arm.statements[0]);
-            if (!ret) return false;
-            auto call = cast(CallExp)rankArgument(ret.e);
-            if (!call || call.isSquare) return false;
-            if (sameFunction) {
-                if (!sameFunction(call.e,arm.entry)) return false;
-            } else {
-                auto name = cast(Identifier)call.e;
-                if (!name || !name.meaning || name.meaning.canonicalSource !is fd) return false;
-            }
-            Expression[] args;
-            if (fd.isTuple) {
-                auto tuple = cast(TupleExp)rankArgument(call.arg);
-                if (!tuple) return false;
-                args = tuple.e;
-            } else args = [call.arg];
-            if (args.length != fd.params.length) return false;
-            foreach (index, param; fd.params) {
-                auto id = cast(Identifier)rankArgument(args[index]);
-                if (!id || !id.meaning || splitValue(id.meaning,arm.entry) != env[param]) return false;
-            }
-            return true;
-        }
-        bool repeatYes = again(yes);
-        if (repeatYes == again(no)) return null;
-
-        // A second use of the recursive function (including via a closure)
-        // in the terminal computation belongs to the general function binder.
-        auto saved = queryFrame;
-        queryFrame = QueryFrame(fd, env);
-        scope(exit) queryFrame = saved;
-        auto terminal = repeatYes ? no : yes;
-        bool fallsThrough;
-        auto end = statements(terminal.statements, terminal.entry, resultAs ? resultAs : fd.ret, (Env unused) {
-            fallsThrough = true;
-            return reject(answerType);
-        });
-        if (recursive[self] || fallsThrough) return null;
-        auto type = kernelType(answerType);
-        auto previous = fresh(), result = fresh();
-        auto success = "δ(" ~ end ~ ")";
-        auto choice = "addD(scaleD(" ~ weights.no ~ "," ~ (repeatYes ? success : previous)
-                    ~ "),scaleD(" ~ weights.yes ~ "," ~ (repeatYes ? previous : success) ~ "))";
-        return "bindD(μ₀(" ~ previous ~ ":Distribution(" ~ type ~ "))." ~ choice ~
-               ",λ(" ~ result ~ ":" ~ type ~ ")." ~ result ~ ")";
+        return functionValue(value.fd, concrete);
     }
 
     // A reference to an enclosing function denotes its fixed-point variable.
     // Expanding mutually recursive declarations builds nested fixed points in
     // lexical scope, so a closure can still refer to the outer approximation.
-    string functionValue(FunctionDef fd, Env env, bool enter = false, bool external = false,
-                         GenericClosure source = GenericClosure.init, IntegerBound[] inputs = null) {
+    string functionValue(FunctionDef fd, Env env, bool enter = false) {
         if (auto bound = fd in env) {
             if (*bound in templates)
                 throw new Exception(text("first-class type abstraction needs a concrete instantiation at ", fd.loc));
@@ -552,12 +456,6 @@ final class Translator {
         if (genericClosure(fd, env).function_)
             throw new Exception(text("first-class type abstraction needs a concrete instantiation at ", fd.loc));
         if (!fd.body_) throw new Exception(text("no PSI body for ", fd.getName));
-        if (!structural && enter && external && !sourceStage && !tagged) {
-            if (auto trials = trialLaw(fd)) return trials;
-            if (auto product = independentProduct(fd)) return product;
-            if (auto moment = independentMoment(fd)) return moment;
-            if (auto law = continuousReturnLaw(fd)) return law;
-        }
         auto inner = env.dup;
         auto self = fresh(), arg = fresh();
         recursive[self] = false;
@@ -567,42 +465,19 @@ final class Translator {
             inner[p] = fd.isTuple && fd.params.length == 1 ? "get(" ~ arg ~ ",0)"
                                                           : argAt(arg, i, fd.params.length);
         }
-        foreach (i, bound; inputs) drawBounds[inner[fd.params[i]]] = bound;
-        scope(exit) foreach (i; 0 .. inputs.length) drawBounds.remove(inner[fd.params[i]]);
-        if (source.function_ && fd.params.length == 1 && !fd.isTuple)
-            inferredSources[arg] = source;
-        scope(exit) inferredSources.remove(arg);
         auto dom = typeName(fd.ftype.dom, env);
         auto previousAnswer = answerType;
         scope(exit) answerType = previousAnswer;
         answerType = typeName(fd.ret, inner);
         trackRankFields(fd,inner,self);
         scope(exit) rankedCalls.remove(self);
-        if (!structural) if (auto distribution = sampledRetry(fd, inner, self))
-            return enter ? distribution : "(λ(" ~ arg ~ ":" ~ dom ~ ")." ~ distribution ~ ")";
-        auto body = external && fd.params.length ? fixedInputBody(fd, inner, self) : functionBody(fd, inner);
-        // Recursive invocations may supply different arguments.
-        if (recursive[self] && (inputs.length || arg in inferredSources)) {
-            foreach (i; 0 .. inputs.length) drawBounds.remove(inner[fd.params[i]]);
-            inferredSources.remove(arg);
-            body = functionBody(fd, inner);
-        }
+        auto body = functionBody(fd, inner);
         // A closed nullary entry is already a computation. Generating a lambda
         // and applying it to Unit would force Lean to substitute through the
         // entire reified program, including all its nested closures.
         if (enter && !recursive[self]) return body;
         auto kernel = "λ(" ~ arg ~ ":" ~ dom ~ ")." ~ body;
         if (recursive[self]) {
-            string seedError;
-            if (!structural && !sourceStage && finiteInspection(fd,inner,seedError)) {
-                // The body reads its callback only through the certified
-                // bit. One call with a witness gives the selected branch.
-                auto seed = seedError=="0" ? reject(answerType) : fault(answerType);
-                if(seedError!="0" && seedError!="1") seed="scaleD(("~seedError~":ℝ),"~seed~")";
-                auto witness = "(λ(" ~ fresh() ~ ":" ~ dom ~ ")." ~ seed ~ ")";
-                auto result = "(λ(" ~ self ~ ":" ~ typeName(fd.ftype,env) ~ ").(" ~ kernel ~ "))(" ~ witness ~ ")";
-                return result ~ (enter ? "(())" : "");
-            }
             if (auto calls = self in rankedCalls) if (!calls.escaped && (calls.possible.length || calls.pairs.length) && calls.nested)
                 return rankedKernel(self, kernel, typeName(fd.ftype, env), answerType, dom, *calls, fd);
             return sourceFixed(self, kernel, answerType, dom, typeName(fd.ftype, env)) ~ (enter ? "(())" : "");
@@ -614,7 +489,6 @@ final class Translator {
         if (entry.params.length && (successOnly || errorOnly))
             throw new Exception("outcome projection needs a nullary entry point");
         Env env;
-        erasedKernel = null;
         tagged = false;
         pointPayload = null;
         templates = null;
@@ -631,7 +505,7 @@ final class Translator {
         }
         string term;
         try {
-            term = functionValue(entry, env, entry.params.length == 0, true);
+            term = functionValue(entry, env, entry.params.length == 0);
         } catch (NeedOutcomes _) {
             tagged = true;
             pointPayload = null;
@@ -639,13 +513,12 @@ final class Translator {
             serial = 0;
             holes = null; externalReals = null;
             sourceStage = stages ? fresh() : null;
-            term = functionValue(entry, env, entry.params.length == 0, true);
+            term = functionValue(entry, env, entry.params.length == 0);
         }
         if (entry.params.length) return scoped(term);
         if (errorOnly) {
             if (tagged) return scoped(errorMass(term, typeName(entry.ret, env)));
-            erasedKernel = scoped(term);
-            return scoped("(0:ℝ)");
+            return scoped("massD(bindD(" ~ term ~ ",λ(" ~ fresh() ~ ":" ~ typeName(entry.ret, env) ~ ").zeroD(Unit)))");
         }
         if (successOnly && tagged) return scoped(successPart(term, typeName(entry.ret, env)));
         return scoped(term);
