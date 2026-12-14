@@ -124,6 +124,7 @@ def check(tmp):
         ("qsym/geometric-while", (), ("whileLoop", "flip"), "p[failures] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[failures]"),
         ("whileRejectedBranch", (), ("whileTest", "observe"), "p[x] = δ(2)[x]"),
         ("add_gauss", ("--expectation",), ("gauss 1 2", "gauss 2 3"), "𝔼[x₃] = 3"),
+        ("repeatedGaussianAlias", (), ("repeatLoop 2", "gauss"), "p[y] = (sqrt(18·π)⁻¹·exp(-1/18·y^2))·λ[y]"),
         ("add_uniform", (), ("uniform 0 1",), "p[z] = max(min(1,z)-max(0,z-1),0)·λ[z]"),
         ("scaleuniform", ("--expectation",), ("uniform",), "𝔼[y] = 1"),
         ("marginalTwoFlips", (), ("marginal", "flip"), "p[r] = δ(1/4·δ(0)+1/2·δ(1)+1/4·δ(2))[r]"),

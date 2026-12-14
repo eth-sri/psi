@@ -63,6 +63,15 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.continuous) model~="\n" ~ import("model/PSIContinuous.lean");
     if(input.recursive) model~="\n" ~ import("model/PSIRecursion.lean");
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
+    if(input.countedLoop) {
+        // Expose the original typed syntax to the counter proof. The change
+        // below checks its identity with the certificate's input DAG.
+        import qsym.readable : readableLean;
+        source.declarations~="\n/- The unsimplified qsym term, including loop counters. -/\n" ~
+            readableLean(arena,result,true).definition;
+        source.translationProof="by\n  change _ = (original γ).evalDirect ξ ρ\n" ~
+            "  unfold original\n  psi_repeat_translation";
+    }
     auto code=observationCertificate(arena,syntax,result,report,expectation,source,checked && !success,success);
     checkAndWrite(path,code);
     return shown;

@@ -14,6 +14,14 @@ def recursiveAt (body : (σ → Program α) → σ → Program α) (init : σ) :
 def recursive (body : Program α → Program α) : Program α :=
   recursiveAt (fun self _ => body (self ())) ()
 
+/-- A fixed number of visits. Each fallthrough invokes the remaining visits
+with the updated state. Early returns, rejection and failure bypass them.
+The body is written once even when the count is large. -/
+def repeatLoop (count : ℕ) (step : σ → (σ → Program α) → Program α)
+    (init : σ) (exit : σ → Program α) : Program α :=
+  Nat.rec (motive := fun _ => σ → Program α) exit
+    (fun _ next state => step state next) count init
+
 /-- The guard runs afresh at each visit. Only the back edge of the body
 calls `next`. A return or failed observation skips the remaining visits.
 The exit is inside the fixed point, so its effects take place only on the
@@ -41,6 +49,42 @@ def whileTest (cond : σ → Option Bool)
     (init : σ) (exit : σ → Program α) : Program α :=
   recursiveAt (fun next x =>
     ⟨Binding.conditionalValue (cond x) (step x next).run (exit x).run⟩) init
+
+-- The checked term carries an internal counter even when its number of
+-- iterations is statically known. Prove the two counter operations total
+-- before comparing that term with repeatLoop by definitional equality.
+private theorem repeatInitial (n : ℕ) :
+    Functions.floorN.apply (Functions.maxR.apply (some ((0:ℤ):ℝ))
+      (Functions.castQR.apply (Functions.castZQ.apply (Functions.castNZ.apply (some n))))) = some n := by
+  simp [Function1.apply, Function2.apply, Functions.floorN, Functions.maxR, Functions.castNZ,
+    Functions.castZQ, Functions.castQR]
+
+private theorem repeatDecrement (n : ℕ) :
+    Functions.floorN.apply (Functions.castQR.apply (Functions.castZQ.apply
+      (Functions.addZ.apply (Functions.castNZ.apply (some n))
+       (Functions.mulZ.apply (some (-1)) (some 1))))) = some (n-1) := by
+  simp [Function1.apply, Function2.apply, Functions.floorN, Functions.addZ, Functions.mulZ, Functions.castNZ,
+    Functions.castZQ, Functions.castQR]
+  rw [← sub_eq_add_neg, Nat.floor_sub_one, Nat.floor_natCast]
+
+open scoped QSym.Readable in
+private theorem evalIntAdd {Γ} (ξ : Env) (ρ : Binding.Env Γ)
+    (x y : Binding.Expr Γ (.scalar .integer)) :
+    (x+y).eval ξ ρ = Functions.addZ.apply (x.eval ξ ρ) (y.eval ξ ρ) := rfl
+
+-- If every live variable is natural the state is a homogeneous vector.
+private theorem readCounter {n : ℕ} (v : Fin (n+1) → ℕ) :
+    Tensor.getValue (some v) (some 0) = some (v ⟨0, Nat.zero_lt_succ _⟩) := by
+  simp [Tensor.getValue]
+
+
+macro "psi_repeat_translation" : tactic => `(tactic| (
+  simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,
+    Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd,
+    repeatInitial, repeatDecrement, Tensor.pairValue, Tensor.consValue, Tensor.nilValue,
+    Option.some_bind, Option.map, readCounter, Value.mask]
+  rfl
+))
 
 end
 end QSym.PSI

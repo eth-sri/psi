@@ -14,7 +14,7 @@ import std.exception : enforce;
 struct Source {
     string declarations;
     string run;
-    bool continuous, recursive;
+    bool continuous, recursive, countedLoop;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success) {
@@ -26,7 +26,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success) {
     auto run = "source.run";
     if (checked && success) run = fd.ret is ℝ() ? "(successesReal source).run" : "(successes source).run";
     auto code = p.helpers ~ "noncomputable def source : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,p.continuous,p.recursive);
+    return Source(code,run,p.continuous,p.recursive,p.countedLoop);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -34,7 +34,7 @@ private string paren(string s) { return "(" ~ s ~ ")"; }
 
 private final class SourceWriter {
 
-    bool checked, continuous, recursive;
+    bool checked, continuous, recursive, countedLoop;
     string helpers;
     string[FunctionDef] functions;
     bool[FunctionDef] callsSelf;
@@ -419,6 +419,7 @@ private final class SourceWriter {
             return sequence(block,name,next(after),resultType);
         }
         if(auto w=cast(WhileExp)e) return loop(w,env,resultType,&next);
+        if(auto r=cast(RepeatExp)e) return counted(r,env,resultType,&next);
         auto def=cast(DefineExp)e;
         auto a=cast(AAssignExp)e;
         if(def || a) {
@@ -445,6 +446,61 @@ private final class SourceWriter {
             return sequence(program(rhs,env,rhs.type,true),name,rest,resultType);
         }
         throw unsupported(e);
+    }
+
+    // Only updated locals travel around the back edge. Values read from the
+    // enclosing scope remain captures, so repeated reads share a single draw.
+    string counted(RepeatExp r,Locals env, Expression resultType,Finish next) {
+        if(!cast(LiteralExp)r.num || !r.bdy.blscope_) throw unsupported(r);
+        auto count=r.num.asIntegerConstant();
+        if(!count || count.get()<0 || count.get()>10) throw unsupported(r);
+        recursive=true;
+        countedLoop |= count.get()>1;
+        auto before=env.dup, after=env.dup;
+        Declaration[] exits;
+        Expression[] types;
+        string[] names, carriers, initial;
+        string setup;
+        string argument(string v,Expression from,Expression to,ref string bindings) {
+            if(isEqual(from,to,null)) return v;
+            auto name=fresh();
+            bindings~="assign " ~ paren(castValue("some " ~ v,from,to)) ~ " fun " ~ name ~ " =>\n";
+            return name;
+        }
+        foreach(d;r.bdy.blscope_.splitVars) if(auto seed=lookup(d.splitFrom,env))
+            foreach(outgoing;r.bdy.blscope_.mergedVars)
+                if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) {
+                    auto ty=typeForDecl(d);
+                    auto name=local(d.getName);
+                    before[d.splitFrom]=before[d]=name;
+                    after[outgoing.mergedInto]=name;
+                    exits~=outgoing;
+                    types~=ty;
+                    names~=name;
+                    carriers~=carrier(ty);
+                    initial~=argument(seed,typeForDecl(d.splitFrom),ty,setup);
+                    break;
+                }
+        string tuple(string[] values) {
+            return values.length==1 ? values[0] : paren(values.join(", "));
+        }
+        auto body=statements(r.bdy.s,before,resultType,(Locals live){
+            string bindings;
+            string[] values;
+            foreach(i,d;exits) {
+                auto v=lookup(d,live);
+                if(!v) throw unsupported(r);
+                values~=argument(v,typeForDecl(d),types[i],bindings);
+            }
+            return bindings ~ "again " ~ tuple(values);
+        });
+        auto ty=carriers.length?carriers.join(" × "):"Unit";
+        auto state=names.length==1 ? names[0] : names.length ? fresh() : "_";
+        auto unpack=names.length>1 ? "let " ~ tuple(names) ~ " := " ~ state ~ "\n" : "";
+        auto param=paren(state ~ " : " ~ ty);
+        return setup ~ text("repeatLoop ",count.get()," (fun ",param," again =>\n    ",
+            indent(indent(unpack ~ body)),")\n  ",tuple(initial)," (fun ",state," =>\n    ",
+            indent(indent(unpack ~ next(after))),")");
     }
 
     string loop(WhileExp w,Locals env, Expression resultType,Finish next) {
