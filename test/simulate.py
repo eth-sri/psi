@@ -46,6 +46,12 @@ def check_simulation(directory):
     moment = "x := gauss(0,1); return Expectation(x^6);"
     assert run(moment, "--simulate=2") == "15\n15"
 
+    # A checked interval conditioned on a second draw has a finite
+    # posterior even if the original sampler contains an unresolved bind.
+    draws = subprocess.run([PSI, "--simulate=24", ROOT / "test/bertrand.psi"],
+                           text=True, capture_output=True, check=True, timeout=30).stdout.splitlines()
+    assert len(draws) == 24 and set(draws) <= {"1", "3"}
+
     # Wide ranges stay symbolic in qsym. Direct samples remain exact, including
     # the sum used for the mean when it exceeds a machine integer.
     for lo, hi in [(-999, -10), (-512, 511), (1, 256)]:
