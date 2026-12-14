@@ -1,0 +1,8 @@
+// The three orthogonal denominator coordinates give a finite first moment.
+def main(){
+    x := gauss(0,2);
+    y := gauss(0,2);
+    return (x+y)/((x-y)^2+gauss(0,4)^2+gauss(0,4)^2); // expected: (if r=0 then 3/sqrt(1/2·π) else 16·meijerG([-1/4,-3/4],[],[0],[],32·r^2)/π^(3/2))·λ[r]
+}
+// qsym expectation: 0
+// qsym raw-error: 0

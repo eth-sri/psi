@@ -1,0 +1,4 @@
+// args: --cdf
+def main(){
+    return gauss(0,2)/chiSquared(2); // expected: if r=0 then 1/2 else 1/2+r·meijerG([1/2,0,-1/2],[],[0],[-1/2],4·r^2)/π
+}

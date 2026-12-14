@@ -1,0 +1,8 @@
+def main(){
+    u := uniform(0,2);
+    above := u>1/2;
+    equal := u==3/2;
+    u div= 1;
+    return (above,equal,u); // expected: 1/4·δ(0)[above]·δ(0)[equal]·δ(0)[u]+1/4·δ(1)[above]·δ(0)[equal]·δ(0)[u]+1/2·δ(1)[above]·δ(0)[equal]·δ(1)[u]
+}
+// qsym expectation: (3/4,0,1/2)

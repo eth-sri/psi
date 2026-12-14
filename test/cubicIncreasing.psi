@@ -1,0 +1,4 @@
+def main(){
+    x := uniform(-4,5);
+    return x^3+3*x+2; // expected: (if -74<r∧r<142 then 1/(108·sinh(asinh(1/2·(r-2))/3)^2+27) else 0)·λ[r]
+}

@@ -1,0 +1,6 @@
+// Both endpoints are critical. Between them the cubic decreases.
+def main(){
+    x := uniform(-1,1);
+    return x^3-3*x; // expected: (if -2<r∧r<2 then 1/(6-24·sin(asin(1/2·r)/3)^2) else 0)·λ[r]
+}
+// qsym expectation: 0

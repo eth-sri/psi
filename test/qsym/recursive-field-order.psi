@@ -1,0 +1,15 @@
+dat Cell {
+    tail: Cell;
+    data: ℝ;
+    def Cell(v: ℝ, rest: Cell) {
+        this.data = v;
+        this.tail = rest;
+    }
+}
+def main(end: Cell, x: ℝ) {
+    a := Cell(x, end);
+    for i in [1..3) {
+        a = Cell(i, a);
+    }
+    return a; // expected: δ({.tail ↦ {.tail ↦ {.tail ↦ end,.data ↦ x},.data ↦ 1},.data ↦ 2})[a]
+}

@@ -1,0 +1,4 @@
+def main(){
+    x := uniform(-2,2);
+    return x^3; // expected: (if -8<r∧r<8∧r≠0 then 1/(12·cbrt(r)^2) else 0)·λ[r]
+}

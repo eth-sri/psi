@@ -1,0 +1,12 @@
+// Expectation conditions on success even when the inferred law also
+// contains assertion failures.
+def main(){
+    m := expectation(infer((){
+        i := uniformInt(0,3);
+        observe(i!=0);
+        assert(i!=1);
+        return i;
+    }));
+    return m; // expected: δ(5/2)[m]
+}
+// qsym raw-error: 0

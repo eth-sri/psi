@@ -1,0 +1,7 @@
+// Variance 2²·4+3 and mean 2·3-2. The singleton tuple must survive projection.
+def main(){
+    x := gauss(3,4);
+    y := gauss(2,3);
+    return (2*x-y,); // expected: (sqrt(38·π)⁻¹·exp(-1/38·(r-4)^2))·λ[r]
+}
+// qsym expectation: (4,)

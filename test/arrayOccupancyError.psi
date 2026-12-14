@@ -1,0 +1,9 @@
+// Out-of-bounds writes retain their error mass.
+def main(){
+    occupied := array(2,0:𝔹);
+    for i in [0..2){ occupied[uniformInt(0,2)] = 1:𝔹; }
+    count := 0;
+    for j in [0..2){ count += occupied[j]; }
+    return count; // expected: 2/9·δ(1)[count]+2/9·δ(2)[count]
+}
+// qsym error-mass: 5/9

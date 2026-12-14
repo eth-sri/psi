@@ -1,0 +1,9 @@
+// args: --nonormalize
+// A restriction on the discarded independent coordinate contributes mass 1/2.
+def main(){
+    a := array(2);
+    for i in [0..2){ a[i] = gauss(2,3); }
+    observe(a[0]<2);
+    return (a[1],); // expected: (sqrt(6·π)⁻¹·(1/2)·exp(-1/6·(a₁-2)^2))·λ[a₁]
+}
+// qsym expectation: (1,)

@@ -1,0 +1,21 @@
+dat Tree{
+    value: ℝ;
+    children: Tree[];
+    def Tree(value: ℝ,children: Tree[]){
+        this.value=value;
+        this.children=children;
+    }
+    def sum(): ℝ{
+        s := value;
+        for i in [0..children.length){
+            s += children[i].sum();
+        }
+        return s;
+    }
+}
+
+def main(){
+    λ := ([]: Tree[]);
+    ε := Tree(3,λ);
+    return Tree(1,[ε,Tree(2,[ε,ε])]).sum(); // expected: δ(12)[r]
+}

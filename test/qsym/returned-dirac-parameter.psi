@@ -1,0 +1,3 @@
+def main(x: ℝ){
+    return Dirac(x); // expected: δ(δ(x))[r]
+}

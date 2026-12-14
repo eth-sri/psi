@@ -1,0 +1,10 @@
+// Both reads are of one uniform die, so the test selects just 2.
+def main(){
+    x := array(4,0);
+    for i in [0..4){ x[i] = uniformInt(1,3); }
+    count := 0;
+    for i in [0..4){
+        if x[i] >= 2 && x[i] <= 2 { count += 1; }
+    }
+    return count; // expected: 16/81·δ(0)[count]+32/81·δ(1)[count]+8/27·δ(2)[count]+8/81·δ(3)[count]+1/81·δ(4)[count]
+}

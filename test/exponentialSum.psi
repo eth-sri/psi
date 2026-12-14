@@ -1,0 +1,7 @@
+// Negative and positive slopes give independent uniform log coordinates.
+def main(){
+    x := uniform(0,1);
+    y := uniform(-1,1);
+    return exp(1-2*x)+exp(2*y); // expected: (if exp(-1)+exp(-2)<r∧r<exp(1)+exp(2) then (log(min(exp(1),r-exp(-2))/max(exp(-1),r-exp(2)))+log(min(exp(2),r-exp(-1))/max(exp(-2),r-exp(1))))/8/r else 0)·λ[r]
+}
+// qsym expectation: (exp(1)-exp(-1))/2+(exp(2)-exp(-2))/4

@@ -1,0 +1,10 @@
+def main(){
+    x := array(4,0);
+    for i in [0..4){ x[i] = flip(1/2); }
+    count := 0;
+    for i in [0..4){
+        if x[i] { return count; }
+        count += 1;
+    }
+    return count; // expected: 1/16·δ(4)[count]+1/16·δ(3)[count]+1/8·δ(2)[count]+1/4·δ(1)[count]+1/2·δ(0)[count]
+}

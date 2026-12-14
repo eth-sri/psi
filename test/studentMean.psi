@@ -1,0 +1,10 @@
+// With three samples, the residual sum of squares has two degrees
+// of freedom. The standardized sample mean follows Student t₂.
+def main(){
+    (x,y,z) := (gauss(0,1),gauss(0,1),gauss(0,1));
+    m := (x+y+z)/3;
+    s := (x-m)^2+(y-m)^2+(z-m)^2;
+    return m/(s/6)^(1/2); // expected: (((1/2·r^2+1)^(3/2))⁻¹·sqrt(2·π)⁻¹·(1/2)·sqrt(π))·λ[r]
+}
+// qsym expectation: 0
+// qsym raw-error: 0

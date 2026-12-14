@@ -1,0 +1,10 @@
+// The observation lies below the prior location. Its first moment
+// keeps the evidence because this is an unnormalized function.
+def main_(){
+    t := gamma(3/2,1/2);
+    x := gauss(1,t);
+    observe(x<0);
+    return x; // expected: (if x<0 then (1-x)/2·besselK(1,1-x)/(sqrt(π)·Γ(3/2)) else 0)·λ[x]
+}
+
+// qsym expectation: meijerG([],[1],[0,3/2,1/2],[],(1/2)^2)/(2·sqrt(π)·Γ(3/2))-2·(1/2)^2·besselK(2,1)/(sqrt(π)·Γ(3/2))

@@ -1,0 +1,10 @@
+// Duplicating a face must not double its contribution to the volume.
+def main(){
+    x := uniform(0,1);
+    y := uniform(0,1);
+    z := uniform(0,1);
+    observe(x+y+z < 1);
+    observe(2 >= 2*(x+y+z));
+    return (y,z,x); // expected: ([y+z+x≤1∧(0≤x∧(0≤y∧0≤z))]·6)·λ[y]·λ[z]·λ[x]
+}
+// qsym expectation: (1/4,1/4,1/4)

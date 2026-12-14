@@ -1,0 +1,9 @@
+// Initialize the cells, then add two per successful toss.
+def main(){
+    x := [1,2,3];
+    for i in [0..x.length){ x[i]+=1; }
+    for i in [0..x.length){
+        if flip(1/2){ x[i]+=2; }
+    }
+    return x[0]+x[1]+x[2]; // expected: 1/8·δ(9)[r]+3/8·δ(11)[r]+3/8·δ(13)[r]+1/8·δ(15)[r]
+}

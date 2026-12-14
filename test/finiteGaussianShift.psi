@@ -1,0 +1,6 @@
+def main(){
+    z := gauss(1,2);
+    a := flip(1/3);
+    return z + z + a + a - flip(1/3); // expected: ((2/9·exp(-1/16·(r-4)^2)+1/9·exp(-1/16·(r-3)^2)+4/9·exp(-1/16·(r-2)^2)+2/9·exp(-1/16·(r-1)^2))·sqrt(π)⁻¹·(1/4))·λ[r]
+}
+// qsym expectation: 7/3

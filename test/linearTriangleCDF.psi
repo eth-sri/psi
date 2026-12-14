@@ -1,0 +1,8 @@
+// args: --cdf
+// For x,y in [0,1] the probability is 2xy - max(0,x+y-1)^2.
+def main(){
+    x := uniform(0,1);
+    y := uniform(0,1);
+    observe(x+y <= 1);
+    return (x,y); // expected: 2·(max(0,x)-max(0,x-1))·max(0,y)+max(0,y-1)^2-max(0,y+max(0,x)-max(0,x-1)-1)^2
+}

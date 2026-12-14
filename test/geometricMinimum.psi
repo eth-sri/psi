@@ -1,0 +1,7 @@
+def main(){
+    x := geometric(1/2);
+    repeat 2 {
+        x = min(x,geometric(1/2)) coerce ℕ;
+    }
+    return Expectation(x); // expected: δ(1/7)[r]
+}

@@ -1,0 +1,8 @@
+// args: --cdf
+// A decreasing left branch and an unrestricted threshold.
+def main(t){
+    x:=uniform(-1,1);
+    y:=0.0;
+    if (x<t) { y = -x; } else { y = x+2; }
+    return y; // expected: 1/2·max(0,min(y,3)-2·max(0,min(1,t·(1/2)+1/2))-1)+1/2·max(0,min(y,1)+2·max(0,min(1,t·(1/2)+1/2))-1)
+}

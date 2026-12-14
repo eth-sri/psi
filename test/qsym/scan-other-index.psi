@@ -1,0 +1,10 @@
+// The second comparison always reads the first cell, including on visit 2.
+def main(){
+    x := array(2,0);
+    for i in [0..2){ x[i] = uniformInt(1,3); }
+    count := 0;
+    for i in [0..2){
+        if x[i] >= 2 && x[0] <= 2 { count += 1; }
+    }
+    return count; // expected: 4/9·δ(0)[count]+1/3·δ(1)[count]+2/9·δ(2)[count]
+}

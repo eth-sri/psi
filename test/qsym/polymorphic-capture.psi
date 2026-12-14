@@ -1,0 +1,4 @@
+def main(x:ℝ){
+    def constant[a:*]:ℝ { return x; }
+    return constant; // expected: δ(λ(a:Type). δ(x))[constant]
+}

@@ -1,0 +1,8 @@
+// The closure reaches the original function only if every toss fails.
+def initial(p): ℝ ⇒ 1;
+def step(previous: ℝ→ℝ)(p): ℝ ⇒ if flip(p) then 0 else previous(p);
+def main(){
+    f := initial;
+    for i in [0..15) { f = step(f); }
+    return f(1/2); // expected: 1/32768·δ(1)[r]+32767/32768·δ(0)[r]
+}

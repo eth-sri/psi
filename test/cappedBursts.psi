@@ -1,0 +1,13 @@
+def main(){
+    total := 0;
+    means := [];
+    repeat 5 {
+        again := true;
+        while again && total<3 {
+            total += 1;
+            again = flip(1/3);
+        }
+        means ~= [Expectation(total)];
+    }
+    return means; // expected: δ(13/9,23/9,3,3,3)[means]
+}

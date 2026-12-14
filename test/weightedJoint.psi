@@ -1,0 +1,8 @@
+// args: --nonormalize
+
+// A negative slope reflects the absolute weight and moves the interior knot.
+def main(){
+    (x,y) := sampleFrom("(x,y;) => [-2<=x]*[x<=1]*[0<=y]*[y<=2]*|x|*y*lambda[x]*lambda[y]");
+    return y-2*x; // expected: ([-2≤r∧r≤6]·(-1/24·(r+2)^3+1/4·(r+2)^2)+[0≤r∧r≤6]·(1/8·r^3-r)+[2≤r∧r≤6]·(-1/12·(r-2)^3-1/2·(r-2)^2)+[4≤r∧r≤6]·(-1/24·(r-4)^3-1/2·(r-4)^2))·λ[r]
+}
+// qsym expectation: 16

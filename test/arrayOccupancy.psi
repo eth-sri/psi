@@ -1,0 +1,8 @@
+// Two independent writes to three cells coincide with probability 1/3.
+def main(){
+    occupied := array(3,0:𝔹);
+    for i in [0..2){ occupied[uniformInt(0,2)] = 1:𝔹; }
+    count := 0;
+    for j in [0..3){ count += occupied[j]; }
+    return count; // expected: 1/3·δ(1)[count]+2/3·δ(2)[count]
+}

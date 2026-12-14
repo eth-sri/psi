@@ -1,0 +1,6 @@
+// args: --cdf
+
+def main(){
+    (x,y) := sampleFrom("(x,y;) => [-2<=x]*[x<=-1]*[0<=y]*[y<=1]*|x|*lambda[x]*lambda[y]");
+    return x+y; // expected: [-2≤r∧r≤0]·(-1/9·(r+2)^3+2/3·(r+2)^2)+[-1≤r∧r≤0]·(2/9·(r+1)^3-(r+1)^2)+[0<r]
+}

@@ -1,0 +1,9 @@
+// Recover x from the difference of the outputs. The independent noise
+// in the conditional mean adds 2 to the conditional variance.
+def main(){
+    x := gauss(0,1);
+    y := gauss(gauss(x,2),-x);
+    return (y,x+y); // expected: ([0<y-r]·(sqrt(2·π)⁻¹·sqrt(2·(y-r+2)·π)⁻¹·exp(-1/2·(-y+r)^2-(2·y-2·r+4)⁻¹·(2·y-r)^2)))·λ[y]·λ[r]
+}
+// qsym expectation: (-2·sqrt(2·π)⁻¹,-4·sqrt(2·π)⁻¹)
+// qsym raw-error: 1/2

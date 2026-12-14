@@ -1,0 +1,12 @@
+// Two complete turns still give a uniform phase. Both coordinates before
+// the affine map have variance 2, so the transformed covariance is 8.
+def main(){
+    u := uniform(0,1);
+    v := uniform(0,1);
+    r := (-4*log(1-u))^(1/2);
+    a := 4*π*v+π/2;
+    x := r*cos(a);
+    y := r*sin(a);
+    return (1+2*x,x*2-y-3); // expected: (π⁻¹·(1/8)·exp(-1/16·(r₁-1)^2-1/4·(-r₁+r₂+4)^2))·λ[r₁]·λ[r₂]
+}
+// qsym expectation: (1,-3)

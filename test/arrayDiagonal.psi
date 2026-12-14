@@ -1,0 +1,9 @@
+// Distinct diagonal entries use independent draws, so their sum is N(2,4).
+def main(){
+    a := [[0],[0]];
+    for i in [0..a.length){ a[i]=[0,0]; }
+    for i in [0..a.length){
+        for j in [0..a[i].length){ a[i][j]=gauss(1,2); }
+    }
+    return a[0][0]+a[1][1]; // expected: (sqrt(2·π)⁻¹·(1/2)·exp(-1/8·(r-2)^2))·λ[r]
+}

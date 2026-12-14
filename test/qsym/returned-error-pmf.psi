@@ -1,0 +1,5 @@
+// args: --pmf
+def main(){
+    assert(flip(1/4));
+    return infer((){ assert(flip(1/2)); return 3; }); // expected: 1/4·[r=1/2·δ(Λ(x:ℕ). 0)+1/2·δ(δ(3))]
+}

@@ -1,0 +1,12 @@
+def main(){
+    draws := array(2,0);
+    total := 0;
+    for i in [0..2){
+        draws[i] = flip(1/2);
+        assert(i!=1 || draws[i]);
+        total += draws[i];
+    }
+    mean := Expectation(total);
+    return mean; // expected: 1/2·δ(3/2)[mean]
+}
+// qsym error-mass: 1/2

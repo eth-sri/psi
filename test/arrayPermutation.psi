@@ -1,0 +1,12 @@
+// args: --nonormalize
+// Each permutation has prior probability 1/27.
+def main(){
+    p := array(3,-1);
+    seen := array(3,-1);
+    for i in [0..3){
+        p[i] = uniformInt(0,2);
+        seen[p[i]] = 1;
+    }
+    for i in [0..3){ observe(seen[i]==1); }
+    return p; // expected: 1/27·δ(0,1,2)[p]+1/27·δ(0,2,1)[p]+1/27·δ(1,0,2)[p]+1/27·δ(1,2,0)[p]+1/27·δ(2,0,1)[p]+1/27·δ(2,1,0)[p]
+}

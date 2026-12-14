@@ -1,0 +1,5 @@
+// args: --cdf
+
+def main(){
+    return log(exp(uniform(-1,2))+exp(uniform(0,1))); // expected: if exp(r)≤exp(-1)+1 then 0 else if exp(2)+exp(1)≤exp(r) then 1 else (log(max(exp(-1),exp(r)-exp(1)))+1+r·log(min(exp(2),exp(r)-1)/max(exp(-1),exp(r)-exp(1)))+polylog(2,max(exp(-1),exp(r)-exp(1))/exp(r))-polylog(2,min(exp(2),exp(r)-1)/exp(r)))/3
+}

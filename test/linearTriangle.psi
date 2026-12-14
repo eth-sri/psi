@@ -1,0 +1,8 @@
+// The centroid of this image is (1/3,2/3) and its area is half a square.
+def main(){
+    x := uniform(0,1);
+    y := uniform(0,2);
+    observe(x+y/2 < 1);
+    return (x,x+y/2); // expected: ([r≤1∧(0≤x∧x-r≤0)]·2)·λ[x]·λ[r]
+}
+// qsym expectation: (1/3,2/3)

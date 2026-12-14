@@ -1,0 +1,4 @@
+// The outer and middle laws each contain one point. Only the innermost law can fail.
+def main(){
+    return infer(()=>infer((){ assert(flip(1/2)); return 3; })); // expected: δ(δ(1/2·δ(Λ(x:ℕ). 0)+1/2·δ(δ(3))))[r]
+}

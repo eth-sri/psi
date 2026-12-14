@@ -1,0 +1,9 @@
+def main(){
+    total := 0;
+    means := [];
+    repeat 5 {
+        total += flip(1/3);
+        means ~= [Expectation(total*total)];
+    }
+    return means; // expected: δ(1/3,8/9,5/3,8/3,35/9)[means]
+}

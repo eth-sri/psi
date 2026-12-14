@@ -1,0 +1,11 @@
+// Two increments for the same draw and face cannot be counted as one.
+def main(){
+    x := uniformInt(1,2);
+    a := 0;
+    b := 0;
+    if x==1 { a+=1; }
+    if x==1 { a+=1; }
+    if x==2 { b+=1; }
+    observe(a>0);
+    return a; // expected: δ(2)[a]
+}

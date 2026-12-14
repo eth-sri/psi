@@ -1,0 +1,8 @@
+// args: --cdf
+
+// The signed scale on y enters the variance squared.
+def main(){
+    x := gauss(1,2);
+    y := gauss(0,1-x);
+    return 2*y-1; // expected: 1/4+(r+1)·meijerG([3/4],[],[0,1/4,1/2],[-1/4],(r+1)^4/1024)/(32·π^(3/2))
+}

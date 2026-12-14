@@ -1,0 +1,11 @@
+// compilation errors
+def pair(x: ℝ)pure ⇒ (1,2);
+def partial()pure ⇒ (1,1/0);
+def draws() ⇒ (1,flip(1/2));
+def checked() { assert(false); return (1,2); }
+
+a := pair(1/0).length; // error: global constant initializer must be a constant
+b := partial().length; // error: global constant initializer must be a constant
+c := draws().length; // error: global constant initializer must be a constant
+d := checked().length; // error: global constant initializer must be a constant
+def main(){ return 0; }

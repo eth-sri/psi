@@ -1,0 +1,12 @@
+// Rejection removes a third of the prior mass. An assertion failure
+// keeps its share of the posterior when we draw from the inferred law.
+def main(){
+    x := sample(infer((){
+        i := uniformInt(0,2);
+        observe(i!=0);
+        assert(i!=1);
+        return i;
+    }));
+    return x; // expected: 1/2·δ(2)[x]
+}
+// qsym raw-error: 1/2

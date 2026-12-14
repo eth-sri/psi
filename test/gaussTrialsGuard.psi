@@ -1,0 +1,12 @@
+// A lower bound removes part of the valid interval. The upper tail
+// still reaches the first flip and fails before the observation.
+def main(){
+    p := gauss(1,2);
+    observe(1/4 < p);
+    x := flip(p);
+    observe(x);
+    observe(x);
+    return p; // expected: ([1/4≤p∧p≤1]·(p·(1/2·erf(3/8)+1/2+sqrt(π)⁻¹·exp(-9/64)-sqrt(π)⁻¹)⁻¹·sqrt(π)⁻¹·(1/2)·exp(-1/4·(p-1)^2)))·λ[p]
+}
+// qsym raw-error: (1/2·erf(3/8)+1/2+sqrt(π)⁻¹·exp(-9/64)-sqrt(π)⁻¹)⁻¹·(1/2)
+// qsym error-mass: 1/2
