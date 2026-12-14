@@ -1,5 +1,3 @@
-// skipped
-
 def bob(alice_loc){
 	bob_loc := flip(0.6);
 	observe(bob_loc==alice_loc);
@@ -20,5 +18,6 @@ def main(){
 		alice_loc := alice(bob_loc);
 		bob_loc = bob(alice_loc);
 	}
-	return bob_loc;
+	// All 17 draws must agree. Their surviving weights are in the ratio 2^17 to 3^17.
+	return bob_loc; // expected: 131072/129271235·δ(0)[bob_loc]+129140163/129271235·δ(1)[bob_loc]
 }
