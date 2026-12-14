@@ -1,0 +1,11 @@
+// compilation error
+
+def lookup(k: ℕ){
+    T := ℕ^(k+2);
+    U := T;
+    k += 1;
+    x := vector(k+2, k): U; // error: type is `ℕ^(k + 2)`, not `U`
+    return x[k];
+}
+
+def main() ⇒ lookup(3);

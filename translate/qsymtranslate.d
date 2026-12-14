@@ -7,6 +7,7 @@ import ast.type;
 import qsymarrays : QArrays;
 import qsymdata : QData;
 import qsymvectors : QVectors;
+import qsymunions : QUnions;
 import qsymtensorliteral : QTensorLiterals;
 import qsymrecords : QRecords;
 import qsymrecursive : QRecursiveRecords;
@@ -29,6 +30,7 @@ final class Translator {
     mixin QArrays!();
     mixin QData!();
     mixin QVectors!();
+    mixin QUnions!();
     mixin QTensorLiterals!();
     mixin QRecords!();
     mixin QRecursiveRecords!();
@@ -144,6 +146,7 @@ final class Translator {
 
     string typeName(Expression ty, Env env) {
         if (!ty) throw new Exception("missing PSI type");
+        if (cast(UnionTy)ty || openedVector(ty)) return typeName(unionStorage(ty),env);
         if (cast(BottomTy)ty) return "Empty";
         if (auto record = recordOf(ty)) return recordType(record, recordEnv(ty, env));
         switch (isNumericTy(ty)) {
@@ -465,6 +468,7 @@ final class Translator {
             inner[p] = fd.isTuple && fd.params.length == 1 ? "get(" ~ arg ~ ",0)"
                                                           : argAt(arg, i, fd.params.length);
         }
+        foreach (p; fd.params) openPackage(inner[p],p.witnesses,p.opened,inner);
         auto dom = typeName(fd.ftype.dom, env);
         auto previousAnswer = answerType;
         scope(exit) answerType = previousAnswer;

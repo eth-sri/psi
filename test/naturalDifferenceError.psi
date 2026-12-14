@@ -1,0 +1,15 @@
+// compilation error
+
+// The else branch proves n ≥ 2, which does not suffice for n-3.
+def tooFar(n:ℕ):ℕ ⇒ if n≤1 then n else n-3; // error
+
+// Independent samples cannot stand for the same value.
+def fresh():ℕ ⇒ if flip(1/2)>0 then flip(1/2)-1 else 0; // error
+
+def changed(n:ℕ):ℕ {
+    if n>0 {
+        n=0;
+        return n-1; // error
+    }
+    return 0;
+}

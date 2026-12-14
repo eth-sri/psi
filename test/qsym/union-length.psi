@@ -1,0 +1,4 @@
+def lengths(k:ℕ):⋃[n:ℕ]. ℕ^(n+1) ⇒ vector(k+1,k);
+def main() {
+    return lengths(3).length; // expected: δ(4)[length]
+}

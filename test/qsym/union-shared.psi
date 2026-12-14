@@ -1,0 +1,5 @@
+def row(k:ℕ):⋃[n:ℕ]. ℕ^(n+1) ⇒ vector(k+1,k);
+def main() {
+    x := row(1+flip(1/2));
+    return x.length+x[0]; // expected: 1/2·δ(3)[r]+1/2·δ(5)[r]
+}

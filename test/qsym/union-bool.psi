@@ -1,0 +1,6 @@
+// Fill from one coin. Reading two positions must reuse the same outcome.
+def row(n:ℕ,x:𝔹):⋃[k:ℕ]. 𝔹^(k+1) ⇒ vector(n+1,x);
+def main() {
+    x := row(2,flip(1/2));
+    return x[0]==x[1]; // expected: δ(1)[r]
+}

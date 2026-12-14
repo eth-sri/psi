@@ -1,0 +1,5 @@
+def products(x:⋃[n:ℕ][m:ℕ]. ℕ^(n·m+1)):⋃[k:ℕ]. ℕ^(k+1) ⇒ x;
+def make(a:ℕ,b:ℕ) ⇒ products(vector(a·b+1,a));
+def main() {
+    return make(2,3).length; // expected: δ(7)[length]
+}

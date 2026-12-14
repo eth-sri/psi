@@ -1,0 +1,7 @@
+def shift(k:ℕ):ℕ^(k+2) {
+    n := k+1;
+    return vector(n+1,k);
+}
+def main() {
+    return shift(3)[1]; // expected: δ(3)[r]
+}

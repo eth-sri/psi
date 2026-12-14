@@ -1,0 +1,3 @@
+// The four leaf draws are independent, even when both calls use the same depth.
+def heads(depth:ℕ):ℕ ⇒ if depth==0 then flip(1/2) else heads(depth-1)+heads(depth-1);
+def main() ⇒ heads(2); // expected: 1/16·δ(0)[r]+1/4·δ(1)[r]+3/8·δ(2)[r]+1/4·δ(3)[r]+1/16·δ(4)[r]

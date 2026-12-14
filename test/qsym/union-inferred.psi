@@ -1,0 +1,8 @@
+def row(k:ℕ):⋃[n:ℕ]. ℕ^(n+1) ⇒ vector(k+1,k);
+def both(k:ℕ) {
+    xs := row(k);
+    return (xs,xs);
+}
+def main() {
+    return both(3)[0].length; // expected: δ(4)[length]
+}

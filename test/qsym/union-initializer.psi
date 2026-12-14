@@ -1,0 +1,6 @@
+def row(k:ℕ):⋃[n:ℕ]. ℕ^(n+1) ⇒ vector(k+1,k sub 1);
+def main() {
+    return row(flip(1/2)).length; // expected: 1/2·δ(2)[length]
+}
+
+// qsym raw-error: 1/2

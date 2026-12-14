@@ -1,0 +1,5 @@
+// compilation error
+
+// Both lengths must agree for a single witness.
+def first(xs:⋃[n:ℕ]. ℕ^n × ℕ^n) ⇒ xs[0].length;
+def main() ⇒ first(([1,2],[3,4,5])); // error

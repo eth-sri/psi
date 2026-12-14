@@ -385,6 +385,11 @@ mixin template QStatements(){
 			return bindPattern(lhs,v,rhs.type,changes,updated,
 				next);
 		}
+		// A type constant has no run-time effects. Bind its static spelling in
+		// the environment for generic applications instead of materializing a
+		// qsym distribution over types.
+		if(cast(Identifier)lhs) if(auto t=staticTypeValue(rhs))
+			return assign(typeName(unfoldTypeVariables(t),env),env);
 		if(cast(Identifier)lhs) if(auto vector=storeSizedVector(rhs,env,&assign)) return vector;
 		if(auto generic=selectGeneric(rhs,env,&assign)) return generic;
 		return stateValue(rhs,env,&assign);
@@ -399,8 +404,16 @@ mixin template QStatements(){
 		stateAnswer=resultType;
 		scope(exit) stateAnswer=savedStateAnswer;
 		if(auto b=cast(CompoundExp)e) return block(b,env,resultType,next);
-		if(auto d=cast(DefineExp)e) return assignment(d.e1,d.e2,d.replacements,env,next);
-		if(auto a=cast(AssignExp)e) return assignment(a.e1,a.e2,a.replacements,env,next);
+		import std.meta : AliasSeq;
+		static foreach(T;AliasSeq!(DefineExp,AssignExp)) if(auto d=cast(T)e){
+			if(d.witnesses.length)
+				return stateValue(d.e2,env,(string v,Env after){
+					auto inner=after.dup;
+					auto member=openPackage(v,d.witnesses,d.opened,inner);
+					return bindPattern(d.e1,member,d.opened[$-1],d.replacements,inner,next);
+				});
+			return assignment(d.e1,d.e2,d.replacements,env,next);
+		}
 		if(auto a=isOpAssignExp(e)){
 			// Use the resolved binary operation, including all semantic coercions.
 			import ast.parser : binaryOps;

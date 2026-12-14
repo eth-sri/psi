@@ -1,0 +1,8 @@
+def lookup(k: ℕ){
+    T := ℕ;
+    U := T^(k+2);
+    x := vector(k+2, k): U;
+    return x[k];
+}
+
+def main() ⇒ lookup(3); // expected: δ(3)[r]

@@ -1,0 +1,5 @@
+// The second call uses the first call's result. At 0 and 1 it returns that
+// value unchanged. The chance of hitting 1 therefore satisfies
+// p(0)=0, p(1)=1, p(n)=(p(n-1)+p(n-2))/2.
+def walk(n:ℕ):ℕ ⇒ if n≤1 then n else if flip(1/2) then walk(n-2) else walk(walk(n-1));
+def main() ⇒ walk(6); // expected: 21/32·δ(1)[r]+11/32·δ(0)[r]

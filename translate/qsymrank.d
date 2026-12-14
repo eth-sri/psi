@@ -158,7 +158,8 @@ mixin template QRank(){
             auto n=divisor.asIntegerConstant();
             return n && n.get()>1 && rankBelow("#0",field.argument);
         }else{
-            auto diff=cast(NSubExp)arg;
+            ABinaryExp diff=cast(NSubExp)arg;
+            if(!diff && arg.type is ℕt()) diff=cast(SubExp)arg;
             if(!diff) return false;
             base=diff.e1;
             amount=diff.e2;

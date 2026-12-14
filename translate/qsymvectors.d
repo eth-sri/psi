@@ -19,12 +19,14 @@ mixin template QVectors() {
     private string[string] sizedVectors;
 
     private string sizedVector(Expression e, Env env, string delegate(string,Env) use) {
-        import ast.expression : CompoundExp, IteExp, LetExp;
+        import ast.expression : CompoundExp, IteExp, LetExp, withoutIdentityAnnotations;
+        e = withoutIdentityAnnotations(e);
         if (auto let = cast(LetExp)e)
             if (auto rhs = let.isForward(true)) return sizedVector(rhs, env, use);
         if (auto id = cast(Identifier)e) {
             if (auto stored = splitValue(id.meaning, env) in sizedVectors) return use(*stored, env);
         }
+        if (openedVector(e.type)) return stateValue(e,env,use);
         auto call = cast(CallExp)e;
         auto vec = cast(VectorTy)e.type;
         if (!vec || tupleFields(vec, env)) return null;
@@ -164,7 +166,7 @@ mixin template QVectors() {
                 operand = source;
             }
             auto id = cast(Identifier)operand;
-            bool array = v && ((cast(SliceExp)operand && !tupleFields(operand.type, env)) ||
+            bool array = v && (openedVector(operand.type) || (cast(SliceExp)operand && !tupleFields(operand.type, env)) ||
                                (id && splitValue(id.meaning, env) in sizedVectors));
             stored ~= array;
             any |= array;
@@ -267,6 +269,23 @@ mixin template QVectors() {
             return apply(fn, 0, prefix, afterSize);
         }
         return dimensioned ? argument(square.arg, outer.params[0].vtype, env, &lower) : lower(null, env);
+    }
+
+    // A dependent producer can return a runtime row even when substitution
+    // makes this call's result a fixed vector. At that boundary materialize
+    // the requested fields from one evaluation of the producer.
+    private string fixedResult(CallExp c, Env env) {
+        auto vec = cast(VectorTy)c.type;
+        if (!vec || c.isSquare) return null;
+        auto fields = tupleFields(vec,env);
+        if (!fields) return null;
+        auto fd = sourceClosure(c.e,env).function_;
+        if (!fd || !cast(VectorTy)fd.ret || fd.ret.isTupleTy) return null;
+        return vectorApplication(c,env,(string row, Env after) {
+            string[] items;
+            foreach (i; 0..fields.length) items ~= arrayEntry(row,text(i));
+            return point("(" ~ tupleValue(items) ~ ":" ~ typeName(vec,after) ~ ")");
+        });
     }
 
     string literalVector(CallExp c, Env env) {

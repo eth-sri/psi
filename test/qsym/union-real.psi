@@ -1,0 +1,6 @@
+// Copy the Gaussian draw, then integrate its constant difference.
+def row(n:ℕ,x:ℝ):⋃[k:ℕ]. ℝ^(k+1) ⇒ vector(n+1,x);
+def main() {
+    x := row(2,gauss(0,1));
+    return x[0]-x[1]; // expected: δ(0)[r]
+}

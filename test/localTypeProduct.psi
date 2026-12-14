@@ -1,0 +1,5 @@
+def dupBoth[a](x: a) ⇒ (x,x);
+def main(){
+    T := ℕ;
+    return dupBoth[T](2); // expected: δ(2)[r₁]·δ(2)[r₂]
+}

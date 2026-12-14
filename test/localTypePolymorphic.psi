@@ -1,0 +1,5 @@
+def ident[a](x: a) ⇒ x;
+def main(){
+    T := ℕ;
+    return (ident[T](2), ident[𝔹](1)); // expected: δ(2)[r₁]·δ(1)[r₂]
+}

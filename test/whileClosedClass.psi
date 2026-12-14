@@ -12,5 +12,5 @@ def main(){
     return x; // expected: δ(3)[x]
 }
 
-// qsym success: 3/5·δ(3:ℤ)
+// qsym success: 3/5·δ(3)
 // qsym error-mass: 0

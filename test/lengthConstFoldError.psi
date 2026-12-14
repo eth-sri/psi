@@ -1,0 +1,15 @@
+// compilation error
+
+def sampled() ⇒ (flip(1/2),1);
+def pair(n:ℚ)pure ⇒ (3,4);
+def partial(n:ℕ)pure ⇒ (n sub 1,4);
+def checked(n:ℕ)pure { assert(n>0); return (3,4); }
+def diverge(n:ℕ)pure:ℕ ⇒ diverge(n);
+
+a:=sampled().length; // error
+b:=pair(flip(1/2)).length; // error
+c:=pair(0 sub 1).length; // error
+d:=partial(0).length; // error
+e:=checked(0).length; // error
+f:=pair(0^(-1)).length; // error
+g:=pair(diverge(0)).length; // error

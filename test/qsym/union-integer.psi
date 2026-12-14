@@ -1,0 +1,4 @@
+def second(xs:⋃[n:ℕ]. ℤ^(n+1)) ⇒ xs[1];
+def main() {
+    return second([2:ℤ,-1,3:ℤ]); // expected: δ(-1)[r]
+}

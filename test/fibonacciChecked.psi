@@ -1,0 +1,3 @@
+// Each recursive call evaluates a checked subtraction in the failure monad.
+def fib(n:ℕ) ⇒ if n≤1 then n else fib(n sub 1)+fib(n sub 2);
+def main() ⇒ fib(10); // expected: δ(55)[r]

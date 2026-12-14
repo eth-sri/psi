@@ -1,0 +1,6 @@
+def ident[a](x: a) ⇒ x;
+
+def main(){
+    T := ℕ;
+    return ident[T](2); // expected: δ(2)[r]
+}

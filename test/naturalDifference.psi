@@ -1,0 +1,3 @@
+// Strict order on naturals also proves the second difference nonnegative.
+def interior(lo:ℕ,hi:ℕ):ℕ ⇒ if hi≤lo then 0 else hi-lo-1;
+def main() ⇒ interior(3,7); // expected: δ(3)[r]

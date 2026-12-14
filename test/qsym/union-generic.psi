@@ -1,0 +1,5 @@
+def size[n:ℕ](xs:ℕ^n) ⇒ n;
+def row(k:ℕ):⋃[n:ℕ]. ℕ^(n+1) ⇒ vector(k+1,k);
+def main() {
+    return size(row(3)); // expected: δ(4)[r]
+}

@@ -1,10 +1,8 @@
-// skipped
-
 def a()pure⇒(1,2,(3,4));
-b:=a().length; // TODO
+b:=a().length;
 def c()pure⇒(1,2,3);
-d:=c().length; // TODO
+d:=c().length;
 
 def main(){
-	return (b,d);
+	return (b,d); // expected: δ(3)[b]·δ(3)[d]
 }

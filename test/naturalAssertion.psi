@@ -1,0 +1,3 @@
+// A successful assertion justifies narrowing both intermediate differences.
+def span(lo:ℕ,hi:ℕ):ℕ { assert(hi>lo); return hi-lo-1; }
+def main() ⇒ span(3,7); // expected: δ(3)[r]

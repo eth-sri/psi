@@ -1,0 +1,6 @@
+def lookup(k: ℕ){
+    T := ℕ^(k+2);
+    x := vector(k+2, k): T;
+    return x[k];
+}
+def main() ⇒ lookup(flip(1/2)+1); // expected: 1/2·δ(1)[r]+1/2·δ(2)[r]

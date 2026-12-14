@@ -1,0 +1,5 @@
+def row(k:ℕ):⋃[n:ℕ]. (ℕ × 𝔹)^(n+1) ⇒ vector(k+1,(k,flip(1/2)));
+def main() {
+    xs := row(2);
+    return xs[0][1]==xs[1][1]; // expected: δ(1)[r]
+}

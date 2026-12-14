@@ -1,0 +1,4 @@
+def pair(x:⋃[n:ℕ]. ℕ^n × ℕ^n) ⇒ x[0].length+x[1].length;
+def main() {
+    return pair(([1,2],[3,4])); // expected: δ(4)[r]
+}

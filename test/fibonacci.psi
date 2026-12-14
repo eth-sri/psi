@@ -1,0 +1,3 @@
+// The else branch establishes that both differences are natural numbers.
+def fib(n:ℕ) ⇒ if n≤1 then n else fib(n-1)+fib(n-2);
+def main() ⇒ fib(10); // expected: δ(55)[r]

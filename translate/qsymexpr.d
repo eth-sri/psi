@@ -24,6 +24,9 @@ mixin template QExpressions(){
 			// An empty carrier has a unique partial map to every result type.
 			return "(λ("~fresh()~":Empty).undefined("~typeName(to,env)~"))("~v~")";
 		}
+		if(cast(UnionTy)from || cast(UnionTy)to) return unionConversion(v,from,to,env);
+		if(openedVector(from) || openedVector(to))
+			return coerceValue(v,openedVector(from)?vectorStorage(from):from,openedVector(to)?vectorStorage(to):to,env);
 		auto fromD=cast(CallExp)from, toD=cast(CallExp)to;
 		if(fromD && toD && isPreludeSymbol(cast(Identifier)fromD.e)=="Distribution" &&
 				isPreludeSymbol(cast(Identifier)toD.e)=="Distribution")
@@ -103,6 +106,7 @@ mixin template QExpressions(){
 	}
 
 	string bindValue(Expression e,Env env,string delegate(string) k){
+		if(auto opening=cast(OpenExp)e) if(e !in methodOperands) return bindOpening(opening,env,k);
 		if(auto v=trivial(e,env)){
 			// A local bound directly to a literal has the same value as a
 			// specialized parameter. Reassignment gives it a different key.
@@ -117,6 +121,8 @@ mixin template QExpressions(){
 	// At an application boundary the expected domain can forget a vector's
 	// dependent length. Construct a checked slice directly in that carrier.
 	private string bindAs(Expression e,Expression wanted,Env env,string delegate(string) k){
+		if(auto u=cast(UnionTy)wanted) if(!cast(UnionTy)e.type && !cast(BottomTy)e.type)
+			return packUnion(e.type,u,env,(storage,emit)=>bindAs(e,storage,env,emit),k,statedType(e));
 		if(auto literal=literalArray(e,wanted,env,k)) return literal;
 		if(auto resolved=sizedVectorAsArray(e,wanted,env,k)) return resolved;
 		if(auto let=cast(LetExp)e) if(auto src=let.isForward(true)) return bindAs(src,wanted,env,k);
@@ -204,6 +210,7 @@ mixin template QExpressions(){
 		auto saved=answerType;
 		answerType=typeName(wanted,env);
 		scope(exit) answerType=saved;
+		if(cast(UnionTy)wanted || cast(TupleExp)e && wanted.isTupleTy) return bindAs(e,wanted,env,(v)=>point(v));
 		return bindValue(e,env,(v)=>point(coerceValue(v,e.type,wanted,env)));
 	}
 
@@ -213,6 +220,7 @@ mixin template QExpressions(){
 		auto saved=answerType;
 		answerType=typeName(e.type,env);
 		scope(exit) answerType=saved;
+		if(auto opening=cast(OpenExp)e) return bindOpening(opening,env,(v)=>point(v));
 		if(auto record=recordExpression(e,env)) return record;
 		if(auto v=trivial(e,env)) return point(v);
 		if(auto id=cast(Identifier)e) if(auto init=id.getInitializer()) return expr(init,env);
@@ -249,6 +257,7 @@ mixin template QExpressions(){
 			return bindValue(t.cond,env,(c)=>"(if "~c~" then "~withRankGuard(t.cond,true,env,()=>branch(t.then))~" else "~withRankGuard(t.cond,false,env,()=>branch(t.othw))~")");
 		}
 		if(auto c=cast(CallExp)e){
+			if(c.argumentsFirst && c.arg !in methodOperands) return openedApplication(c,env);
 			if(auto method=receiverMethod(c)){
 				enforce(!changesReceiver(method),"direct receiver update requires a PSI state continuation");
 				if(auto result=readOnlyCall(c,method,env)) return result;
@@ -260,6 +269,7 @@ mixin template QExpressions(){
 				return bindValue(c.arg,env,(n)=>point(arrayInit(coerceValue(n,c.arg.type,ℕt(),env),"(0:ℝ)","ℝ")));
 			if(auto vector=vectorApplication(c,env)) return vector;
 			if(auto vec=literalVector(c,env)) return vec;
+			if(auto vec=fixedResult(c,env)) return vec;
 			if(isBuiltInCall(c)==BuiltIn.readCSV) return csvKernel(c);
 			if(auto value=appliedTemplate(c,env)) return value;
 			if(auto value=callbackApplication(c,env)) return value;
@@ -430,7 +440,9 @@ mixin template QExpressions(){
 		}
 		string op;
 		if(cast(AddExp)b) op="+";
-		if(cast(SubExp)b) op="-";
+		// A refined natural difference carries a static non-underflow proof.
+		// Signed subtraction in qsym would widen the result to an integer.
+		if(cast(SubExp)b) op=b.type is ℕt()?" sub ":"-";
 		if(cast(MulExp)b) op="*";
 		if(cast(DivExp)b) op="/";
 		if(cast(PowExp)b) op="^";
