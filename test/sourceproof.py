@@ -122,6 +122,8 @@ def check(tmp):
         ("geometricRecursion", (), ("recursive", "flip"), "p[r] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[r]"),
         ("geometricStride", ("--expectation",), ("recursive", "flip"), "𝔼[r] = 8"),
         ("qsym/geometric-while", (), ("whileLoop", "flip"), "p[failures] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[failures]"),
+        ("whileCoinGuard", ("--expectation",), ("whileLoop", "flip"), "𝔼[odd] = 2/5"),
+        ("whileCoinGuard", ("--success",), ("whileLoop", "flip"), "3/5·δ(false)+2/5·δ(true)"),
         ("whileRejectedBranch", (), ("whileTest", "observe"), "p[x] = δ(2)[x]"),
         ("add_gauss", ("--expectation",), ("gauss 1 2", "gauss 2 3"), "𝔼[x₃] = 3"),
         ("repeatedGaussianAlias", (), ("repeatLoop 2", "gauss"), "p[y] = (sqrt(18·π)⁻¹·exp(-1/18·y^2))·λ[y]"),
@@ -144,6 +146,10 @@ def check(tmp):
         assert "#qsym_check_axioms reported" in code, name
         if "--expectation" in flags:
             assert "#qsym_check_axioms expected" in code, name
+        if name == "whileCoinGuard":
+            assert "Probe.BindingCertificate.reduction" in code
+            if "--expectation" in flags:
+                tamper(tmp / "WrongProbe.lean", code, "displayed", r"3/5", "4/5", "reported")
         if name == "geometricRecursion":
             tamper(tmp / "WrongSeries.lean", code, "displayed", r"i\+1", "i+2", "reported")
         if name == "add_gauss":

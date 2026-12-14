@@ -29,7 +29,11 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             "no certified conditional mean available for this --structural query");
     enforce(!errorOnly || law.literal.length,"no certified error probability available for this --structural query");
     auto shown=law.literal.length ? null : syntax.format(arena,result);
-    if(success && law.literal.length) shown=syntax.formatOutcomes(arena,result);
+    if(success && law.literal.length) {
+        auto view=result;
+        if(report.probe !is null) view.reduction.output=report.probedTree;
+        shown=syntax.formatOutcomes(arena,view);
+    }
     else if(law.literal.length) {
         bool fault=law.error.length && law.error!="0";
         if(errorOnly) shown=fault?law.error:"0";
