@@ -2,7 +2,7 @@
 // Run from the project root or from test/.
 import core.thread : Thread;
 import core.time : seconds, msecs;
-import std.algorithm : canFind, max, sort, startsWith;
+import std.algorithm : canFind, max, min, sort, startsWith;
 import std.conv : text, to;
 import std.datetime.stopwatch : StopWatch;
 import std.exception : enforce;
@@ -212,18 +212,25 @@ void checkDiagnostics(Result result, string source, string[size_t] expected) {
 
 enum Status { passed, skipped, pending, unspecified, failed }
 
+struct Report {
+	Status status;
+	size_t checks, failures;
+	string[] messages;
+	long elapsed;
+}
+
 struct Runner {
 	string root, psi;
 	uint timeout = 60;
-	size_t checks, failures;
+	bool valid;
 
-	Status test(string source, string label, bool legacy) {
+	Status test(string source, string label, bool legacy, ref Report report) {
 		auto program = parse(readText(source), legacy);
-		if (program.skip) return Status.skipped;
+		if (program.skip || (valid && (program.pending ||
+				(program.checks.length && program.checks[$-1].view == "compilation error")))) return Status.skipped;
 		if (!program.checks.length && !program.pending) return Status.unspecified;
-		auto before = failures;
 		foreach (check; program.checks) {
-			++checks;
+			++report.checks;
 			try {
 				auto result = run(root, [psi] ~ program.args ~ check.flags ~ source,
 					timeout, check.value.length);
@@ -237,14 +244,39 @@ struct Runner {
 					enforce(!residual(result.output), "result still contains a residual operation");
 				}
 			} catch (Exception e) {
-				++failures;
-				stderr.writeln(label, check.line ? text(":", check.line) : "",
+				++report.failures;
+				report.messages ~= text(label, check.line ? text(":", check.line) : "",
 					" (", check.view, "): ", e.msg);
 			}
 		}
-		if (failures != before) return Status.failed;
+		if (report.failures) return Status.failed;
 		return program.pending ? Status.pending : Status.passed;
 	}
+}
+
+// Workers never write to the terminal or share counters. In particular a
+// slow first test cannot interleave its diagnostics with a later failure.
+Report evaluate(Runner runner, string source, bool legacy) {
+	Report report;
+	auto label = relativePath(source, runner.root);
+	auto timer = StopWatch(Yes.autoStart);
+	try {
+		report.status = runner.test(source, label, legacy, report);
+	} catch (Exception e) {
+		report.status = Status.failed;
+		report.messages ~= text(label, ": ", e.msg);
+	}
+	report.elapsed = timer.peek.total!"msecs";
+	return report;
+}
+
+bool interactive() {
+	version (Posix) {
+		import core.sys.posix.unistd : isatty;
+		import std.process : environment;
+		return isatty(stdout.fileno) && environment.get("TERM") != "dumb"
+			&& !environment.get("EMACS").length && !environment.get("NO_COLOR").length;
+	} else return false;
 }
 
 string normalized(string path) {
@@ -254,10 +286,16 @@ string normalized(string path) {
 int main(string[] args) {
 	try {
 		Runner runner;
-		bool bad, todo;
+		bool bad, todo, noColor;
+		uint jobs = 1;
+		string color = "auto";
 		auto options = getopt(args,
 			"bad", "Show only regressions", &bad,
 			"todo", "Show regressions and programs awaiting expectations", &todo,
+			"jobs|j", "Number of programs to test concurrently (default 1)", &jobs,
+			"valid", "Skip compilation error tests and pending programs", &runner.valid,
+			"color", "Color output (auto, always, never)", &color,
+			"no-color", "Disable color and interactive progress", &noColor,
 			"psi", "PSI executable", &runner.psi,
 			"timeout", "Time limit per check in seconds (default 60)", &runner.timeout);
 		if (options.helpWanted) {
@@ -265,6 +303,13 @@ int main(string[] args) {
 			return 0;
 		}
 		enforce(runner.timeout, "timeout must be positive");
+		enforce(jobs, "jobs must be positive");
+		enforce(["auto", "always", "never"].canFind(color), "color must be auto, always or never");
+		bool terminal = interactive() && !noColor && color != "never";
+		bool colors = terminal || (!noColor && color == "always");
+		string paint(string label, string code) {
+			return colors ? "\033[" ~ code ~ "m" ~ label ~ "\033[0m" : label;
+		}
 		auto suite = normalized(exists(buildPath("test", "runtests.d")) ? "test" :
 			exists("runtests.d") ? "." : dirName(thisExePath));
 		runner.root = dirName(suite);
@@ -287,28 +332,55 @@ int main(string[] args) {
 		bool qsym(string path) { return path.startsWith(qsymDir); }
 		sources.sort!((a, b) => qsym(a) == qsym(b) ? a < b : !qsym(a));
 
-		size_t[Status.max + 1] counts;
-		foreach (source; sources) {
-			auto label = relativePath(source, runner.root);
-			Status status;
-			auto timer = StopWatch(Yes.autoStart);
-			try {
-				status = runner.test(source, label, (source in pending) !is null);
-			} catch (Exception e) {
-				status = Status.failed;
-				stderr.writeln(label, ": ", e.msg);
+		// As in Silq, submit the suite ahead of time and consume results
+		// in source order. yieldForce waits without adding a worker.
+		import std.parallelism : Task, TaskPool, task;
+		auto timer = StopWatch(Yes.autoStart);
+		auto pool = jobs > 1 && sources.length > 1
+			? new TaskPool(min(jobs, sources.length).to!uint) : null;
+		scope (exit) if (pool) pool.finish();
+		Task!(evaluate, Runner, string, bool)*[] tasks;
+		if (pool) {
+			tasks.length = sources.length;
+			foreach (i, source; sources) {
+				tasks[i] = task!evaluate(runner, source, (source in pending) !is null);
+				pool.put(tasks[i]);
 			}
+		}
+		size_t[Status.max + 1] counts;
+		size_t checks, failures;
+		foreach (i, source; sources) {
+			auto label = relativePath(source, runner.root);
+			if (terminal) {
+				stdout.write(paint("running", "1"), " ", label);
+				stdout.flush();
+			}
+			auto report = pool ? tasks[i].yieldForce :
+				evaluate(runner, source, (source in pending) !is null);
+			if (terminal) {
+				stdout.write("\r\033[0K");
+				stdout.flush();
+			}
+			foreach (message; report.messages) stderr.writeln(message);
+			auto status = report.status;
 			counts[status]++;
+			checks += report.checks;
+			failures += report.failures;
 			if (bad && status != Status.failed) continue;
 			if (todo && (status == Status.passed || status == Status.skipped)) continue;
 			immutable names = ["passed", "skipped", "TODO (legacy result)", "unspecified", "failed"];
-			writefln("%s %s (%dms)", names[status], label, timer.peek.total!"msecs");
+			immutable codes = ["1;32", "36", "1;36", "33", "1;31"];
+			writefln("%s %s (%dms)", paint(names[status], codes[status]), label, report.elapsed);
 			stdout.flush();
 		}
-		writeln("TOTAL: ", sources.length, "  passed: ", counts[Status.passed],
-			"  skipped: ", counts[Status.skipped], "  regressions: ", counts[Status.failed],
-			"  TODOs: ", counts[Status.pending], "  unspecified: ", counts[Status.unspecified]);
-		writeln("Checks: ", runner.checks - runner.failures, " passed, ", runner.failures, " failed");
+		writeln(paint("TOTAL:", "1"), " ", sources.length,
+			"  ", paint("passed:", "1;32"), " ", counts[Status.passed],
+			"  ", paint("skipped:", "36"), " ", counts[Status.skipped],
+			"  ", paint("regressions:", "1;31"), " ", counts[Status.failed],
+			"  ", paint("TODOs:", "1;36"), " ", counts[Status.pending],
+			"  ", paint("unspecified:", "33"), " ", counts[Status.unspecified]);
+		writeln("Checks: ", checks - failures, " passed, ", failures, " failed");
+		if (terminal) writefln("Total time: %.2fs", timer.peek.total!"msecs" / 1000.0);
 		return counts[Status.failed] ? 1 : 0;
 	} catch (Exception e) {
 		stderr.writeln("runtests: ", e.msg);

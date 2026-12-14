@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise the D runner in isolation, including failures PSI should never emit."""
 from pathlib import Path
+import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,6 +24,14 @@ if path.stem in {"invalid", "badline", "missingline", "badmessage", "badfile"}:
              "start": {"line": 3 if path.stem == "badline" else 2}}
     print(json.dumps([error]), file=sys.stderr)
     sys.exit(1)
+if path.stem.startswith("pair"):
+    # A serial runner cannot pass this rendezvous. Delay the earlier result
+    # so it finishes last and verify that the reports stay in suite order.
+    path.with_suffix(".ready").touch()
+    while len(list(path.parent.glob("pair*.ready"))) < 2:
+        time.sleep(.01)
+    if path.stem == "pair1":
+        time.sleep(.15)
 if path.stem == "usage":
     print("error: unknown option", file=sys.stderr)
     sys.exit(1)
@@ -100,6 +110,40 @@ return x; // expected: different legacy spelling
     report = run("--todo")
     assert "pending.psi" in report and "unknown.psi" in report and "a.psi" not in report
 
+    assert "passed: 3  skipped: 4" in run("--valid", "--jobs=3")
+    for option in ("--jobs=0", "--jobs=-1", "--jobs=foo", "--color=maybe"):
+        run(option, status=2)
+    for name in ("pair1.psi", "pair2.psi"):
+        case(name, inline)
+    pair = run("--jobs=2", "--timeout=4", "pair2.psi", "pair1.psi", "pair1.psi")
+    assert "TOTAL: 2  passed: 2" in pair and "\033[" not in pair, pair
+    assert pair.index("pair1.psi") < pair.index("pair2.psi"), pair
+    assert "\033[" in run("--color=always", "flags.psi")
+    assert "\033[" not in run("--no-color", "flags.psi")
+    assert "\033[" not in run("--color=never", "flags.psi")
+
+    # Automatic terminal colors and in-place progress must not leak into logs.
+    if os.name == "posix":
+        import pty
+        def terminal(**options):
+            master, slave = pty.openpty()
+            try:
+                env = dict(os.environ, NO_COLOR="", EMACS="", TERM="xterm")
+                env.update(options)
+                subprocess.run([RUNNER, "--psi", psi, "flags.psi"], cwd=root, env=env,
+                               stdout=slave, check=True, timeout=10)
+                import select
+                assert select.select([master], [], [], 3)[0]
+                return os.read(master, 4096)
+            finally:
+                os.close(slave)
+                os.close(master)
+        tty = terminal()
+        assert b"\033[" in tty and b"running" in tty and b"passed" in tty, tty
+        assert b"\033[" not in terminal(NO_COLOR="1")
+        assert b"\033[" not in terminal(TERM="dumb")
+        assert b"\033[" not in terminal(EMACS="t")
+
     for name in ("extra", "exit", "warning", "newline", "timeout"):
         case(name + ".psi", inline)
     case("wrong.psi", "// expected: 2")
@@ -126,6 +170,12 @@ return x; // expected: different legacy spelling
     case("badfile.psi", "// compilation error")
     case("typo.psi", "// qsym expect: 1")
     report = run("--timeout=1", "--bad", status=1)
+    parallel = run("--timeout=1", "--jobs=3", "--bad", status=1)
+    # Check the order of failures and their diagnostics, too. Only the
+    # individual execution times should differ between worker counts.
+    def stable(output):
+        return re.sub(r" \([0-9]+ms\)$", "", output, flags=re.MULTILINE)
+    assert stable(report) == stable(parallel), (report, parallel)
     assert "regressions: 20" in report and "test/qsym/a.psi" not in report, report
     for message in ("expected 2", "timed out", "residual operation", "duplicate",
                     "unknown view", "expected a source error", "unexpected warning",
