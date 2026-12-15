@@ -2,7 +2,7 @@ def maink(){
     dd := uniform(0,1)+uniform(0,1);
     r := uniform(0,1) + gauss(dd,1);// + gauss(10,1);
     //r := Gauss(dd,1);
-    return r; // expected: ((r^2+1)·(1/4)·erf(r·(1/2)·sqrt(2))-((r-3)^2+1)·(1/4)·erf((r-3)·(1/2)·sqrt(2))+((r-2)^2+1)·(3/4)·erf((r-2)·(1/2)·sqrt(2))-((r-1)^2+1)·(3/4)·erf((r-1)·(1/2)·sqrt(2))+r·sqrt(2·π)⁻¹·(1/2)·exp(-1/2·r^2)-(r-3)·sqrt(2·π)⁻¹·(1/2)·exp(-1/2·(r-3)^2)+(r-2)·sqrt(2·π)⁻¹·(3/2)·exp(-1/2·(r-2)^2)-(r-1)·sqrt(2·π)⁻¹·(3/2)·exp(-1/2·(r-1)^2))·λ[r]
+    return r; // expected: (r·(r·(1/2)·sqrt(2)·erf(r·(1/2)·sqrt(2))+sqrt(π)⁻¹·exp(-1/2·r^2))·(1/4)·sqrt(2)-(r-3)·((r-3)·(1/2)·sqrt(2)·erf((r-3)·(1/2)·sqrt(2))+sqrt(π)⁻¹·exp(-1/2·(r-3)^2))·(1/4)·sqrt(2)+(r-2)·((r-2)·(1/2)·sqrt(2)·erf((r-2)·(1/2)·sqrt(2))+sqrt(π)⁻¹·exp(-1/2·(r-2)^2))·(3/4)·sqrt(2)-(r-1)·((r-1)·(1/2)·sqrt(2)·erf((r-1)·(1/2)·sqrt(2))+sqrt(π)⁻¹·exp(-1/2·(r-1)^2))·(3/4)·sqrt(2)+1/4·erf(r·(1/2)·sqrt(2))-1/4·erf((r-3)·(1/2)·sqrt(2))+3/4·erf((r-2)·(1/2)·sqrt(2))-3/4·erf((r-1)·(1/2)·sqrt(2)))·λ[r]
 }
 
 // qsym expectation: 3/2

@@ -18,23 +18,28 @@ def run(*args, error=False):
     return (p.stderr if error else p.stdout).strip()
 
 
-def check_gaussian_cdf(source, lower, upper, sigma, density):
-    """Compare symbolic endpoint differences with a direct convolution."""
+def check_gaussian_convolution(source, lower, upper, sigma, density):
+    """Compare the symbolic density and CDF with independent quadrature."""
+    pdf = run("--raw", source)
     cdf = run("--raw", "--cdf", source)
+    assert "λ[r]" in pdf and "erf(" in pdf and "∫" not in pdf
     assert "erf(" in cdf and "exp(" in cdf and "∫" not in cdf
-    formula = compile(run("--raw", "--python", "--cdf", source), source, "eval")
     # The densities change polynomial at integers. Each piece gets an
     # even number of subintervals for Simpson's rule.
     n = 512 * (upper - lower)
     step = (upper - lower) / n
-    for r in (-3, -0.5, 0, 1.5, 3, 6):
-        def integrand(i):
-            x = lower + i * step
-            return density(x) * math.erfc((x - r) / (math.sqrt(2) * sigma)) / 2
-        interior = math.fsum((4 if i % 2 else 2) * integrand(i) for i in range(1, n))
-        expected = step * (integrand(0) + interior + integrand(n)) / 3
-        actual = eval(formula, {"__builtins__": {}, "math": math, "r": r})
-        assert abs(expected - actual) < 1e-11, (source, r, expected, actual)
+    for flags, kernel in (
+            ((), lambda t: math.exp(-t*t/2) / (math.sqrt(2*math.pi)*sigma)),
+            (("--cdf",), lambda t: math.erfc(-t / math.sqrt(2)) / 2)):
+        formula = compile(run("--raw", "--python", *flags, source), source, "eval")
+        for r in (-3, -0.5, 0, 1.5, 3, 6):
+            def integrand(i):
+                x = lower + i * step
+                return density(x) * kernel((r - x) / sigma)
+            interior = math.fsum((4 if i % 2 else 2) * integrand(i) for i in range(1, n))
+            expected = step * (integrand(0) + interior + integrand(n)) / 3
+            actual = eval(formula, {"__builtins__": {}, "math": math, "r": r})
+            assert abs(expected - actual) < 1e-11, (source, flags, r, expected, actual)
 
 
 def check():
@@ -64,10 +69,10 @@ def check():
         "p[r] = 389/768·[r=0]+241/768·[r=1]\nPr[error] = 23/128")
     assert run("--raw", "--expectation", "test/geometric5.psi") == "241/630"
     # Densities of U(-1,2) - 2 U(0,1) and of three independent U(0,1)'s.
-    check_gaussian_cdf("test/noisyBox.psi", -3, 2, math.sqrt(2),
-                       lambda x: (min(2, x + 2) - max(-1, x)) / 6)
-    check_gaussian_cdf("test/sve_sub.psi", 0, 3, 1,
-                       lambda x: (x*x - 3*max(x-1, 0)**2 + 3*max(x-2, 0)**2) / 2)
+    check_gaussian_convolution("test/noisyBox.psi", -3, 2, math.sqrt(2),
+                               lambda x: (min(2, x + 2) - max(-1, x)) / 6)
+    check_gaussian_convolution("test/sve_sub.psi", 0, 3, 1,
+                               lambda x: (x*x - 3*max(x-1, 0)**2 + 3*max(x-2, 0)**2) / 2)
     assert run("--pmf", "test/degpoisson.psi") == "p[r] = [r=0]"
     assert run("--pmf", "test/poisson.psi") == "p[x] = [x∈ℕ]·exp(-2)·2^x/x!"
     assert run("--pmf", "test/waitingForTwo.psi") == "p[r] = [r∈ℕ]·1/4·(r+1)·(1/2)^r"
@@ -144,7 +149,7 @@ def check():
         # while descending through nested interval guards.
         sums = Path(tmp) / "gaussian-convolution.psi"
         sums.write_text("def main() ⇒ " + "uniform(0,1)+" * 4 + "gauss(0,1);", encoding="utf-8")
-        check_gaussian_cdf(sums, 0, 4, 1, lambda x: sum(
+        check_gaussian_convolution(sums, 0, 4, 1, lambda x: sum(
             (-1)**k * math.comb(4, k) * max(x - k, 0)**3 for k in range(5)) / 6)
         proof = Path(tmp) / "Marginal.lean"
         assert run("--lean-qsym", proof, marginal) == run("--outcomes", marginal)
