@@ -4,4 +4,4 @@ def main_(){
     return a; // expected: ([-1≤a∧a≤2]·(sqrt(π)⁻¹·(1/2)·exp(-1/4·a^2)))·λ[a]
 }
 
-// qsym expectation: -sqrt(π)⁻¹·exp(-1)+sqrt(π)⁻¹·exp(-1/4)
+// qsym expectation: (-2·exp(-1)+2·exp(-1/4))·sqrt(π)⁻¹·(1/2)
