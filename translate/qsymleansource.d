@@ -985,6 +985,14 @@ private final class SourceWriter {
             if(auto v=cast(VectorTy)resultType) if(!v.isTupleTy)
                 if(auto row=rowConstructor(e,v.next,env,resultType,(x)=>point(x))) return row;
             if(auto term=lawOperation(c,env,resultType)) return term;
+            // The checker's one-argument array is a primitive zero-filled
+            // row. The two-argument prelude performs its own length check.
+            if(auto id=cast(Identifier)c.e) if(!id.meaning && id.name=="array" &&
+                    !c.isSquare && isSubtype(c.arg.type,ℕt()) && c.type==arrayTy(ℝ())) {
+                unions=true;
+                return argument(c.arg,ℕt(),env,resultType,(n)=>
+                    point("repeatRow " ~ paren(n) ~ " (some (literalReal 0))"));
+            }
             if(checked && cast(ArrayTy)resultType) if(auto inst=cast(CallExp)c.e)
                 if(inst.isSquare && isPreludeCall(inst)=="array") {
                     unions=true;
