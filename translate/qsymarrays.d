@@ -38,6 +38,19 @@ mixin template QArrays() {
         return ArrayLocation.init;
     }
 
+    // After opening x : T[], the checker replaces x.length with a
+    // witness. Retain the connection to that particular evaluated row,
+    // including when a later assignment gives x a different length.
+    private string[string] lengthRoots;
+    private ArrayLocation lengthLocation(Expression e, Env env) {
+        if(auto length=cast(FieldExp)e)
+            if(!length.f.meaning && length.f.name=="length" && rowType(length.e.type))
+                return arrayLocation(length.e,env);
+        if(auto id=cast(Identifier)e)
+            if(auto row=splitValue(id.meaning,env) in lengthRoots) return ArrayLocation(*row);
+        return ArrayLocation.init;
+    }
+
     private static Expression arraySource(Expression e){
         while(auto annotation=cast(TypeAnnotationExp)e){
             if(annotation.annotationType!=TypeAnnotationType.annotation) break;
@@ -64,13 +77,6 @@ mixin template QArrays() {
         }
     }
     private ArraySizes[string] arraySizes;
-
-    private bool staticArraySize(Expression e, Env env, out size_t n){
-        ArraySizes range;
-        if(!arraySizeRange(e,env,range) || range.first!=range.last) return false;
-        n=range.first;
-        return true;
-    }
 
     private bool arraySizeRange(Expression e, Env env, out ArraySizes sizes){
         import ast.expression : CallExp, CatExp, TupleExp;
@@ -120,10 +126,8 @@ mixin template QArrays() {
     private string inRangeBody(ForExp loop, Env before, Env current, string delegate(Env) body){
         auto range=loop.aggr.isRange;
         auto left=range.left.asIntegerConstant(true);
-        auto length=cast(FieldExp)range.right;
-        if(!length || length.f.meaning || length.f.name!="length" || !rowType(length.e.type) ||
-           range.step || !range.rightExclusive || !left || left.get()<0) return body(current);
-        auto array=arrayLocation(length.e,before);
+        if(range.step || !range.rightExclusive || !left || left.get()<0) return body(current);
+        auto array=lengthLocation(range.right,before);
         auto index=splitValue(loop.loopVar,current);
         if(!array.root || !index) return body(current);
         auto old=boundedIndices;

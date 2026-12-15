@@ -441,6 +441,10 @@ mixin template QStatements(){
 				return stateValue(d.e2,env,(string v,Env after){
 					auto inner=after.dup;
 					auto member=openPackage(v,d.witnesses,d.opened,inner);
+					auto key=inner[d.witnesses[$-1]];
+					bool opening=d.opened.length>=2 && cast(ArrayTy)d.opened[$-2] && key !in lengthRoots;
+					if(opening) lengthRoots[key]=member;
+					scope(exit) if(opening) lengthRoots.remove(key);
 					ArraySizes size;
 					bool known=cast(ArrayTy)d.e2.type && v !in arraySizes && !hasReceiverCall(d.e2) &&
 						arraySizeRange(d.e2,env,size);
@@ -551,9 +555,13 @@ mixin template QStatements(){
 		auto range=f.aggr.isRange;
 		bool known(Expression e,out ℤ value){
 			size_t n;
-			auto field=cast(FieldExp)e;
-			if(staticNatural(e,env,n) || (field && !field.f.meaning && field.f.name=="length" &&
-					cast(Identifier)field.e && staticArraySize(field.e,env,n))){
+			auto length=lengthLocation(e,env);
+			if(length.root && !length.fields.length) if(auto size=length.root in arraySizes)
+				if(size.first==size.last){
+					value=ℤ(size.first);
+					return true;
+				}
+			if(staticNatural(e,env,n)){
 				value=ℤ(n);
 				return true;
 			}
