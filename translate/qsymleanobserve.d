@@ -64,19 +64,22 @@ mixin template LeanObservations() {
         return false;
     }
 
-    private string scoreDraw(Expression e,string target,Locals env,string rest) {
+    private string likelihood(Expression e,Locals env) {
         continuous=true;
         if(auto density=continuousSource(e,env))
-            return "cobserveSource " ~ paren(density) ~ " " ~ paren(target) ~ " <|\n" ~ rest;
+            return "cobserveSource " ~ paren(density);
         auto law=program(e,env,ℝ());
-        return (checked?"cobserveChecked ":"cobserveDraw ") ~ paren(law) ~ " " ~ paren(target) ~ " <|\n" ~ rest;
+        return (checked?"cobserveChecked ":"cobserveDraw ") ~ paren(law);
     }
 
     private string observation(CObserveExp o,Locals env,Expression resultType,Finish next) {
+        string apply(Expression draw,string y) {
+            return likelihood(draw,env) ~ " " ~ paren(y) ~ " <|\n" ~ next(env);
+        }
         if(freshDraw(o.val))
-            return read(o.var,env,resultType,(v)=>scoreDraw(o.val,widenValue(v,o.var.type,ℝ()),env,next(env)));
+            return read(o.var,env,resultType,(v)=>apply(o.val,widenValue(v,o.var.type,ℝ())));
         if(!freshDraw(o.var)) throw unsupported(o);
-        return scoreDraw(o.var,realCoordinate(o.val,env),env,next(env));
+        return apply(o.var,realCoordinate(o.val,env));
     }
 
     private string observedLocal(Expression[] seq,Locals env,Expression resultType,Finish finish) {
@@ -115,10 +118,9 @@ mixin template LeanObservations() {
         inner[lhs.meaning]=x;
         auto y=realCoordinate(target,env);
         auto rest=statements(seq[2..$],inner,resultType,finish);
-        if(cast(Identifier)forwarded(operand)) {
-            auto scored=scoreDraw(binding.e2,"some " ~ x,env,rest);
-            return "assign " ~ paren(y) ~ " fun " ~ x ~ " =>\n" ~ scored;
-        }
+        if(cast(Identifier)forwarded(operand))
+            return "cobserveAt " ~ paren(likelihood(binding.e2,env)) ~ " " ~ paren(y) ~
+                " fun " ~ x ~ " =>\n" ~ rest;
         auto source=continuousSource(binding.e2,env);
         if(!source) throw unsupported(o);
         auto graph="fun " ~ x ~ " => " ~ realCoordinate(operand,inner);

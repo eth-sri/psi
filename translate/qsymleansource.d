@@ -620,7 +620,7 @@ private final class SourceWriter {
         if(op=="errorPr") return read(c.arg,env,resultType,(v)=>point("errorPr " ~ paren(v)));
         auto arrow=cast(FunTy)c.e.type;
         if(!arrow) throw unsupported(c);
-        auto operation=op=="expectation"?"expectationLaw":dist.arg is ℝ()?"sampleLawReal":"sampleLaw";
+        auto operation=op=="expectation"?"expectationLaw":arrow.cod is ℝ()?"sampleLawReal":"sampleLaw";
         return argument(c.arg,arrow.dom,env,resultType,(v)=>operation ~ " " ~ paren(v));
     }
 
@@ -639,10 +639,7 @@ private final class SourceWriter {
         if(auto a=cast(ArrayTy)resultType) if(cast(VectorTy)e.type)
             if(auto row=rowValue(e,a.next,env,resultType,(v)=>point(v))) return row;
         if(auto o=cast(OpenExp)e) return openValue(o,env,resultType,(v)=>point(castValue(v,e.type,resultType)));
-        if(auto v=atomic(e,env)) {
-            if(e.type is Bool() && resultType is ℝ()) return point("bitReal " ~ paren(v));
-            return point(castValue(v,e.type,resultType));
-        }
+        if(auto v=atomic(e,env)) return point(widenValue(v,e.type,resultType));
         if(auto id=cast(Identifier)e) if(auto init=id.getInitializer())
             return program(init,null,resultType,strictLet);
         if(auto a=cast(TypeAnnotationExp)e) {
@@ -723,7 +720,7 @@ private final class SourceWriter {
             }
             if(checked && (name=="gauss" || name=="uniform" || name=="laplace" || name=="exponential")) {
                 auto pair=cast(TupleExp)c.arg;
-                bool checkedArgs=name=="exponential" ? !isPositive(c.arg,true) :
+                bool checkedArgs=name=="exponential" ? hasParameter(c.arg) || !isPositive(c.arg,true) :
                     pair && pair.e.length==2 && (hasParameter(pair.e[1]) ||
                         name=="uniform" && hasParameter(pair.e[0]));
                 if(checkedArgs) {
@@ -905,7 +902,8 @@ private final class SourceWriter {
         }
         if(auto o=cast(CObserveExp)e) {
             auto call=cast(CallExp)o.var;
-            if(!call || isPreludeCall(call)!="gauss") return observation(o,env,resultType,&next);
+            if(!call || isPreludeCall(call)!="gauss" || freshDraw(o.val))
+                return observation(o,env,resultType,&next);
             auto args=cast(TupleExp)call.arg;
             if(!args || args.e.length!=2 || hasParameter(args.e[1]))
                 return observation(o,env,resultType,&next);

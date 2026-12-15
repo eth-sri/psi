@@ -15,12 +15,13 @@ private def pointOrDensity (center width : ℝ) (density : ℝ → Option ℝ) :
   ⟨Binding.conditionalValue (Value.not (Value.nonzero (some width)))
       (diracValue (some center)) (continuousDraw density)⟩
 
-def uniform (a b : ℚ) (_valid : a ≤ b := by decide) : Program ℝ :=
-  let lo := literalReal a
-  let hi := literalReal b
+private def uniformDraw (lo hi : ℝ) : Program ℝ :=
   pointOrDensity lo (difference lo hi) fun x =>
     Value.mask (Value.and (Value.le (some lo) (some x)) (Value.le (some x) (some hi)))
       (Value.mul (some ((1 : ℤ) : ℝ)) (Value.inv (some (difference hi lo))))
+
+def uniform (a b : ℚ) (_valid : a ≤ b := by decide) : Program ℝ :=
+  uniformDraw (literalReal a) (literalReal b)
 
 /-- The same Lebesgue density is used for sampling and for a fresh
 continuous observation. A zero variance has a separate atomic law. -/
@@ -143,9 +144,7 @@ def checkedUniform (args : Option (Fields 2 ℝ)) : Checked ℝ :=
   let lo := v ⟨0, by decide⟩
   let hi := v ⟨1, by decide⟩
   assign (Value.le (some lo) (some hi)) fun valid =>
-  check (some valid) <| draw (pointOrDensity lo (difference lo hi) fun x =>
-    Value.mask (Value.and (Value.le (some lo) (some x)) (Value.le (some x) (some hi)))
-      (divR (some ((1 : ℤ) : ℝ)) (some (difference hi lo))))
+  check (some valid) <| draw (uniformDraw lo hi)
 
 /-- A fresh continuous observation is a density likelihood. Only successful
     values contribute a density. An assertion in the observed expression
@@ -158,6 +157,13 @@ def cobserveChecked (d : Checked ℝ) (target : Option ℝ) (rest : Checked α) 
   let faults := scaleValue (errorPr (some markers)) (fault (α := α)).run
   let successes := cobserveDraw (successesReal ⟨some markers⟩) target rest
   ⟨addValue faults successes.run⟩
+
+/-- When the observed draw is named, its value in the continuation is
+    the observed coordinate. Its own distribution closes over the preceding
+    environment, before the new source name is bound. -/
+def cobserveAt (score : Option ℝ → Program α → Program α) (target : Option ℝ)
+    (k : ℝ → Program α) : Program α :=
+  assign target fun x => score (some x) (k x)
 
 /-- A continuous source keeps the support separate from its weight. The
     support also restricts the graph when observing a function of the draw. -/
