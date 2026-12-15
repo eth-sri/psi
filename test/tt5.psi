@@ -7,7 +7,7 @@ def main(){
        y = 3;
     }
     y += x;
-    return y; // expected: ([0≤y∧y<6]·(sqrt(4·y+1)⁻¹·(1/5)))·λ[y]+([5≤y∧y≤8]·(1/5))·λ[y]
+    return y; // expected: ([0≤y∧y≤6]·sqrt(100·y+25)⁻¹+[5≤y∧y≤8]·(1/5))·λ[y]
 }
 
 // qsym expectation: 29/6
