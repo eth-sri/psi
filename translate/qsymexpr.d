@@ -15,7 +15,7 @@ mixin template QExpressions(){
 
 	string coerceValue(string v,Expression from,Expression to,Env env){
 		if(auto array=v in sizedVectors){
-			if(cast(ArrayTy)to) return coerceValue(*array,vectorStorage(from),to,env);
+			if(auto row=rowType(to)) return coerceValue(*array,vectorStorage(from),row,env);
 			if(cast(VectorTy)to && !isEqual(from,to,null))
 				return rememberVector(coerceValue(*array,vectorStorage(from),vectorStorage(to),env));
 		}
@@ -33,6 +33,15 @@ mixin template QExpressions(){
 			return sequence(v,typeName(fromD.arg,env),typeName(toD.arg,env),
 				(x)=>point(coerceValue(x,fromD.arg,toD.arg,env)));
 		if(auto array=cast(ArrayTy)to) return arrayCoercion(v,from,array,env);
+		if(auto array=cast(ArrayTy)from) if(auto vec=cast(VectorTy)to){
+			auto targets=tupleFields(vec,env);
+			if(targets){
+				string[] items;
+				foreach(i;0..targets.length)
+					items~=coerceValue(arrayEntry(v,text(i)),array.next,targets[i],env);
+				return "("~tupleValue(items)~":"~typeName(vec,env)~")";
+			}
+		}
 		auto f=isNumericTy(from), t=isNumericTy(to);
 		if(f && t){
 			if(f==NumericType.Bool) return "(["~v~"]:"~typeName(to,env)~")";
@@ -105,8 +114,42 @@ mixin template QExpressions(){
 		return null;
 	}
 
+	// The checker opens only the impure parts of a dependent argument.
+	// Keep those bindings live through the caller's continuation, including
+	// when the opening sits under a cast or one operand of an expression.
+	private bool scalarOpening(Expression e){
+		if(e in methodOperands) return false;
+		if(auto o=cast(OpenExp)e) return o.scalar;
+		if(auto a=cast(TypeAnnotationExp)e) return scalarOpening(a.e);
+		if(auto u=cast(AUnaryExp)e) return scalarOpening(u.e);
+		if(auto b=cast(ABinaryExp)e) return !cast(ALogicExp)e &&
+			(scalarOpening(b.e1) || scalarOpening(b.e2));
+		if(auto t=cast(TupleExp)e) foreach(x;t.e) if(scalarOpening(x)) return true;
+		return false;
+	}
+
+	private string bindOpenedParts(Expression e,Env env,string delegate(string) k){
+		Expression[] parts;
+		if(auto a=cast(TypeAnnotationExp)e) parts=[a.e];
+		else if(auto u=cast(AUnaryExp)e) parts=[u.e];
+		else if(auto b=cast(ABinaryExp)e) parts=[b.e1,b.e2];
+		else parts=(cast(TupleExp)e).e;
+		string collect(size_t i){
+			if(i==parts.length) return bindValue(e,env,k);
+			auto part=parts[i];
+			if(part in methodOperands) return collect(i+1);
+			return bindValue(part,env,(v){
+				methodOperands[part]=v;
+				scope(exit) methodOperands.remove(part);
+				return collect(i+1);
+			});
+		}
+		return collect(0);
+	}
+
 	string bindValue(Expression e,Env env,string delegate(string) k){
 		if(auto opening=cast(OpenExp)e) if(e !in methodOperands) return bindOpening(opening,env,k);
+		if(scalarOpening(e)) return bindOpenedParts(e,env,k);
 		if(auto v=trivial(e,env)){
 			// A local bound directly to a literal has the same value as a
 			// specialized parameter. Reassignment gives it a different key.
@@ -160,7 +203,7 @@ mixin template QExpressions(){
 				else if(auto vec=cast(VectorTy)sourceType) size=dimension(vec.num,env);
 				else throw new Exception(text("qsym needs a known source vector length at ",slice.loc));
 				if(lengthOnly) value="("~end~" sub "~start~")";
-				else if(auto target=cast(ArrayTy)wanted){
+				else if(auto target=rowType(wanted)){
 					auto source=coerceValue(a,sourceType,target,env);
 					value=arraySlice(source,start,end,typeName(target.next,env));
 				}else if(auto target=tupleFields(wanted,env)){
@@ -240,6 +283,13 @@ mixin template QExpressions(){
 					return "(if "~ok~" then "~point(converted)~" else "~fault(typeName(a.type,env))~")";
 				});
 			}
+			if(a.annotationType==TypeAnnotationType.coercion && rowType(a.e.type))
+				if(auto vec=cast(VectorTy)a.type) if(!openedVector(vec) && tupleFields(vec,env))
+					return bindValue(a.e,env,(v){
+						auto valid=arrayLength(v)~"="~dimension(vec.num,env);
+						auto value=point(coerceValue(v,a.e.type,vec,env));
+						return "(if "~valid~" then "~value~" else "~fault(typeName(vec,env))~")";
+					});
 			return exprAs(a.e,a.type,env);
 		}
 		if(auto a=cast(AssertExp)e){
@@ -289,7 +339,14 @@ mixin template QExpressions(){
 			}
 			auto ft=cast(FunTy)c.e.type;
 			enforce(ft !is null,text("qsym cannot apply ",c.e," at ",c.loc));
-			return bindValue(c.e,env,(f)=>bindAs(c.arg,ft.dom,env,(a)=>"("~f~")("~a~")"));
+			// Polymorphic instantiation can specialize the result length even
+			// when the body of the function still returns a row.
+			return bindValue(c.e,env,(f)=>bindAs(c.arg,ft.dom,env,(a){
+				auto result="("~f~")("~a~")";
+				if(rowType(ft.cod) && cast(VectorTy)c.type && !openedVector(c.type) && tupleFields(c.type,env))
+					return sequence(result,typeName(ft.cod,env),answerType,(v)=>point(coerceValue(v,ft.cod,c.type,env)));
+				return result;
+			}));
 		}
 		// Constant folding can turn a vector into a TupleExp whose fields
 		// retain narrower literal types, e.g. 𝔹 for the first 1 in [1,2].
@@ -306,16 +363,18 @@ mixin template QExpressions(){
 		if(auto vec=cast(VectorExp)e) if(cast(VectorTy)e.type) return literalProduct(vec.e);
 		if(auto slice=cast(SliceExp)e) return sliceKernel(slice,e.type,env);
 		if(auto i=cast(IndexExp)e){
-			if(auto result=sizedVector(i.e,env,(string v,Env after)=>bindValue(i.a,after,(string n)=>
-				checkedArrayIndex(v,n,i.a.type,after,answerType,(j)=>point(arrayEntry(v,j)))))) return result;
-			return bindValue(i.e,env,(v)=>bindValue(i.a,env,(n){
-				if(cast(ArrayTy)i.e.type){
-					if(boundsFollowFromLoop(i,env)){
+			string readRow(string v,Env after){
+				return bindValue(i.a,after,(string n){
+					if(boundsFollowFromLoop(i,after)){
 						auto index=isSubtype(i.a.type,ℕt())?n:"floorN("~n~")";
 						return point(arrayEntry(v,index));
 					}
-					return checkedArrayIndex(v,n,i.a.type,env,typeName(i.type,env),(j)=>point(arrayEntry(v,j)));
-				}
+					return checkedArrayIndex(v,n,i.a.type,after,answerType,(j)=>point(arrayEntry(v,j)));
+				});
+			}
+			if(auto result=sizedVector(i.e,env,&readRow)) return result;
+			if(rowType(i.e.type)) return bindValue(i.e,env,v=>readRow(v,env));
+			return bindValue(i.e,env,(v)=>bindValue(i.a,env,(n){
 				auto natural=isSubtype(i.a.type,ℕt());
 				auto index=natural?coerceValue(n,i.a.type,ℕt(),env):"floorN("~n~")";
 				auto fields=tupleFields(i.e.type,env);
@@ -390,7 +449,7 @@ mixin template QExpressions(){
 		if(cast(CatExp)b){
 			if(b.e1.type is unit) return point(r);
 			if(b.e2.type is unit) return point(l);
-			if(auto target=cast(ArrayTy)b.type){
+			if(auto target=rowType(b.type)){
 				if(emptyArray(b.e1)) return point(coerceValue(r,b.e2.type,target,env));
 				if(emptyArray(b.e2)) return point(coerceValue(l,b.e1.type,target,env));
 				return point(arrayConcat(arrayCoercion(l,b.e1.type,target,env),

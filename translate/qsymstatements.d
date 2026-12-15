@@ -250,7 +250,7 @@ mixin template QStatements(){
 		enforce(!!idx,"unsupported qsym update address: "~lhs.toString());
 		return withAddress(idx.e,changes,env,next,(string container,Expression from,Expression to,WriteBack store){
 			return bindValue(idx.a,env,(string subscript){
-				if(auto array=cast(ArrayTy)to){
+				if(auto array=rowType(to)){
 					auto widened=coerceValue(container,from,to,env);
 					return checkedArrayIndex(widened,subscript,idx.a.type,env,answerType,(string index)=>
 						use(arrayEntry(container,index),idx.type,array.next,(string v)=>
@@ -291,7 +291,7 @@ mixin template QStatements(){
 		if(auto ann=cast(TypeAnnotationExp)lhs)
 			return bindPattern(ann.e,coerceValue(value,type,ann.type,env),ann.type,changes,env,next);
 		if(auto cat=cast(CatExp)lhs){
-			auto a=cast(ArrayTy)type;
+			auto a=rowType(type);
 			auto v=cast(VectorTy)type;
 			if(auto fields=type.isTupleTy){
 				auto left=cat.e1.type.isTupleTy, right=cat.e2.type.isTupleTy;
@@ -323,7 +323,7 @@ mixin template QStatements(){
 			enforce(nl||nr,"qsym array split requires the length of one side");
 			auto mid=nl?nl:"("~n~" sub "~nr~")";
 			string piece(Expression part,string start,string end){
-				if(auto sub=cast(ArrayTy)part.type)
+				if(auto sub=rowType(part.type))
 					return arraySlice(arr,start,end,elementType);
 				auto fields=part.type.isTupleTy;
 				enforce(fields !is null,"nonconstant fixed vector length in qsym array split");
@@ -340,7 +340,7 @@ mixin template QStatements(){
 		auto vector=cast(VectorExp)lhs;
 		if(tuple||vector){
 			auto pieces=tuple?tuple.e:vector.e;
-			auto a=cast(ArrayTy)type, v=cast(VectorTy)type;
+			auto a=rowType(type), v=cast(VectorTy)type;
 			auto fields=type.isTupleTy;
 			enforce(a||v||fields,"qsym cannot unpack "~type.toString());
 			string project(size_t i,Env inner){
@@ -410,6 +410,11 @@ mixin template QStatements(){
 				return stateValue(d.e2,env,(string v,Env after){
 					auto inner=after.dup;
 					auto member=openPackage(v,d.witnesses,d.opened,inner);
+					ArraySizes size;
+					bool known=cast(ArrayTy)d.e2.type && v !in arraySizes && !hasReceiverCall(d.e2) &&
+						arraySizeRange(d.e2,env,size);
+					if(known) arraySizes[v]=size;
+					scope(exit) if(known) arraySizes.remove(v);
 					return bindPattern(d.e1,member,d.opened[$-1],d.replacements,inner,next);
 				});
 			return assignment(d.e1,d.e2,d.replacements,env,next);

@@ -134,6 +134,9 @@ final class Translator {
         if (auto id = cast(Identifier)e) {
             if (auto value = id.meaning in env) return *value;
         }
+        if (auto len = cast(FieldExp)e)
+            if (!len.f.meaning && len.f.name == "length" && rowType(len.e.type))
+                if (auto value = trivial(len.e, env)) return arrayLength(value);
         if (auto b = cast(ABinaryExp)e) {
             string op;
             if (cast(AddExp)b) op = "+";
@@ -166,7 +169,7 @@ final class Translator {
         }
         if (auto arrow = cast(FunTy)ty) {
             auto domain = typeName(arrow.dom, env);
-            if (arrow.cod.hasAnyFreeVar(arrow.names)) {
+            if (arrow.cod.hasAnyFreeVar(arrow.names) && unionStorage(arrow.cod).hasAnyFreeVar(arrow.names)) {
                 if (arrow.params.length != 1 || domain != "ℕ")
                     throw new Exception(text("qsym dependent function types require a single natural parameter at ", ty.loc));
                 auto captured = env.dup;

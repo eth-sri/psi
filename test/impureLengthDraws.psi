@@ -1,0 +1,8 @@
+// Two independent openings. The observation excludes four of sixteen pairs.
+def main(){
+    x:=vector(uniformInt(0,3) coerce ℕ,0);
+    y:=vector(uniformInt(0,3) coerce ℕ,0);
+    observe(x.length!=y.length);
+    return x.length==y.length; // expected: δ(0)[r]
+}
+// qsym success: 3/4·δ(false)

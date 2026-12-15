@@ -13,6 +13,10 @@ bool openedVector(Expression t) {
     auto v=cast(VectorTy)t;
     if(!v) return false;
     foreach(id;v.num.freeIdentifiers) if(id.meaning && isUnionWitness(id.meaning)) return true;
+    // The checker may view a classical parameter x : T[] as T^x.length.
+    // Its representation stays the original length and lookup pair.
+    foreach(e;v.num.subexpressions) if(auto f=cast(FieldExp)e)
+        if(!f.f.meaning && f.f.name=="length" && cast(ArrayTy)f.e.type) return true;
     return false;
 }
 

@@ -26,7 +26,7 @@ mixin template QVectors() {
         if (auto id = cast(Identifier)e) {
             if (auto stored = splitValue(id.meaning, env) in sizedVectors) return use(*stored, env);
         }
-        if (openedVector(e.type)) return stateValue(e,env,use);
+
         auto call = cast(CallExp)e;
         auto vec = cast(VectorTy)e.type;
         if (!vec || tupleFields(vec, env)) return null;
@@ -68,11 +68,13 @@ mixin template QVectors() {
             }
             return sequence(selection, target, previous, (string row) => use(row, env));
         }
-        if (!call) return null;
+        if (!call) return openedVector(e.type) ? stateValue(e,env,use) : null;
         auto callee = call.e;
         if (auto inst = cast(CallExp)callee) if (inst.isSquare) callee = inst.e;
-        if (isPreludeSymbol(cast(Identifier)callee) != "vector")
-            return vectorApplication(call, env, use);
+        if (isPreludeSymbol(cast(Identifier)callee) != "vector") {
+            if (auto application = vectorApplication(call, env, use)) return application;
+            return openedVector(e.type) ? stateValue(e,env,use) : null;
+        }
         auto args = cast(TupleExp)call.arg;
         if (!args || args.e.length != 2) return null;
         return stateValue(args.e[0], env, (string length, Env afterSize) =>
@@ -81,6 +83,13 @@ mixin template QVectors() {
                 auto item = coerceValue(value, args.e[1].type, vec.next, afterInit);
                 return use(arrayInit(n, item, typeName(vec.next, afterInit)), afterInit);
             }));
+    }
+
+    // An opened array has a vector type in the checker, but remains a
+    // length/lookup pair everywhere a value is read, written or passed.
+    private ArrayTy rowType(Expression type) {
+        if (openedVector(type)) return arrayTy((cast(VectorTy)type).next);
+        return cast(ArrayTy)type;
     }
 
     private Expression vectorStorage(Expression type) {
@@ -96,7 +105,9 @@ mixin template QVectors() {
 
     private string storeSizedVector(Expression e, Env env, string delegate(string,Env) use) {
         return sizedVector(e, env, (string array, Env after) {
-            return use(rememberVector(array), after);
+            // A witness-backed vector already has the row representation in
+            // its type. Only native vector declarations need an opaque handle.
+            return use(openedVector(e.type) ? array : rememberVector(array), after);
         });
     }
 
@@ -146,7 +157,8 @@ mixin template QVectors() {
                     closure.captured = env;
                 }
             if (!fd || fd.isSquare || fd.isTuple || fd.params.length != 1 ||
-                isNumericTy(fd.params[0].vtype) != NumericType.ℕt || !fd.body_) return null;
+                (isNumericTy(fd.params[0].vtype) != NumericType.ℕt && !cast(ArrayTy)fd.params[0].vtype) ||
+                !fd.body_) return null;
         }
         auto args = [call.arg];
         if (fd.isTuple) {
@@ -247,7 +259,9 @@ mixin template QVectors() {
                 auto saved = answerType;
                 answerType = result;
                 recursive[nativeSelf] = recursive[self] = false;
-                sliceConsumers[fd] = SliceConsumer(self, size, inner[outer.params[0]], varies, arrayResult, stored, captures);
+                bool naturalRank = isNumericTy(outer.params[0].vtype) == NumericType.ℕt;
+                sliceConsumers[fd] = SliceConsumer(self, size, inner[outer.params[0]], varies && naturalRank,
+                                                  arrayResult, stored, captures);
                 if (!dimensioned) projectedFunctions[nativeSelf] = fd;
                 scope(exit) {
                     projectedFunctions.remove(nativeSelf);

@@ -121,7 +121,7 @@ mixin template QArrays() {
         auto range=loop.aggr.isRange;
         auto left=range.left.asIntegerConstant(true);
         auto length=cast(FieldExp)range.right;
-        if(!length || length.f.meaning || length.f.name!="length" || !cast(ArrayTy)length.e.type ||
+        if(!length || length.f.meaning || length.f.name!="length" || !rowType(length.e.type) ||
            range.step || !range.rightExclusive || !left || left.get()<0) return body(current);
         auto array=arrayLocation(length.e,before);
         auto index=splitValue(loop.loopVar,current);
@@ -223,7 +223,7 @@ mixin template QArrays() {
 
     string arrayCoercion(string v, Expression from, ArrayTy to, Env env) {
         auto elem = typeName(to.next, env);
-        if (auto a = cast(ArrayTy)from) {
+        if (auto a = rowType(from)) {
             return makeArray(arrayLength(v), elem, (i) => coerceValue(arrayEntry(v,i), a.next, to.next, env));
         }
         if (auto vec = cast(VectorTy)from) {

@@ -1,0 +1,4 @@
+// A coercion to a different length must still fail before the lookup.
+def f(x:ℕ[]) ⇒ (x coerce ℕ^3)[1];
+def main() ⇒ f([1,2]); // expected: 0
+// qsym error-mass: 1

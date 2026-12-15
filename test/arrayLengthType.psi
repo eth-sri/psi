@@ -1,0 +1,3 @@
+// The length in the result type refers to the argument at the call.
+def g(x:ℝ[]):ℝ^x.length ⇒ x coerce ℝ^x.length;
+def main() ⇒ g(vector(3,1/2:ℝ)).length; // expected: δ(3)[length]

@@ -1,0 +1,2 @@
+def g(x:ℝ[]):ℝ^x.length ⇒ x coerce ℝ^x.length;
+def main() ⇒ g(vector(3,1/2:ℝ))[2]; // expected: δ(1/2)[r]
