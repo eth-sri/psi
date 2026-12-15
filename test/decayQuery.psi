@@ -1,0 +1,8 @@
+// Reaching a query replays the same loop entry as ordinary evaluation.
+def f(n:ℕ){
+    x:=vector(n,1:ℕ);
+    y:=0:ℝ;
+    repeat 1 { n+=1; y=Expectation(x.length); }
+    return (y,n);
+}
+def main()⇒f(2); // expected: δ(2)[r₁]·δ(3)[r₂]

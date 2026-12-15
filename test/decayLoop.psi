@@ -1,0 +1,6 @@
+def f(m:ℕ){
+    x:=vector(m,1:ℕ);
+    repeat 2 { m+=2; }
+    return (x.length,m);
+}
+def main()⇒f(3); // expected: δ(3)[r₁]·δ(7)[r₂]

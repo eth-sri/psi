@@ -1,0 +1,8 @@
+// Updating a variable mentioned by several types leaves each length intact.
+def f(n:ℕ){
+    x:=vector(n,1:ℕ);
+    y:=vector(n+2,2:ℕ);
+    repeat 2 { repeat 2 { n+=1; } }
+    return (x.length,y.length,n);
+}
+def main()⇒f(3); // expected: δ(3)[r₁]·δ(5)[r₂]·δ(7)[r₃]

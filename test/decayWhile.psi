@@ -1,0 +1,7 @@
+// The length belongs to the original draw, including the zero-trip path.
+def f(n:ℕ){
+    x:=vector(n,2:ℕ);
+    while n<3 { n+=1; }
+    return (x.length,n);
+}
+def main()⇒f(if flip(1/2) then 1 else 3); // expected: 1/2·δ(3)[r₁]·δ(3)[r₂]+1/2·δ(1)[r₁]·δ(3)[r₂]

@@ -74,7 +74,7 @@ mixin template QQueries(){
             }
             if(auto repeat=cast(RepeatExp)e){
                 if(contains(repeat.num)) return visit(repeat.num,env);
-                if(smallRepeat(repeat)==1) return visit(repeat.bdy,env);
+                if(smallRepeat(repeat)==1) return visit(repeat.bdy,loopEntry(repeat.bdy,env));
             }
             if(auto b=cast(CompoundExp)e) return inBlock(b.s,enterBlock(b,env));
             if(auto le=cast(LetExp)e) return inBlock(le.s.s~le.e,env);

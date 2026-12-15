@@ -577,12 +577,35 @@ mixin template QStatements(){
 		return -1;
 	}
 
+	// A type can decay on the first analysis of a loop, e.g. x : T^n
+	// becomes T[] when only n is updated. On the final iteration x no
+	// longer depends on n, so no split or back-edge slot remains for x.
+	// Recover the zero-iteration input of that merge. Widen its value
+	// once, before evaluating either the body or the loop continuation.
+	private Env loopEntry(CompoundExp body, Env outer){
+		if(!body.blscope_) return outer;
+		Env entry;
+		foreach(d;body.blscope_.rnsymtab.liveValues()) if(d !in outer)
+			foreach(incoming;d.mergedFrom){
+				auto arm=cast(BlockScope)incoming.scope_;
+				if(!arm || !arm.isLoopEntry || !arm.supersededIteration || arm.parent !is body.blscope_.parent) continue;
+				auto source=incoming.splitFrom;
+				if(auto v=splitValue(source,outer)){
+					if(!entry) entry=outer.dup;
+					entry[d]=coerceValue(v,typeForDecl(source),typeForDecl(d),outer);
+					break;
+				}
+			}
+		return entry?entry:outer;
+	}
+
 	private string iterationStatement(Expression e,Env env,Expression resultType,Fallthrough next,QueryVisit target=QueryVisit.init){
 		if(auto w=cast(WhileExp)e)
-			return loop(w.bdy,env,resultType,next,null,null,null,null,
+			return loop(w.bdy,loopEntry(w.bdy,env),resultType,next,null,null,null,null,
 				(Env current,string _,Fallthrough yes,Fallthrough no)=>stateValue(w.cond,current,
 					(string c,Env after)=>"(if "~c~" then "~yes(after)~" else "~no(after)~")"),w.cond,w,target);
 		if(auto r=cast(RepeatExp)e){
+			env=loopEntry(r.bdy,env);
 			auto count=smallRepeat(r);
 			if(count==0) return next(loopExit(r.bdy,env,enterBlock(r.bdy,env)));
 			if(count==1) return block(r.bdy,env,resultType,next);
@@ -591,7 +614,7 @@ mixin template QStatements(){
 				(string i)=>"("~i~" sub 1)",null,
 				(Env current,string i,Fallthrough yes,Fallthrough no)=>"(if "~i~"=0 then "~no(current)~" else "~yes(current)~")",null,r,target,"floorN(max(0,"~coerceValue(n,r.num.type,ℤt(),env)~"))+1"));
 		}
-		if(auto f=cast(ForExp)e) return forLoop(f,env,resultType,next,target);
+		if(auto f=cast(ForExp)e) return forLoop(f,loopEntry(f.bdy,env),resultType,next,target);
 		return null;
 	}
 
