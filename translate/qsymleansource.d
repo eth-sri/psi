@@ -999,7 +999,7 @@ private final class SourceWriter {
                     foreach(k,d;merged) {
                         auto v=lookup(d,after);
                         if(!v || d !in from) throw unsupported(b);
-                        fields~=castValue("some " ~ v,from[d],types[k]);
+                        fields~=widenValue("some " ~ v,from[d],types[k]);
                     }
                     return point(fields.length==1 ? fields[0] : product(state.isTupleTy,fields));
                 });
