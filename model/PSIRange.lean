@@ -36,6 +36,14 @@ private theorem rangeIndex (n : Option ℤ) :
       n.map Int.toNat := by
   cases n <;> simp [Function1.apply, Functions.floorN, Functions.castZQ, Functions.castQR, ← Int.floor_toNat]
 
+-- Counter projections and arbitrary user indices may share a program.
+-- Normalize the counter while leaving independently sampled indices alone.
+private theorem readRangeIndex (state : ℤ × α) :
+    Functions.floorN.apply (Functions.castQR.apply (Functions.castZQ.apply (some state.1))) =
+      some state.1.toNat := by
+  rw [rangeIndex]
+  rfl
+
 private theorem rangeAdvance (x y : ℤ) :
     Functions.addZ.apply (some x) (some y) = some (x + y) := by
   simp [Function2.apply, Functions.addZ]
@@ -101,15 +109,18 @@ private theorem bindIndex (x : ℤ) (f : ℤ → Option α) :
 macro "psi_range_translation" : tactic => `(tactic| (
   conv_rhs => simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,
     Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd, evalNatAdd, evalIntMul,
-    repeatInitial, repeatDecrement, rangeInitial, rangeIndex,
+    repeatInitial, repeatDecrement, rangeInitial, readRangeIndex,
     readCounter, Option.map, Value.mask, rangeAdvance, rangeMul, integralEndpoint]
   -- Keep casts in the loop body and prelude checks intact whenever possible.
   first | rfl
         | conv_rhs =>
-            simp only [rangeCast, rangeAdvance, rangeMul]
+            simp only [rangeIndex, Option.map]
           rfl
         | conv_rhs =>
-            try simp only [rangeCast, rangeAdvance, rangeMul]
+            simp only [rangeIndex, Option.map, rangeCast, rangeAdvance, rangeMul]
+          rfl
+        | conv_rhs =>
+            try simp only [rangeIndex, Option.map, rangeCast, rangeAdvance, rangeMul]
             try rw [bindIndex]
             simp only [evalIntMul, evalRatMul, Expr.eval, Binding.Expr.eval, Binding.Env.cons, rangeCast,
               rangeAdvance, rangeMul, rangeNonzero, Option.map, Value.not]
