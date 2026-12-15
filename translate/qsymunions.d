@@ -55,7 +55,7 @@ mixin template QUnions() {
         Id[] hidden;
     }
 
-    private string compareProduct(Operand left, Operand right, bool less, Env env) {
+    private string compareProduct(Operand left, Operand right, bool less, Env env, bool inLoop=false) {
         struct Span {
             ITupleTy fields;
             Expression item;
@@ -68,8 +68,11 @@ mixin template QUnions() {
             if (auto t=cast(VectorTy)a.type) {
                 if (openedVector(t) || t.num.hasAnyFreeVar(a.hidden))
                     return Span(null,t.next,arrayLength(a.value),true);
+                // Use fixed projections to avoid nesting recursive scans if
+                // a dimension of a composite product is known statically.
                 auto known=tupleFields(a.type,env);
-                return Span(null,t.next,known?text(known.length):dimension(t.num,env),false);
+                if (!known || (!inLoop && isNumericTy(t.next)))
+                    return Span(null,t.next,known?text(known.length):dimension(t.num,env),false);
             }
             auto fields=tupleFields(a.type,env);
             enforce(fields !is null,text("unsupported comparison operand ",a.type));
@@ -100,9 +103,10 @@ mixin template QUnions() {
                 return Operand(s.row?field:fieldStorage(field,env),v,a.hidden);
             }
             auto l=at(left,x), r=at(right,y);
-            auto same=compareProduct(l,r,false,env);
+            auto loop=inLoop || (!x.fields && !y.fields);
+            auto same=compareProduct(l,r,false,env,loop);
             if (!less) return "("~same~"∧"~tail~")";
-            return "(if "~same~" then "~tail~" else "~compareProduct(l,r,true,env)~")";
+            return "(if "~same~" then "~tail~" else "~compareProduct(l,r,true,env,loop)~")";
         }
         // Compare only the common prefix.  On exhaustion the shorter
         // sequence sorts first, even for differently sized empty products.

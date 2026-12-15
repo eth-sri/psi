@@ -880,6 +880,10 @@ private final class SourceWriter {
                         " <|\n" ~ point(product(fixed,entries)));
                 }
             }
+            // An explicit array annotation has the same conversion as
+            // an array result, including a literal's finite lookup.
+            if(cast(ArrayTy)a.type && cast(VectorTy)a.e.type && isEqual(a.type,resultType,null))
+                return program(a.e,env,a.type,strictLet);
             if(rowElement(a.type) && rowElement(a.e.type))
                 return read(a.e,env,resultType,(v)=>point(castValue(v,a.e.type,a.type)));
             if(!isNumericTy(a.e.type) || isNumericTy(a.type)<isNumericTy(a.e.type)) throw unsupported(a);

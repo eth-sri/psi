@@ -51,7 +51,7 @@ mixin template LeanUnions() {
             a.type=shape(a.type);
             return a;
         }
-        string compare(Part a,Part b,bool less) {
+        string compare(Part a,Part b,bool less,bool inLoop=false) {
             visit();
             a=member(a);
             b=member(b);
@@ -66,7 +66,11 @@ mixin template LeanUnions() {
                 auto f=less ? (t is ℝ()?"Value.lt":"Functions.lt" ~ suffix ~ ".apply") : "eq" ~ suffix;
                 return f ~ " " ~ paren(castValue(a.term,a.type,t)) ~ " " ~ paren(castValue(b.term,b.type,t));
             }
-            ITupleTy left=cast(TupleTy)a.type, right=cast(TupleTy)b.type;
+            ITupleTy fields(Part p) {
+                if(auto v=cast(VectorTy)p.type) if(!inLoop && isNumericTy(v.next)) return null;
+                return p.type.isTupleTy;
+            }
+            auto left=fields(a), right=fields(b);
             string length(Part p,bool integer) {
                 if(auto t=p.type.isTupleTy)
                     return text("some (",t.length,integer?" : ℤ)":" : ℕ)");
@@ -74,7 +78,7 @@ mixin template LeanUnions() {
                 return integer?"toInt " ~ paren(n):n;
             }
             Part field(Part p,string index,size_t k) {
-                if(auto t=cast(TupleTy)p.type) return Part(t[k],projection(t,p.term,k));
+                if(auto t=fields(p)) return Part(t[k],projection(t,p.term,k));
                 if(auto t=cast(VectorTy)p.type) if(t.isTupleTy)
                     return Part(t.next,"Tensor.getValue " ~ paren(p.term) ~ " " ~ paren(index));
                 auto item=rowElement(p.type);
@@ -83,10 +87,11 @@ mixin template LeanUnions() {
             }
             string step(string index,size_t k,string tail) {
                 auto l=field(a,index,k), r=field(b,index,k);
-                auto same=compare(l,r,false);
+                auto loop=inLoop || (!left && !right);
+                auto same=compare(l,r,false,loop);
                 string arg(string term) { return "\n  " ~ indent(paren(term)); }
                 if(!less) return "Value.and" ~ arg(same) ~ arg(tail);
-                return "RowChoice.select" ~ arg(same) ~ arg(tail) ~ arg(compare(l,r,true));
+                return "RowChoice.select" ~ arg(same) ~ arg(tail) ~ arg(compare(l,r,true,loop));
             }
             auto end=(less?"Functions.ltN.apply ":"eqZ ") ~ paren(length(a,!less)) ~ " " ~ paren(length(b,!less));
             bool emptyItem(Part p) {

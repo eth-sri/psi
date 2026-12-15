@@ -1,0 +1,6 @@
+// The inner vectors share the same sampled length.
+def main() {
+    n:=1+flip(1/2);
+    x:=vector(n,2:ℕ);
+    return [x,x]=[[2,2],[2,2]]; // expected: 1/2·δ(0)[r]+1/2·δ(1)[r]
+}

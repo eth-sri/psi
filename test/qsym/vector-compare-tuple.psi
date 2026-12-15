@@ -1,0 +1,7 @@
+// Compare a runtime-sized vector and an array inside a tuple.
+def main() {
+    n:=1+flip(1/2);
+    x:=vector(n,2:ℕ);
+    y:=[2,2]:ℕ[];
+    return (x,1)=(y,1); // expected: 1/2·δ(0)[r]+1/2·δ(1)[r]
+}
