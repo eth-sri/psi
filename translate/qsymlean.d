@@ -102,14 +102,21 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.recursive) model~="\n" ~ import("model/PSIRecursion.lean");
     if(input.ranges) model~="\n" ~ import("model/PSIRange.lean");
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
-    if(input.countedLoop || input.ranges) {
-        // Expose the original typed syntax to the counter proof. The change
+    if(input.countedLoop || input.ranges || input.wideInteger) {
+        // Expose the original typed syntax to the translation proof. The change
         // below checks its identity with the certificate's input DAG.
         import qsym.readable : readableLean;
-        source.declarations~="\n/- The unsimplified qsym term, including loop counters. -/\n" ~
+        auto detail=input.countedLoop || input.ranges ? "loop counters" : "integer literals";
+        source.declarations~="\n/- The unsimplified qsym term, including " ~ detail ~ ". -/\n" ~
             readableLean(arena,result,true).definition;
+        // For a split literal, lift the domain checks on total Nat operations.
+        // Lean then checks the reconstructed number against the source numeral.
+        auto prove=input.ranges ? "psi_range_translation" :
+            input.countedLoop ? "psi_repeat_translation" :
+            "simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons,\n" ~
+            "    Functions.powNN, Functions.addN, Functions.mulN, Function2.apply, Option.some_bind, if_true]\n  rfl";
         source.translationProof="by\n  change _ = (original γ).evalDirect ξ ρ\n" ~
-            "  unfold original\n  " ~ (input.ranges?"psi_range_translation":"psi_repeat_translation");
+            "  unfold original\n  " ~ prove;
     }
     auto code=observationCertificate(arena,syntax,result,report,expectation,source,checked && !success,success || !normalize,errorOnly);
     checkAndWrite(path,code);

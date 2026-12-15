@@ -14,7 +14,7 @@ import std.exception : enforce;
 struct Source {
     string declarations;
     string run;
-    bool continuous, recursive, countedLoop, unions, ranges;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
@@ -70,7 +70,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges);
+    return Source(code,run,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -82,7 +82,7 @@ private final class SourceWriter {
     import qsymleanobserve : LeanObservations;
     mixin LeanObservations!();
 
-    bool checked, continuous, recursive, countedLoop, ranges;
+    bool checked, continuous, recursive, countedLoop, ranges, wideInteger;
     string[] helpers;
     string[string] holes;
     string[FunctionDef] functions;
@@ -232,7 +232,12 @@ private final class SourceWriter {
     // approximation or source token is spliced into a Lean expression.
     string numeral(LiteralExp n) {
         import std.bigint : BigInt;
-        if(auto k=n.asIntegerConstant()) return text(k.get());
+        if(auto k=n.asIntegerConstant()) {
+            // qsym represents integers outside the pattern payload as
+            // exact arithmetic on shorter decimal chunks.
+            if(k.get()>long.max || k.get()<long.min) wideInteger=true;
+            return text(k.get());
+        }
         if(auto q=n.asRationalConstant()) {
             auto parts=q.get(), exponent=parts[3];
             if(exponent < -4096 || exponent > 4096) throw unsupported(n);
