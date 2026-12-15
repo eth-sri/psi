@@ -1,0 +1,5 @@
+// compilation error
+
+def main(): ℝ { // error: a coordinate must use its output exactly once
+    return sampleFrom("(x)=>δ(2)[x-x]");
+}

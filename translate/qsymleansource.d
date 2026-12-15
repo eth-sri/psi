@@ -14,7 +14,7 @@ import std.exception : enforce;
 struct Source {
     string declarations;
     string run;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
@@ -44,7 +44,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
                 case NumericType.ℝ: field="real"; break;
                 default: throw p.unsupported(param);
             }
-            args~=text("some (ξ.",field," ",p.holes.length+i,")");
+            args~=text("some (ξ.",field," ",p.holes.length+p.externalReals.length+i,")");
         }
         auto arg=fd.isTuple ? p.product(fd.ftype.dom.isTupleTy,args) : args[0];
         body="assign " ~ paren(arg) ~ " " ~ paren(body);
@@ -52,25 +52,28 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
         run="(source ξ).run";
     }
     string helpers;
-    if (p.holes.length) {
+    if (p.holes.length || p.externalReals.length) {
         // Named placeholders have whole-program scope. Bind them outside
         // the declared parameters and let helpers close over those names.
         import std.algorithm : sort;
-        auto names=p.holes.keys.sort.release();
+        // A free sym scalar and a PSI placeholder can have the same name.
+        string[] names;
+        foreach (scope_; [p.holes,p.externalReals])
+            foreach (key; scope_.keys.sort) names~=scope_[key];
         string declarations, actuals;
         foreach (i,name;names) {
-            declarations ~= " (" ~ p.holes[name] ~ " : ℝ)";
-            actuals ~= presentation ? " " ~ p.holes[name] : text(" (ξ.real ",i,")");
+            declarations ~= " (" ~ name ~ " : ℝ)";
+            actuals ~= presentation ? " " ~ name : text(" (ξ.real ",i,")");
         }
         binder=declarations ~ binder;
         if (p.helpers.length) body="let " ~ p.helpers.join("let ") ~ body;
         run=run.replace("source",paren("source" ~ actuals));
         if (presentation) foreach_reverse (name;names)
-            run="(some (fun (" ~ p.holes[name] ~ " : ℝ) => " ~ run ~ "))";
+            run="(some (fun (" ~ name ~ " : ℝ) => " ~ run ~ "))";
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger);
+    return Source(code,run,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -81,10 +84,12 @@ private final class SourceWriter {
     mixin LeanUnions!();
     import qsymleanobserve : LeanObservations;
     mixin LeanObservations!();
+    import qsymleanliteral : LeanLiterals;
+    mixin LeanLiterals!();
 
     bool checked, continuous, recursive, countedLoop, ranges, wideInteger;
     string[] helpers;
-    string[string] holes;
+    string[string] holes, externalReals;
     string[FunctionDef] functions;
     string[Declaration] globals;
     Locals typeBinders;
@@ -448,6 +453,7 @@ private final class SourceWriter {
             }
         }
         if(auto c=cast(CallExp)e) {
+            if(isBuiltInCall(c)==BuiltIn.sampleFrom) return literalKernel(c,env,c.type,true);
             if(auto summary=c in summaries) {
                 if(atomic(c.arg,env)) return *summary;
             } else if(!checked && !env.length && isBuiltInCall(c)==BuiltIn.Marginal && atomic(c.arg,env))
@@ -1063,6 +1069,7 @@ private final class SourceWriter {
                 return checked?"draw " ~ paren(term):term;
             }
             auto kind=isBuiltInCall(c);
+            if(kind==BuiltIn.sampleFrom) if(auto d=literalKernel(c,env,resultType)) return d;
             // Ordinary parameters are values at entry, including arguments
             // that the caller sampled. A local stochastic prefix needs the
             // joint interpretation in functionBody instead.

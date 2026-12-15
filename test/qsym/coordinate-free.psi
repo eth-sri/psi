@@ -1,0 +1,5 @@
+def main(): ℝ {
+    location := 100;
+    x := sampleFrom("(x)=>delta(1)[x-location]");
+    return x + ?location; // expected: δ(location+location'+1)[r]
+}

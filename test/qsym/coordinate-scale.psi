@@ -1,0 +1,5 @@
+// compilation error
+
+def main(): ℝ { // error: expected a translation or reflection of the output coordinate
+    return sampleFrom("(x)=>δ(2)[2*x]");
+}

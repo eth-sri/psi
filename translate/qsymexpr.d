@@ -575,9 +575,10 @@ mixin template QExpressions(){
 		enforce(spec.parameters.length==args.length-1,"sampleFrom argument count mismatch");
 
 		auto kind=getToken(source);
-		if(kind==Token.none && isIndexedAtom(spec)) {
+		auto atom=kind==Token.none?pointLiteral(spec):PointLiteral.init;
+		if(atom.point) {
 			string lower(size_t i,Expression[] types,string[] values){
-				if(i==args.length) return indexedAtom(spec,types,values,c.type,env);
+				if(i==args.length) return indexedAtom(spec,atom,types,values,c.type,env);
 				auto arg=args[i];
 				if(auto vec=cast(VectorTy)arg.type)
 					if(auto row=sizedVector(arg,env,(string array,Env after)=>

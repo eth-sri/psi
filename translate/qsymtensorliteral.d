@@ -2,6 +2,7 @@
 // License: http://www.boost.org/LICENSE_1_0.txt, Boost License 1.0
 module qsymtensorliteral;
 
+import qsymsample : SampleLiteral;
 import qsym.lexer : Lexer, Token, TokenKind;
 import std.algorithm : canFind;
 import std.array : replace;
@@ -13,10 +14,17 @@ import std.string : startsWith;
 class IndexedTerm {
     string op, name;
     IndexedTerm[] args;
-    this(string op, string name, IndexedTerm[] args = []) {
+    this(string op, string name, IndexedTerm[] args = []) @safe {
         this.op = op; this.name = name; this.args = args;
     }
-    bool hasFreeIndex(string index) {
+    // An Iverson product in sym binds predicates as a group, independently
+    // of the order or association in which factors were written.
+    void partition(ref IndexedTerm[] guards, ref IndexedTerm[] factors) {
+        if (op == "*") foreach (x; args) x.partition(guards, factors);
+        else if (op == "iverson") guards ~= this;
+        else factors ~= this;
+    }
+    bool hasFreeIndex(string index) @safe {
         if (op == "var") return name == index;
         if (op == "sum" || op == "tabulate")
             return args[0].hasFreeIndex(index) || (name != index && args[1].hasFreeIndex(index));
@@ -77,9 +85,15 @@ struct Reader {
         }
         return term;
     }
-    IndexedTerm product() {
+    IndexedTerm factor() {
+        if (current.text == "-") { take("-"); return new IndexedTerm("neg", "", [factor()]); }
         auto term = primary();
-        while (current.text == "*") { take("*"); term = new IndexedTerm("*", "", [term, primary()]); }
+        if (current.text == "^") { take("^"); return new IndexedTerm("^", "", [term, factor()]); }
+        return term;
+    }
+    IndexedTerm product() {
+        auto term = factor();
+        while (current.text == "*") { take("*"); term = new IndexedTerm("*", "", [term, factor()]); }
         return term;
     }
     IndexedTerm addition() {
@@ -98,28 +112,48 @@ struct Reader {
     }
 }
 
+// A legacy Dirac coordinate may be a composition of translations and
+// reflections. These are changes of coordinates with unit absolute Jacobian.
+// Do not give arbitrary constraints or scaled axes the semantics of a draw.
+struct PointLiteral {
+    IndexedTerm point, axis;
+    bool indexed;
+
+    bool identity(string output) { return axis.op == "var" && axis.name == output; }
+}
+
+PointLiteral pointLiteral(SampleLiteral spec) {
+    import std.regex : matchFirst, ctRegex;
+    if (spec.results.length != 1) return PointLiteral.init;
+    bool indexed = spec.body.canFind("↦") || !spec.body.matchFirst(ctRegex!r"@\s*\[").empty;
+    import qsymjoint : kernelBody;
+    auto body = spec.body.startsWith("delta") ? kernelBody(spec) : spec.body;
+    if (!indexed && !body.startsWith("δ")) return PointLiteral.init;
+    // Ordinary qsym kernels have a richer grammar. Leave them to qsym unless
+    // the complete body is a sym point with a nontrivial coordinate.
+    try {
+        auto reader = Reader(body);
+        reader.take("δ"); reader.take("(");
+        auto point = reader.comparison(); reader.take(")"); reader.take("[");
+        auto axis = reader.comparison(); reader.take("]"); reader.take("");
+        auto literal = PointLiteral(point, axis, indexed);
+        if (indexed || !literal.identity(spec.results[0])) return literal;
+    } catch (Exception e) {
+        if (indexed) throw e;
+    }
+    return PointLiteral.init;
+}
+
 mixin template QTensorLiterals() {
     import qsymsample : SampleLiteral;
-    import qsymtensorliteral : IndexedTerm, Reader;
+    import qsymtensorliteral : IndexedTerm, PointLiteral, pointLiteral;
     import std.algorithm : canFind;
     import std.exception : enforce;
     import ast.expression : Expression;
     import ast.type : ArrayTy, Bool, VectorTy, isNumericTy, isSubtype, ℕt, ℝ;
     import std.conv : text;
 
-    private static bool isIndexedAtom(SampleLiteral spec) {
-        import std.regex : matchFirst, ctRegex;
-        return spec.results.length == 1 && (spec.body.canFind("↦") || !spec.body.matchFirst(ctRegex!r"@\s*\[").empty);
-    }
-
-    private string indexedAtom(SampleLiteral spec, Expression[] types, string[] values, Expression result, Env env) {
-        auto reader = Reader(spec.body);
-        reader.take("δ"); reader.take("(");
-        auto root = reader.comparison(); reader.take(")"); reader.take("[");
-        auto output = spec.results[0];
-        reader.take(output);
-        reader.take("]"); reader.take("");
-
+    private string indexedAtom(SampleLiteral spec, PointLiteral literal, Expression[] types, string[] values, Expression result, Env env) {
         struct Value { string term; Expression type; string valid; }
         string all(string[] conditions...) {
             import std.algorithm : filter;
@@ -134,20 +168,20 @@ mixin template QTensorLiterals() {
         Value render(IndexedTerm node, Value[string] scope_, Expression target = null) {
             if (node.op == "var") {
                 auto v = node.name in scope_;
-                enforce(v !is null, "free variable in indexed sampleFrom literal: " ~ node.name);
-                return *v;
+                if (v) return *v;
+                // As in an ordinary kernel, a free scalar is external. Indexed
+                // expressions must still reject unresolved or escaped indices.
+                enforce(!literal.indexed, "free variable in indexed sampleFrom literal: " ~ node.name);
+                enforce(node.name != spec.results[0], "a Dirac location cannot depend on its output");
+                if (node.name == "π" || node.name == "pi" || node.name == "e") return Value(node.name, ℝ());
+                return Value(literalParameter(node.name), ℝ());
             }
             if (node.op == "number") return Value("(" ~ node.name ~ ":ℕ)", ℕt());
             if (node.op == "*") {
                 // sym's product collects Iverson factors. A false predicate
                 // masks the other factors, including an invalid lookup.
                 IndexedTerm[] guards, factors;
-                void collect(IndexedTerm t) {
-                    if (t.op == "*") { collect(t.args[0]); collect(t.args[1]); }
-                    else if (t.op == "iverson") guards ~= t;
-                    else factors ~= t;
-                }
-                collect(node);
+                node.partition(guards, factors);
                 if (guards.length) {
                     string[] falseGuards;
                     string valid, product = "(1:ℝ)";
@@ -168,7 +202,13 @@ mixin template QTensorLiterals() {
                                  valid ? "(" ~ off ~ "∨(" ~ valid ~ "))" : null);
                 }
             }
+            if (node.op == "^" && node.args[0].op == "var" && node.args[0].name == "e" && "e" !in scope_) {
+                auto v = render(node.args[1], scope_);
+                return Value("exp(" ~ coerceValue(v.term, v.type, ℝ(), env) ~ ")", ℝ(), v.valid);
+            }
             auto first = render(node.args[0], scope_);
+            if (node.op == "neg")
+                return Value("(-(" ~ coerceValue(first.term, first.type, ℝ(), env) ~ "))", ℝ(), first.valid);
             if (node.op == "iverson") {
                 enforce(first.type is Bool(), "Iverson brackets in indexed sampleFrom require a predicate");
                 return first;
@@ -237,8 +277,24 @@ mixin template QTensorLiterals() {
             auto second = render(node.args[1], scope_);
             auto l = coerceValue(first.term, first.type, ℝ(), env);
             auto r = coerceValue(second.term, second.type, ℝ(), env);
-            return Value("(" ~ l ~ node.op ~ r ~ ")", ["+", "-", "*"].canFind(node.op) ? ℝ() : Bool(), all(first.valid, second.valid));
+            return Value("(" ~ l ~ node.op ~ r ~ ")", ["+", "-", "*", "^"].canFind(node.op) ? ℝ() : Bool(), all(first.valid, second.valid));
         }
+        import qsym.realaxis : AxisOp, AxisNode, pullbackPoint;
+        alias Node = AxisNode!IndexedTerm;
+        auto output = spec.results[0];
+        if (!literal.identity(output)) enforce(result is ℝ(), "translated sampleFrom coordinates require a real output");
+        Node view(IndexedTerm t) {
+            if (t.op == "var" && t.name == output) return Node(AxisOp.output);
+            if (t.op == "neg") return Node(AxisOp.neg, t.args[0]);
+            if (t.op == "+" || t.op == "-")
+                return Node(t.op == "+" ? AxisOp.add : AxisOp.sub, t.args[0], t.args[1]);
+            return Node(AxisOp.other);
+        }
+        IndexedTerm build(Node op) {
+            if (op.op == AxisOp.neg) return new IndexedTerm("neg", "", [op.left]);
+            return new IndexedTerm(op.op == AxisOp.add ? "+" : "-", "", [op.left, op.right]);
+        }
+        auto root = pullbackPoint(literal.point, literal.axis, &view, (IndexedTerm t) => t.hasFreeIndex(output), &build);
         auto v = render(root, params, result);
         auto atom = point(coerceValue(v.term, v.type, result, env));
         // A raw kernel has a partial domain. A tabulation records that
