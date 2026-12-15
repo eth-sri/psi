@@ -10,6 +10,19 @@ def recursiveAt (body : (σ → Program α) → σ → Program α) (init : σ) :
     some fun state => (body (fun x => ⟨recCall x⟩) state).run)
   ⟨kernel.bind (· init)⟩
 
+/-- A half-open integer range with a runtime bound. Read both bounds once.
+    A fallthrough advances the index, and an early return skips the exit. -/
+def forUntil (lo hi : Option ℤ) (index : ℤ → ι)
+    (body : ι → σ → (σ → Program α) → Program α)
+    (initial : σ) (exit : σ → Program α) : Program α :=
+  let first := negZ (Functions.floorR.apply (toReal (toRat (negZ lo))))
+  assign (consField first (some initial)) <| recursiveAt fun next state =>
+    let i := some state.1
+    branch (Functions.ltZ.apply i hi)
+      (body (index state.1) state.2 fun after =>
+        assign (consField (addZ i (some 1)) (some after)) next)
+      (exit state.2)
+
 /-- A nullary function has a single possible argument. -/
 def recursive (body : Program α → Program α) : Program α :=
   recursiveAt (fun self _ => body (self ())) ()

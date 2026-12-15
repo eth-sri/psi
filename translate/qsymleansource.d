@@ -884,8 +884,8 @@ private final class SourceWriter {
                         visit();
                         entries~=widenValue(text("rowEntry ",row," ",i),src,target.next);
                     }
-                    auto length=text("some (",fixed.length," : ℕ)");
-                    auto guard="eqZ (toInt (some " ~ row ~ ".1)) (toInt (" ~ length ~ "))";
+                    auto length=text("some (",fixed.length," : ℤ)");
+                    auto guard="eqZ (toInt (some " ~ row ~ ".1)) " ~ paren(length);
                     return read(a.e,env,resultType,(v)=>
                         "assign " ~ paren(v) ~ " fun " ~ row ~ " =>\ncheck " ~ paren(guard) ~
                         " <|\n" ~ point(product(fixed,entries)));
@@ -1483,7 +1483,10 @@ private final class SourceWriter {
             types=ℕt()~types;
         }
         // A loop with no live locals is a kernel over the unit state.
-        auto single=types.length==1 && !staged;
+        // In a runtime range the integer index precedes the carried
+        // variables in the product. Keep even a singleton suffix packed.
+        bool indexed=index && !count;
+        auto single=types.length==1 && !staged && !indexed;
         auto state=single ? types[0] : tupleTy(types);
         string pack(string[] values) {
             if(!values.length) return "some ()";
@@ -1491,7 +1494,7 @@ private final class SourceWriter {
         }
         auto name=single ? names[0] : names.length ? fresh() : "_";
         auto param=paren(name ~ " : " ~ carrier(state));
-        auto unpack=names.length>1 || staged ? unpackFields(state,name,names):null;
+        auto unpack=names.length>1 || staged || indexed && names.length ? unpackFields(state,name,names):null;
         if(index) before[index]=local(index.getName);
         auto outer=insideStep;
         insideStep=true;
@@ -1523,8 +1526,8 @@ private final class SourceWriter {
             head=op ~ " (fun " ~ param ~ " =>\n    " ~ indent(indent(unpack ~ cond)) ~ ")\n  (fun " ~ name;
         } else if(index) {
             if(staged) unions=true;
-            else ranges=true;
-            auto op=staged?"forRows " ~ rowRange:"forRange " ~ count;
+            else if(!indexed) ranges=true;
+            auto op=staged?"forRows " ~ rowRange:indexed?"forUntil " ~ rowRange:"forRange " ~ count;
             head=op ~ " (fun " ~ before[index] ~ " " ~ param;
         } else head="repeatLoop " ~ count ~ " (fun " ~ param;
         return "assign " ~ paren(pack(initial)) ~ " fun initial =>\n" ~
@@ -1549,6 +1552,7 @@ private final class SourceWriter {
     string ranged(ForExp f,Locals env,Expression resultType,Finish next) {
         auto r=f.aggr.isRange;
         if(!r || !f.loopVar) throw unsupported(f);
+        bool runtime;
         string bound(Expression e) {
             if(auto id=cast(Identifier)e) if(id.meaning in dimensions)
                 if(auto name=lookup(id.meaning,env)) {
@@ -1557,8 +1561,11 @@ private final class SourceWriter {
                 }
             auto operand=e;
             if(auto n=cast(UMinusExp)e) operand=n.e;
-            if(!cast(LiteralExp)operand || !isNumericTy(e.type) || isNumericTy(e.type)>NumericType.ℤt)
-                throw unsupported(e);
+            if(!isNumericTy(e.type) || isNumericTy(e.type)>NumericType.ℤt) throw unsupported(e);
+            if(!cast(LiteralExp)operand) {
+                runtime=true;
+                return null;
+            }
             return constant(e);
         }
         auto interval="range " ~ bound(r.left) ~ " " ~ bound(r.right);
@@ -1575,10 +1582,11 @@ private final class SourceWriter {
         string rowRange;
         if(!r.step && !r.leftExclusive && r.rightExclusive) {
             auto lo=atomic(r.left,env), hi=atomic(r.right,env);
-            if(lo && hi) rowRange=paren(widenValue(lo,r.left.type,ℤt())) ~ " "
-                ~ paren(widenValue(hi,r.right.type,ℤt())) ~ " " ~ index;
+            if(lo && hi) rowRange=paren(castValue(lo,r.left.type,ℤt())) ~ " "
+                ~ paren(castValue(hi,r.right.type,ℤt())) ~ " " ~ index;
         }
-        return iteration(f.bdy,env,resultType,next,null,paren(interval) ~ " " ~ index,f.loopVar,rowRange);
+        if(runtime && !rowRange) throw unsupported(f);
+        return iteration(f.bdy,env,resultType,next,null,runtime?null:paren(interval) ~ " " ~ index,f.loopVar,rowRange);
     }
 
     string loop(WhileExp w,Locals env,Expression resultType,Finish next) {
