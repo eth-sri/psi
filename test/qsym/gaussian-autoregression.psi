@@ -1,0 +1,6 @@
+def main(){
+    x := gauss(1,2);
+    y := gauss(x,3);
+    z := gauss(2*y-x,4);
+    return x+z; // expected: (sqrt(3·π)⁻¹·(1/4)·exp(-1/48·(r-2)^2))·λ[r]
+}
