@@ -437,6 +437,17 @@ private final class SourceWriter {
         if(!k || k.get()<0 || k.get()>=fields.length) return size_t.max;
         return k.get().to!size_t;
     }
+    // The checker's one-argument array is a primitive zero-filled
+    // row. The two-argument prelude performs its own length check.
+    bool zeroArray(CallExp c) {
+        auto id=cast(Identifier)c.e;
+        return id && !id.meaning && id.name=="array" && !c.isSquare &&
+            isSubtype(c.arg.type,ℕt()) && c.type==arrayTy(ℝ());
+    }
+    string zeroRow(string n) {
+        unions=true;
+        return "repeatRow " ~ paren(n) ~ " (some (literalReal 0))";
+    }
     string value(Expression e,Locals env) {
         if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning && rowElement(f.e.type))
             if(auto v=atomic(f.e,env)) {
@@ -457,6 +468,8 @@ private final class SourceWriter {
             }
         }
         if(auto c=cast(CallExp)e) {
+            if(zeroArray(c)) if(auto n=atomic(c.arg,env))
+                return zeroRow(castValue(n,c.arg.type,ℕt()));
             if(isBuiltInCall(c)==BuiltIn.sampleFrom) return literalKernel(c,env,c.type,true);
             if(auto summary=c in summaries) {
                 if(atomic(c.arg,env)) return *summary;
@@ -989,14 +1002,7 @@ private final class SourceWriter {
             if(auto v=cast(VectorTy)resultType) if(!v.isTupleTy)
                 if(auto row=rowConstructor(e,v.next,env,resultType,(x)=>point(x))) return row;
             if(auto term=lawOperation(c,env,resultType)) return term;
-            // The checker's one-argument array is a primitive zero-filled
-            // row. The two-argument prelude performs its own length check.
-            if(auto id=cast(Identifier)c.e) if(!id.meaning && id.name=="array" &&
-                    !c.isSquare && isSubtype(c.arg.type,ℕt()) && c.type==arrayTy(ℝ())) {
-                unions=true;
-                return argument(c.arg,ℕt(),env,resultType,(n)=>
-                    point("repeatRow " ~ paren(n) ~ " (some (literalReal 0))"));
-            }
+            if(zeroArray(c)) return argument(c.arg,ℕt(),env,resultType,(n)=>point(zeroRow(n)));
             if(checked && cast(ArrayTy)resultType) if(auto inst=cast(CallExp)c.e)
                 if(inst.isSquare && isPreludeCall(inst)=="array") {
                     unions=true;
