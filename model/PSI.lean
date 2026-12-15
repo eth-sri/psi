@@ -128,6 +128,19 @@ def eqZ (x y : Option ℤ) := Value.not (nonzeroZ (subZ x y))
 def eqQ (x y : Option ℚ) := Value.not (nonzeroQ (subQ x y))
 def eqR (x y : Option ℝ) := Value.not (nonzeroR (subR x y))
 
+/-- A run-time probability is evaluated once. The checked prelude asserts
+    both bounds before sampling, even if the caller discards the bit. -/
+def coin (p : Option ℝ) : Program Bool :=
+  ⟨addValue (scaleValue (subR (some ((1 : ℤ) : ℝ)) p) (diracValue (some false)))
+    (scaleValue p (diracValue (some true)))⟩
+
+def checkedFlip (probability : Option ℝ) : Checked Bool :=
+  assign probability fun p =>
+  let valid := assign (Value.le (realOfNat (bit (some false))) (some p)) fun lower =>
+    assign (Value.le (some p) (realOfNat (bit (some true)))) fun upper =>
+    ok (Value.and (some lower) (some upper))
+  sampleChecked valid fun accepted => check (some accepted) (draw (coin (some p)))
+
 /-- The real logarithm in the checked prelude first asserts strict
     positivity and then evaluates the primitive on its admissible domain. -/
 def checkedLog (value : Option ℝ) : Checked ℝ :=

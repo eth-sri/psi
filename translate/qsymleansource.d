@@ -211,6 +211,18 @@ private final class SourceWriter {
         return null;
     }
 
+    // Only the literal case carries a static proof of the prelude bounds.
+    bool literalCoin(Expression e) {
+        if (auto a=cast(TypeAnnotationExp)e) return isSubtype(a.e.type,a.type) && literalCoin(a.e);
+        if (auto d=cast(DivExp)e) {
+            if (!cast(LiteralExp)d.e1 || !cast(LiteralExp)d.e2) return false;
+            auto n=d.e1.asIntegerConstant(), den=d.e2.asIntegerConstant();
+            return n && den && den.get()>0 && n.get()>=0 && n.get()<=den.get();
+        }
+        if (auto l=cast(LiteralExp)e) if (auto n=l.asIntegerConstant()) return n.get()==0 || n.get()==1;
+        return false;
+    }
+
     string constant(Expression e) {
         if(auto a=cast(TypeAnnotationExp)e) {
             if(!isNumericTy(a.e.type) || isNumericTy(a.type)<isNumericTy(a.e.type)) throw unsupported(a);
@@ -333,7 +345,7 @@ private final class SourceWriter {
             if(t is Bool()) t=ℕt();
             if(equal && t is ℕt()) t=ℤt();
         }
-        if(cast(IDivExp)b) {
+        if(cast(IDivExp)b || cast(DivExp)b && t is ℝ() && b.e2.type !is ℝ()) {
             // Form the reciprocal in the divisor's own field. Promotion
             // to the common field happens at the multiplication.
             auto inverseType=b.e2.type is ℝ() ? ℝ() : ℚt();
@@ -342,6 +354,7 @@ private final class SourceWriter {
                 ~ paren(castValue(y,b.e2.type,inverseType));
             auto quotient=(domain is ℝ()?"mulR ":"mulQ ") ~ paren(castValue(x,b.e1.type,domain))
                 ~ " " ~ paren(castValue(inverse,inverseType,domain));
+            if(cast(DivExp)b) return quotient;
             return (t is ℕt()?"Functions.floorN.apply ":"Functions.floorR.apply ")
                 ~ paren(castValue(quotient,domain,ℝ()));
         }
@@ -498,6 +511,12 @@ private final class SourceWriter {
             if(auto term=typeApplication(c,env,resultType)) return term;
             if(auto term=indexedApplication(c,env,resultType)) return term;
             auto name=isPreludeCall(c);
+            if (name=="floor" || name=="ceil") {
+                return argument(c.arg,ℝ(),env,resultType,(v){
+                    auto rounded="ret (Functions." ~ name ~ "R.apply (some x))";
+                    return "assign " ~ paren(v) ~ " fun x => " ~ (checked?"draw " ~ paren(rounded):rounded);
+                });
+            }
             if(name=="log" && checked)
                 return argument(c.arg,ℝ(),env,resultType,(v)=>"checkedLog " ~ paren(v));
             if(name=="uniformInt" || name=="geometric" || name=="poisson" ||
@@ -519,6 +538,10 @@ private final class SourceWriter {
             if (name=="flip" || name=="bernoulli" || name=="uniform" || name=="gauss" ||
                     name=="exponential" || name=="laplace") {
                 auto coin=name=="flip" || name=="bernoulli";
+                if (coin && !literalCoin(c.arg)) {
+                    auto op=checked?"checkedFlip ":"coin ";
+                    return argument(c.arg,ℝ(),env,resultType,(v)=>op ~ paren(v));
+                }
                 continuous |= !coin;
                 auto args=cast(TupleExp)c.arg;
                 auto term=coin?"flip":name;
@@ -553,7 +576,7 @@ private final class SourceWriter {
                 if(c.arg.type is ℝ()) return "expectationReal " ~ v;
                 return "expectation " ~ v ~ " (fun x => " ~ castValue("x",c.arg.type,ℝ()) ~ ")";
             }
-            if(auto id=cast(Identifier)c.e) if(id.meaning && !name) {
+            if(auto id=cast(Identifier)c.e) if(id.meaning) {
                 if(auto fd=cast(FunctionDef)id.meaning.canonicalSource) {
                     if(fd.isSquare || !fd.body_) throw unsupported(c);
                     string callee;
@@ -684,13 +707,16 @@ private final class SourceWriter {
         }
         if(auto i=cast(IteExp)e) {
             import ast.semantic_ : definitelyReturns;
-            // A join passes the live binding to a single continuation.
-            Declaration merged;
+            // Both arms return the same product of live locals. Use a
+            // stable name order and bind the continuation just once.
+            import std.algorithm : canFind, sort;
+            Declaration[] merged;
             bool join=i.then && i.othw && !definitelyReturns(i.then) && !definitelyReturns(i.othw);
             foreach(arm;[i.then,i.othw]) if(arm && arm.blscope_) foreach(d;arm.blscope_.mergedVars) {
-                if(merged && merged !is d.mergedInto) join=false;
-                merged=d.mergedInto;
+                if(!cast(VarDecl)d.mergedInto) join=false;
+                else if(!merged.canFind(d.mergedInto)) merged~=d.mergedInto;
             }
+            merged.sort!((x,y)=>x.getName<y.getName);
             bool hasReturn(Expression e) {
                 if(!e || cast(FunctionDef)e || cast(LambdaExp)e) return false;
                 if(cast(ReturnExp)e) return true;
@@ -701,20 +727,34 @@ private final class SourceWriter {
             join=join && !known && !hasReturn(i);
             // Empty state still sequences the chosen branch before the
             // common continuation. A rejection cannot reach the join.
-            auto state=join ? (merged ? typeForDecl(merged) : unit) : resultType;
+            Expression[] types;
+            if(join) foreach(d;merged) {
+                auto ty=typeForDecl(d);
+                if(!ty) throw unsupported(i);
+                foreach(id;ty.freeIdentifiers) if(merged.canFind(id.meaning)) join=false;
+                types~=ty;
+            }
+            auto state=join ? (types.length==1 ? types[0] : tupleTy(types)) : resultType;
             string arm(CompoundExp b) {
                 if(!b) return next(env);
                 return statements(b.s,env,state,(Locals live){
                     auto after=live.dup;
+                    Expression[Declaration] from;
                     if(b.blscope_) foreach(d;b.blscope_.mergedVars) {
                         auto v=lookup(d,live);
                         if(!v) continue;
-                        if(join) return point(castValue("some " ~ v,typeForDecl(d),state));
                         after[d.mergedInto]=v;
+                        if(join) from[d.mergedInto]=typeForDecl(d);
                     }
-                    if(join && !merged) return point("some ()");
-                    if(join) throw unsupported(b);
-                    return next(after);
+                    if(!join) return next(after);
+                    if(!merged.length) return point("some ()");
+                    string[] fields;
+                    foreach(k,d;merged) {
+                        auto v=lookup(d,after);
+                        if(!v || d !in from) throw unsupported(b);
+                        fields~=castValue("some " ~ v,from[d],types[k]);
+                    }
+                    return point(fields.length==1 ? fields[0] : product(state.isTupleTy,fields));
                 });
             }
             if(known) {
@@ -726,11 +766,16 @@ private final class SourceWriter {
             }
             auto block=read(i.cond,env,state,(p)=>branch(p,arm(i.then),arm(i.othw)));
             if(!join) return block;
-            if(!merged) return sequence(block,fresh(),next(env),resultType);
             auto after=env.dup;
-            auto name=local(merged.getName);
-            after[merged]=name;
-            return sequence(block,name,next(after),resultType);
+            string[] names;
+            foreach(d;merged) {
+                auto v=local(d.getName);
+                after[d]=v;
+                names~=v;
+            }
+            auto name=names.length==1 ? names[0] : fresh();
+            auto unpack=names.length>1 ? unpackFields(state,name,names) : null;
+            return sequence(block,name,unpack ~ next(after),resultType);
         }
         if(auto w=cast(WhileExp)e) return loop(w,env,resultType,&next);
         if(auto r=cast(RepeatExp)e) return counted(r,env,resultType,&next);
