@@ -140,6 +140,7 @@ private final class SourceWriter {
         return text("fieldAt ",paren(v)," ",i-j);
     }
     string carrier(Expression t) {
+        t=shape(t);
         if(auto id=cast(Identifier)t) if(auto name=lookup(id.meaning,typeBinders)) return name;
         if(cast(UnionTy)t || cast(ArrayTy)t || cast(VectorTy)t && !t.isTupleTy) return unionCarrier(t);
         if(t is unit) return "Unit";
@@ -193,12 +194,14 @@ private final class SourceWriter {
         return t;
     }
     Expression rowElement(Expression t) {
+        t=shape(t);
         if(auto a=cast(ArrayTy)t) return a.next;
         if(auto v=cast(VectorTy)t) if(!v.isTupleTy) return v.next;
         return null;
     }
     string castValue(string v, Expression from, Expression to) {
         from=shape(from);
+        to=shape(to);
         if(auto source=cast(VectorTy)from) if(source.isTupleTy)
             if(auto target=rowElement(to)) {
                 unions=true;
@@ -421,7 +424,7 @@ private final class SourceWriter {
     // projects a value. Only the receiver, if effectful, needs a draw.
     size_t fieldIndex(IndexExp i) {
         import std.conv : to;
-        auto fields=aliasesRow(i.e)?null:i.e.type.isTupleTy;
+        auto fields=aliasesRow(i.e)?null:shape(i.e.type).isTupleTy;
         if(!fields || !cast(LiteralExp)i.a) return size_t.max;
         auto k=i.a.asIntegerConstant();
         if(!k || k.get()<0 || k.get()>=fields.length) return size_t.max;
@@ -438,7 +441,7 @@ private final class SourceWriter {
         if(auto i=cast(IndexExp)e) {
             auto j=fieldIndex(i);
             if(j!=size_t.max) if(auto v=atomic(i.e,env)) {
-                auto fields=i.e.type.isTupleTy;
+                auto fields=shape(i.e.type).isTupleTy;
                 return widenValue(projection(fields,v,j),fields[j],i.type);
             }
         }
@@ -691,6 +694,8 @@ private final class SourceWriter {
             "assign " ~ paren(v) ~ " " ~ paren(name ~ actuals));
     }
 
+    bool[string][FunctionDef] tupleFamilies;
+
     // Read each natural witness once, left to right, before evaluating
     // the ordinary arguments. Several rows can share a witness.
     string dependentTupleCall(CallExp c, Locals env, Expression answer) {
@@ -711,9 +716,19 @@ private final class SourceWriter {
         auto lambda=ret?cast(LambdaExp)ret.e:null;
         auto fd=lambda?lambda.fd:null;
         if(!fd || !fd.body_ || !fd.isTuple || !fd.params.length) return null;
-        auto name=local(outer.getName,"call");
-        if(outer !in functions) {
-            functions[outer]=name;
+        // The same consumer can be called with a mix of literal and
+        // runtime indices. Keep the fixed fields at the checked widths.
+        auto previous=dimensions;
+        dimensions=previous.dup;
+        scope(exit) dimensions=previous;
+        string suffix;
+        foreach(i,p;outer.params) if(auto k=indices[i].asIntegerConstant()) {
+            dimensions[p]=LiteralExp.makeInteger(k.get());
+            suffix~=text("_",i,"x",k.get());
+        }
+        auto name=local(outer.getName,"call" ~ suffix);
+        if(!tupleFamilies.get(outer,null).get(suffix,false)) {
+            tupleFamilies[outer][suffix]=true;
             Locals inner;
             string params;
             foreach(n;outer.params) {
@@ -909,7 +924,7 @@ private final class SourceWriter {
         if(auto t=cast(TupleExp)e) return literal(t,t.e,env);
         if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
         if(auto i=cast(IndexExp)e) {
-            auto fields=aliasesRow(i.e)?null:i.e.type.isTupleTy;
+            auto fields=aliasesRow(i.e)?null:shape(i.e.type).isTupleTy;
             if(!fields && checked && (cast(VectorTy)i.e.type || cast(ArrayTy)i.e.type)) {
                 unions=true;
                 auto signed=i.a.type is ℤt();
@@ -930,7 +945,7 @@ private final class SourceWriter {
             return read(i.e,env,resultType,(v)=>point(castValue(projection(fields,v,j),fields[j],resultType)));
         }
         if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning) {
-            if(auto t=f.e.type.isTupleTy)
+            if(auto t=shape(f.e.type).isTupleTy)
                 return read(f.e,env,resultType,(v)=>point(text("some (",t.length," : ℕ)")));
             if(cast(VectorTy)f.e.type || cast(ArrayTy)f.e.type) {
                 unions=true;

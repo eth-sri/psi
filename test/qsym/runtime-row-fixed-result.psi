@@ -1,0 +1,9 @@
+// The second parameter has a fixed length at the call. Its neighbour does not.
+def both[n:ℕ,m:ℕ](a:ℕ^n,b:ℕ^m) ⇒ (a,b);
+def f(k:ℕ){
+    x:=vector(k,1:ℕ);
+    y:=vector(2,7:ℕ);
+    t:=both(x,y);
+    return t[0].length+t[1][1];
+}
+def main() ⇒ f(if flip(1/2) then 2 else 3); // expected: 1/2·δ(10)[r]+1/2·δ(9)[r]
