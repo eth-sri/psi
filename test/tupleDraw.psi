@@ -1,0 +1,8 @@
+def pair(){
+    b := flip(1/2);
+    return (7,(b,b+1));
+}
+def main(){
+    (_,(x,y)) := pair();
+    return (x,y); // expected: 1/2·δ(0)[x]·δ(1)[y]+1/2·δ(1)[x]·δ(2)[y]
+}

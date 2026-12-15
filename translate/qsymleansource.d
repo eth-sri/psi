@@ -902,6 +902,45 @@ private final class SourceWriter {
         return "branch " ~ paren(p) ~ "\n  " ~ indent(paren(yes)) ~ "\n  " ~ indent(paren(no));
     }
 
+    string bindLocal(Expression rhs, Locals env, Expression answer, string name, string rest) {
+        string bind(string v) { return "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest; }
+        if(auto ann=cast(TypeAnnotationExp)rhs) if(ann.e.type.isTupleTy && ann.type.isTupleTy)
+            return argument(ann.e,ann.type,env,answer,&bind);
+        if(auto v=atomic(withoutIdentityAnnotations(rhs),env)) return bind(v);
+        if(auto v=value(rhs,env)) return bind(v);
+        return sequence(program(rhs,env,rhs.type,true),name,rest,answer);
+    }
+
+    // Each component is projected from one evaluation of the right-hand
+    // side. This also preserves simultaneous assignments such as a swap.
+    string pattern(Expression target, Expression ty, string value, AAssignExp.Replacement[] changes,
+                   Locals env, Finish next) {
+        visit();
+        if(cast(WildcardExp)target) return next(env);
+        if(auto ann=cast(TypeAnnotationExp)target)
+            return pattern(ann.e,ann.type,widenValue(value,ty,ann.type),changes,env,next);
+        if(auto id=cast(Identifier)target) {
+            auto d=id.meaning;
+            foreach(change;changes)
+                if(d is change.previous || d.isSplitFrom(change.previous)) d=change.new_;
+            auto name=local(id.name);
+            env[d]=name;
+            return "assign " ~ paren(value) ~ " fun " ~ name ~ " =>\n" ~ next(env);
+        }
+        auto tuple=cast(TupleExp)target;
+        auto vector=cast(VectorExp)target;
+        auto fields=ty.isTupleTy;
+        if(!fields || (!tuple && !vector)) throw unsupported(target);
+        auto items=tuple?tuple.e:vector.e;
+        if(items.length!=fields.length) throw unsupported(target);
+        string bind(size_t i,Locals inner) {
+            if(i==items.length) return next(inner);
+            return pattern(items[i],fields[i],projection(fields,value,i),changes,inner,
+                (Locals after)=>bind(i+1,after));
+        }
+        return bind(0,env);
+    }
+
     string statements(Expression[] seq,Locals env, Expression resultType, Finish finish) {
         if (!seq.length) return finish(env);
         if(auto term=observedLocal(seq,env,resultType,finish)) return term;
@@ -1053,8 +1092,15 @@ private final class SourceWriter {
         if(def || a) {
             Expression target=def ? def.e1 : a.e1;
             auto lhs=cast(Identifier)target;
-            if(!lhs) throw unsupported(e);
             auto rhs=def?def.e2:a.e2;
+            if(!lhs) {
+                auto set=cast(AssignExp)a;
+                if(def?def.witnesses.length:!set || set.witnesses.length) throw unsupported(e);
+                auto changes=def?def.replacements:set.replacements;
+                auto pair=fresh();
+                auto rest=pattern(target,rhs.type,"some " ~ pair,changes,env.dup,&next);
+                return bindLocal(rhs,env,resultType,pair,rest);
+            }
             if(a && isOpAssignExp(a)) {
                 import ast.parser : binaryOps;
                 import ast.lexer;
@@ -1087,9 +1133,7 @@ private final class SourceWriter {
                 if(auto row=rowConstructor(item,vec.next,env,resultType,(v)=>
                     "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest)) return row;
             }
-            if(auto v=atomic(withoutIdentityAnnotations(rhs),env)) return "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest;
-            if(auto v=value(rhs,env)) return "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest;
-            return sequence(program(rhs,env,rhs.type,true),name,rest,resultType);
+            return bindLocal(rhs,env,resultType,name,rest);
         }
         throw unsupported(e);
     }
