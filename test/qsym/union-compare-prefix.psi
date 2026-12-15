@@ -1,0 +1,3 @@
+// When the entries agree, the shorter row sorts first.
+def row(k:ℕ):⋃[n:ℕ]. ℕ^(n+1) ⇒ vector(k+1,2:ℕ);
+def main() ⇒ row(1)<row(2); // expected: δ(1)[r]

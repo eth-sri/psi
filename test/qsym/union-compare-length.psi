@@ -1,0 +1,3 @@
+// Independent lengths, but every entry is the same.
+def row(k:ℕ):⋃[n:ℕ]. ℕ^(n+1) ⇒ vector(k+1,2:ℕ);
+def main() ⇒ row(flip(1/2))=row(flip(1/2)); // expected: 1/2·δ(1)[r]+1/2·δ(0)[r]

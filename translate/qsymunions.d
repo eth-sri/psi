@@ -46,6 +46,109 @@ mixin template QUnions() {
     import std.exception : enforce;
     import std.conv : text;
 
+    // A dependent union is compared as its member.  Keep the type and the
+    // bound dimensions alongside each projection so this works inside
+    // tuples, arrays and further unions as well as at an operand root.
+    private struct Operand {
+        Expression type;
+        string value;
+        Id[] hidden;
+    }
+
+    private string compareProduct(Operand left, Operand right, bool less, Env env) {
+        struct Span {
+            ITupleTy fields;
+            Expression item;
+            string length;
+            bool row;
+        }
+        Span span(Operand a) {
+            if (auto t=cast(ArrayTy)a.type)
+                return Span(null,t.next,arrayLength(a.value),true);
+            if (auto t=cast(VectorTy)a.type) {
+                if (openedVector(t) || t.num.hasAnyFreeVar(a.hidden))
+                    return Span(null,t.next,arrayLength(a.value),true);
+                auto known=tupleFields(a.type,env);
+                return Span(null,t.next,known?text(known.length):dimension(t.num,env),false);
+            }
+            auto fields=tupleFields(a.type,env);
+            enforce(fields !is null,text("unsupported comparison operand ",a.type));
+            return Span(fields,null,text(fields.length),false);
+        }
+        void open(ref Operand a) {
+            while (auto u=cast(UnionTy)a.type) {
+                a.hidden~=u.name;
+                a.type=u.cod;
+                a.value="get("~a.value~",1)";
+            }
+        }
+        open(left);
+        open(right);
+        if (isNumericTy(left.type) && isNumericTy(right.type)) {
+            if (!less && left.type is Bool() && right.type is Bool())
+                return "eqB("~left.value~","~right.value~")";
+            string number(Operand a) {
+                return a.type is Bool() ? coerceValue(a.value,a.type,ℕt(),env) : a.value;
+            }
+            return "("~number(left)~(less?"<":"=")~number(right)~")";
+        }
+        auto x=span(left), y=span(right);
+        string step(string index, size_t k, string tail) {
+            Operand at(Operand a, Span s) {
+                auto v=s.row ? arrayEntry(a.value,index) : "get("~a.value~","~index~")";
+                return Operand(s.fields?s.fields[k]:s.item,v,a.hidden);
+            }
+            auto l=at(left,x), r=at(right,y);
+            auto same=compareProduct(l,r,false,env);
+            if (!less) return "("~same~"∧"~tail~")";
+            return "(if "~same~" then "~tail~" else "~compareProduct(l,r,true,env)~")";
+        }
+        // Compare only the common prefix.  On exhaustion the shorter
+        // sequence sorts first, even for differently sized empty products.
+        auto end="("~x.length~(less?"<":"=")~y.length~")";
+        if (isEmpty(x.item) || isEmpty(y.item)) return end;
+        if (x.fields || y.fields) {
+            import std.algorithm : min;
+            auto n=x.fields?x.fields.length:y.fields.length;
+            if (x.fields && y.fields) n=min(n,y.fields.length);
+            auto tail=end;
+            foreach_reverse (k;0..n) {
+                auto next=step(text(k),k,tail);
+                if (x.fields && y.fields) tail=next;
+                else tail=text("(if ",k,"<",x.fields?y.length:x.length," then ",next," else ",end,")");
+            }
+            return tail;
+        }
+        // Recurse on the remaining left length. Unlike an ascending
+        // unbounded index, this argument has a direct finite bound.
+        auto loop=fresh(), i=fresh();
+        auto index="("~x.length~" sub "~i~")";
+        auto next=step(index,0,loop~"("~i~" sub 1)");
+        return "((μ("~loop~":ℕ→𝔹).λ("~i~":ℕ).(if 0<"~i~"∧"~index~"<"~y.length~
+            " then "~next~" else "~end~"))("~x.length~"))";
+    }
+
+    private string structuralComparison(ABinaryExp b, Env env) {
+        if (!cast(UnionTy)b.e1.type && !cast(UnionTy)b.e2.type && !cast(ArrayTy)b.e1.type &&
+            !cast(VectorTy)b.e1.type && !cast(TupleTy)b.e1.type) return null;
+        bool less=cast(LtExp)b || cast(GtExp)b || cast(LeExp)b || cast(GeExp)b;
+        if (!less && !cast(EqExp)b && !cast(NeqExp)b) return null;
+
+        // Evaluate each operand once, in source order, even when the first
+        // differing element or length already determines the answer.
+        string operand(Expression e, Env scope_, string delegate(Operand,Env) use) {
+            if (auto v=cast(VectorTy)e.type)
+                if (auto result=sizedVector(e,scope_,(string row,Env after) =>
+                    use(Operand(arrayTy(v.next),row),after))) return result;
+            return bindValue(e,scope_,v => use(Operand(e.type,v),scope_));
+        }
+        return operand(b.e1,env,(l,after) => operand(b.e2,after,(r,last) {
+            auto result=cast(GtExp)b || cast(LeExp)b
+                ? compareProduct(r,l,less,last) : compareProduct(l,r,less,last);
+            return point(cast(NeqExp)b || cast(LeExp)b || cast(GeExp)b ? "not("~result~")" : result);
+        }));
+    }
+
     // Let the checker determine the witnesses. Recovering them from the
     // runtime lengths would lose information, e.g. for a product n*m.
     private string packUnion(Expression from, UnionTy target, Env env,

@@ -1,0 +1,4 @@
+// Compare the members even when the array element types differ.
+def row(k:ℕ):⋃[n:ℕ]. ℕ^(n+1) ⇒ vector(k+1,k);
+def same(xs:(⋃[n:ℕ]. ℕ^(n+1))[],ys:(ℕ^2)[]) ⇒ xs=ys;
+def main() ⇒ same([row(1),row(1)],[[1,1],[1,2]]); // expected: δ(0)[r]

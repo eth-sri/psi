@@ -420,6 +420,7 @@ mixin template QExpressions(){
 			throw new Exception(text("unsupported qsym unary operation at ",e.loc));
 		});
 		if(auto b=cast(ABinaryExp)e){
+			if(auto result=structuralComparison(b,env)) return result;
 			return bindValue(b.e1,env,(x){
 				if(cast(AndThenExp)b) return "(if "~x~" then "~expr(b.e2,env)~" else "~point("false")~")";
 				if(cast(OrElseExp)b) return "(if "~x~" then "~point("true")~" else "~expr(b.e2,env)~")";

@@ -140,6 +140,22 @@ def vectorIndexZ {n : ℕ} (xs : Option (Fields n α)) (i : Option ℤ) : Checke
   let valid := Value.and (Functions.leZ.apply (some 0) i) (Functions.isIntR.apply real)
   check (Value.and valid (Functions.ltN.apply index (some n))) (ok (Tensor.getValue xs index))
 
+def lookupRow (xs : Option (Row α)) (index : Option ℕ) : Option α :=
+  xs.bind fun row => index.bind (rowEntry row)
+
+/-- Inspect the common prefix from left to right. Each step either decides
+    at this entry or uses the comparison of the remaining entries. Reaching
+    the end of either input falls back to comparing the lengths. -/
+def comparePrefix (left right : Option ℕ) (endResult : Option Bool)
+    (step : Option ℕ → Option Bool → Option Bool) : Option Bool :=
+  let go := Recursion.fixedValue (some fun next => some fun remaining : ℕ =>
+    let i := Functions.subN.apply left (some remaining)
+    let more := Value.and (Functions.ltN.apply (some 0) (some remaining))
+      (Functions.ltN.apply i right)
+    RowChoice.select more
+      (step i ((Functions.subN.apply (some remaining) (some 1)).bind next)) endResult)
+  go.bind fun compare => left.bind compare
+
 open Distribution
 
 /-- Collect a half-open range in order. The state records the next

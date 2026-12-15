@@ -36,6 +36,90 @@ mixin template LeanUnions() {
         return carrier(t);
     }
 
+    // PSI compares union members using the usual comparison of the payload.
+    // A product is ordered by the first unequal field, then by its length.
+    string productComparison(ABinaryExp b,string x,string y) {
+        unions=true;
+        struct Part {
+            Expression type;
+            string term;
+        }
+        Part member(Part a) {
+            while(auto u=cast(UnionTy)a.type) {
+                a=Part(u.cod,"Option.map unpackMember " ~ paren(a.term));
+            }
+            a.type=shape(a.type);
+            return a;
+        }
+        string compare(Part a,Part b,bool less) {
+            visit();
+            a=member(a);
+            b=member(b);
+            if(isNumericTy(a.type) && isNumericTy(b.type)) {
+                if(!less && a.type is Bool() && b.type is Bool())
+                    return "Functions.eqB.apply " ~ paren(a.term) ~ " " ~ paren(b.term);
+                auto t=isNumericTy(a.type)>isNumericTy(b.type)?a.type:b.type;
+                if(t is Bool()) t=ℕt();
+                if(!less && t is ℕt()) t=ℤt();
+                if(isNumericTy(t)>NumericType.ℝ) throw unsupported(t);
+                auto suffix=["","","N","Z","Q","R"][isNumericTy(t)];
+                auto f=less ? (t is ℝ()?"Value.lt":"Functions.lt" ~ suffix ~ ".apply") : "eq" ~ suffix;
+                return f ~ " " ~ paren(castValue(a.term,a.type,t)) ~ " " ~ paren(castValue(b.term,b.type,t));
+            }
+            ITupleTy left=cast(TupleTy)a.type, right=cast(TupleTy)b.type;
+            string length(Part p,bool integer) {
+                if(auto t=p.type.isTupleTy)
+                    return text("some (",t.length,integer?" : ℤ)":" : ℕ)");
+                auto n="rowLength " ~ paren(p.term);
+                return integer?"toInt " ~ paren(n):n;
+            }
+            Part field(Part p,string index,size_t k) {
+                if(auto t=cast(TupleTy)p.type) return Part(t[k],projection(t,p.term,k));
+                if(auto t=cast(VectorTy)p.type) if(t.isTupleTy)
+                    return Part(t.next,"Tensor.getValue " ~ paren(p.term) ~ " " ~ paren(index));
+                auto item=rowElement(p.type);
+                if(!item) throw unsupported(p.type);
+                return Part(item, "lookupRow " ~ paren(p.term) ~ " " ~ paren(index));
+            }
+            string step(string index,size_t k,string tail) {
+                auto l=field(a,index,k), r=field(b,index,k);
+                auto same=compare(l,r,false);
+                string arg(string term) { return "\n  " ~ indent(paren(term)); }
+                if(!less) return "Value.and" ~ arg(same) ~ arg(tail);
+                return "RowChoice.select" ~ arg(same) ~ arg(tail) ~ arg(compare(l,r,true));
+            }
+            auto end=(less?"Functions.ltN.apply ":"eqZ ") ~ paren(length(a,!less)) ~ " " ~ paren(length(b,!less));
+            bool emptyItem(Part p) {
+                if(auto v=cast(VectorTy)p.type) return isEmpty(v.next);
+                return isEmpty(rowElement(p.type));
+            }
+            if(emptyItem(a) || emptyItem(b)) return end;
+            if(left || right) {
+                import std.algorithm : min;
+                auto n=left?left.length:right.length;
+                if(left && right) n=min(n,right.length);
+                auto tail=end;
+                foreach_reverse(k;0..n) {
+                    auto index=text("some (",k," : ℕ)");
+                    auto next=step(index,k,tail);
+                    if(left && right) tail=next;
+                    else {
+                        auto available="Functions.ltN.apply " ~ paren(index) ~ " " ~ paren(length(left?b:a,false));
+                        tail="RowChoice.select " ~ paren(available) ~ " " ~ paren(next) ~ " " ~ paren(end);
+                    }
+                }
+                return tail;
+            }
+            auto i=fresh(), rest=fresh();
+            return "comparePrefix " ~ paren(length(a,false)) ~ " " ~ paren(length(b,false)) ~ " " ~
+                paren(end) ~ " fun " ~ i ~ " " ~ rest ~ " =>\n  " ~ indent(step(i,0,rest));
+        }
+        auto l=Part(b.e1.type,x), r=Part(b.e2.type,y);
+        bool less=!cast(EqExp)b && !cast(NeqExp)b;
+        auto result=cast(GtExp)b || cast(LeExp)b ? compare(r,l,less) : compare(l,r,less);
+        return cast(NeqExp)b || cast(LeExp)b || cast(GeExp)b ? "Value.not " ~ paren(result) : result;
+    }
+
     string witnessValue(Expression e, Locals env) {
         if(auto n=e.asIntegerConstant()) return text("some (",n.get()," : ℕ)");
         if(auto v=atomic(e,env)) return v;

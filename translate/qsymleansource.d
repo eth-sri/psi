@@ -501,6 +501,9 @@ private final class SourceWriter {
         auto cmp=cast(LtExp)b || cast(LeExp)b || cast(GtExp)b || cast(GeExp)b;
         if(cast(MulExp)b && b.type is Bool()) return "mulB " ~ paren(x) ~ " " ~ paren(y);
         bool equal=cast(EqExp)b || cast(NeqExp)b;
+        if((cmp || equal) && (cast(UnionTy)b.e1.type || cast(UnionTy)b.e2.type ||
+            cast(ArrayTy)b.e1.type || cast(VectorTy)b.e1.type || cast(TupleTy)b.e1.type))
+            return productComparison(b,x,y);
         auto t=b.type;
         if(cmp || equal) {
             t=isNumericTy(b.e1.type)>isNumericTy(b.e2.type)?b.e1.type:b.e2.type;
