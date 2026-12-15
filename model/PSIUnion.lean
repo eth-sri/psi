@@ -142,6 +142,38 @@ def vectorIndexZ {n : ℕ} (xs : Option (Fields n α)) (i : Option ℤ) : Checke
 
 open Distribution
 
+/-- Collect a half-open range in order. The state records the next
+    position and the prefix already filled in. Each visit samples the
+    corresponding element once. A range of size n needs n visits and
+    one final test. -/
+def collectRange [RowChoice α] (lo hi : Option ℤ) (index : Option ℤ → Option ι)
+    (body : ι → Program α) : Program (Row α) :=
+  let width := toReal (toRat (subZ hi lo))
+  let size := Functions.floorN.apply (Functions.maxR.apply (some ((0 : ℤ) : ℝ)) width)
+  let initial := packMember (some 0) (repeatRow size (none : Option α))
+  let steps : Option (ℕ → Option (D (Closure (Packed (Row α)) (Row α)))) :=
+    Recursion.fixedValue (some fun recCall => some fun fuel =>
+      let stop := Value.not (nonzeroZ (toInt (some fuel)))
+      let base := ret (closure fun _ => (reject : Program (Row α)))
+      let prev := (Functions.subN.apply (some fuel) (some 1)).bind recCall
+      let step := sample ⟨prev⟩ fun next =>
+        ret (closure fun state : Packed (Row α) =>
+          let i := some state.1
+          let row := unpackMember state
+          let position := addZ lo (toInt (mulN (some 1) i))
+          branch (Functions.ltN.apply i size)
+            (sample (assign (index position) body) fun value =>
+              applyClosure (some next)
+                (packMember (addN i (some 1)) (replaceEntry row i (some value))))
+            (ret (some row)))
+      (branch stop base step).run)
+  let first := steps.bind fun go => (addN size (some 1)).bind go
+  sample ⟨first⟩ fun next => applyClosure (some next) initial
+
+def naturalPosition (i : Option ℤ) := Functions.floorN.apply (toReal (toRat i))
+def integerPosition (i : Option ℤ) := i
+
+
 /-- The prelude checks the number of negative entries and the total mass.
     It returns the index of a draw, including the zero-weight alternatives. -/
 def categorical (probabilities : Option (Row ℝ)) : Checked ℕ :=

@@ -168,7 +168,32 @@ private final class SourceWriter {
             default: throw unsupported(t);
         }
     }
+    // Track literal declaration values by lexical identity. A branch's
+    // local dimension can already be known while its merged value is not.
+    LiteralExp[Declaration] dimensions;
+    Expression shape(Expression t) {
+        if(auto v=cast(VectorTy)t) if(!v.isTupleTy) {
+            if(auto id=cast(Identifier)v.num) {
+                for(auto d=id.meaning;d;d=d.splitFrom) if(auto n=d in dimensions)
+                    return vectorTy(v.next,*n);
+            }
+        }
+        return t;
+    }
+    Expression rowElement(Expression t) {
+        if(auto a=cast(ArrayTy)t) return a.next;
+        if(auto v=cast(VectorTy)t) if(!v.isTupleTy) return v.next;
+        return null;
+    }
     string castValue(string v, Expression from, Expression to) {
+        from=shape(from);
+        if(auto source=cast(VectorTy)from) if(source.isTupleTy)
+            if(auto target=rowElement(to)) {
+                unions=true;
+                return "vectorRow " ~ paren(v) ~ " (fun entry => " ~ widenValue("entry",source.next,target) ~ ")";
+            }
+        if(auto source=rowElement(from)) if(auto target=rowElement(to))
+            if(isEqual(source,target,null)) return v;
         if (from is to || isEqual(from,to,null)) return v;
         if(cast(BottomTy)from) return "fromEmpty " ~ paren(v);
         if(checked) {
@@ -327,6 +352,8 @@ private final class SourceWriter {
     }
 
     string atomic(Expression e, Locals env) {
+        if(auto o=cast(OpenExp)e) if(o.scalar && o.witnesses.length==1)
+            if(auto v=lookup(o.witnesses[0],env)) return "some " ~ v;
         if(cast(FunTy)e.type) if(auto f=functionValue(e,env))
             return paren("closure " ~ paren(f) ~ " : Option " ~ carrier(e.type));
         if(auto h=cast(PlaceholderExp)e) {
@@ -389,6 +416,13 @@ private final class SourceWriter {
         return k.get().to!size_t;
     }
     string value(Expression e,Locals env) {
+        if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning && rowElement(f.e.type))
+            if(auto v=atomic(f.e,env)) {
+                unions=true;
+                return "rowLength " ~ paren(v);
+            }
+        if(auto a=cast(TypeAnnotationExp)e) if(rowElement(a.type) && rowElement(a.e.type))
+            if(auto v=atomic(a.e,env)) return castValue(v,a.e.type,a.type);
         if(auto i=cast(IndexExp)e) {
             auto j=fieldIndex(i);
             if(j!=size_t.max) if(auto v=atomic(i.e,env)) {
@@ -432,8 +466,8 @@ private final class SourceWriter {
         return null;
     }
     string read(Expression e, Locals env, Expression answer, Then next) {
-        if(auto o=cast(OpenExp)e) return openValue(o,env,answer,next);
         if(auto v=atomic(e,env)) return next(v);
+        if(auto o=cast(OpenExp)e) return openValue(o,env,answer,next);
         auto x=fresh();
         if(auto v=value(e,env))
             return "assign " ~ paren(v) ~ " fun " ~ x ~ " =>\n" ~ next("some " ~ x);
@@ -642,6 +676,51 @@ private final class SourceWriter {
             "assign " ~ paren(v) ~ " " ~ paren(name ~ actuals));
     }
 
+    // Read each natural witness once, left to right, before evaluating
+    // the ordinary arguments. Several rows can share a witness.
+    string dependentTupleCall(CallExp c, Locals env, Expression answer) {
+        auto inst=cast(CallExp)c.e;
+        if(!inst || !inst.isSquare || c.isSquare) return null;
+        auto id=cast(Identifier)inst.e;
+        auto outer=id && id.meaning?cast(FunctionDef)id.meaning.canonicalSource:null;
+        if(!outer || !outer.isSquare || !outer.params.length ||
+           !outer.body_ || outer.body_.s.length!=1 || outer.capturedDecls.length || outer.context) return null;
+        foreach(p;outer.params) if(p.vtype !is ℕt()) return null;
+        auto indices=[inst.arg];
+        if(outer.params.length>1) {
+            auto tuple=cast(TupleExp)inst.arg;
+            if(!tuple || tuple.e.length!=outer.params.length) return null;
+            indices=tuple.e;
+        }
+        auto ret=cast(ReturnExp)outer.body_.s[0];
+        auto lambda=ret?cast(LambdaExp)ret.e:null;
+        auto fd=lambda?lambda.fd:null;
+        if(!fd || !fd.body_ || !fd.isTuple || !fd.params.length) return null;
+        auto name=local(outer.getName,"call");
+        if(outer !in functions) {
+            functions[outer]=name;
+            Locals inner;
+            string params;
+            foreach(n;outer.params) {
+                inner[n]=local(n.getName);
+                params~=" (" ~ inner[n] ~ " : ℕ)";
+            }
+            auto body=functionBody(fd,inner,true);
+            functions.remove(fd);
+            helpers~=name ~ params ~ " : " ~ carrier(fd.ftype.dom) ~ " → "
+                ~ (checked?"Checked ":"Program ") ~ carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
+        }
+        string apply(size_t i,string fn) {
+            if(i==indices.length)
+                return argument(c.arg,fd.ftype.dom,env,answer,(args)=>"assign " ~ paren(args) ~ " " ~ paren(fn));
+            auto index=indices.length==1?"index":text("index",i);
+            return read(indices[i],env,answer,(size)=>
+                "assign " ~ paren(castValue(size,indices[i].type,ℕt())) ~ " fun " ~ index ~ " =>\n" ~
+                apply(i+1,fn ~ " " ~ index));
+        }
+        return apply(0,name);
+    }
+
     string functionName(FunctionDef fd, Expression c) {
         string callee;
         if(auto f=fd in functions) {
@@ -713,6 +792,45 @@ private final class SourceWriter {
         return argument(c.arg,arrow.dom,env,resultType,(v)=>operation ~ " " ~ paren(v));
     }
 
+    // A known-length vector stores one evaluation of its initializer in
+    // every position, even when the initializer itself is probabilistic.
+    string fixedVector(CallExp c, VectorTy v, ITupleTy fields, Locals env, Expression answer) {
+        import ast.semantic_ : isPreludeSymbol;
+        auto f=c.e;
+        if(auto inst=cast(CallExp)f) if(inst.isSquare) f=inst.e;
+        if(isPreludeSymbol(cast(Identifier)f)!="vector") return null;
+        auto args=cast(TupleExp)c.arg;
+        if(!args || args.e.length!=2) throw unsupported(c);
+        return read(args.e[0],env,answer,(n)=>read(args.e[1],env,answer,(entry) {
+            string[] items;
+            foreach(j;0..fields.length) {
+                visit();
+                items~=widenValue(entry,args.e[1].type,v.next);
+            }
+            return point(product(fields,items));
+        }));
+    }
+
+    string comprehension(VectorForExp v,Locals env,Expression answer) {
+        auto fd=v.fd;
+        auto r=v.fe.aggr.isRange;
+        if(!fd || fd.params.length!=1 || !r || r.step || r.leftExclusive ||
+           !r.rightExclusive || !rowElement(answer) || checked) throw unsupported(v);
+        auto index=fd.params[0].vtype;
+        if(index !is ℕt() && index !is ℤt()) throw unsupported(v);
+        unions=true;
+        auto body=functionBody(fd,env,true);
+        functions.remove(fd);
+        return read(r.left,env,answer,(lower)=>read(r.right,env,answer,(upper){
+            auto lo=widenValue(lower,r.left.type,ℤt());
+            auto hi=widenValue(upper,r.right.type,ℤt());
+            auto project=index is ℕt()?"naturalPosition":"integerPosition";
+            auto run="collectRange " ~ paren(lo) ~ " " ~ paren(hi) ~ " " ~ project ~ " " ~ paren(body);
+            auto row=fresh();
+            return sequence(run,row,point("some " ~ row),answer);
+        }));
+    }
+
     string program(Expression e, Locals env, Expression resultType, bool strictLet=false) {
         visit();
         if(auto l=cast(LetExp)e) if(auto f=l.isForward(true)) {
@@ -741,6 +859,8 @@ private final class SourceWriter {
                 if(a.type is ℤt() && (from is ℚt() || from is ℝ()))
                     return read(a.e,env,resultType,(v)=>"integerOfReal " ~ paren(castValue(v,from,ℝ())));
             }
+            if(rowElement(a.type) && rowElement(a.e.type))
+                return read(a.e,env,resultType,(v)=>point(castValue(v,a.e.type,a.type)));
             if(!isNumericTy(a.e.type) || isNumericTy(a.type)<isNumericTy(a.e.type)) throw unsupported(a);
             if(a.type is resultType) return program(a.e,env,resultType);
         }
@@ -749,6 +869,7 @@ private final class SourceWriter {
                 return argument(e,resultType,env,resultType,(v)=>point(v));
             return read(e,env,resultType,(v)=>point(widenValue(v,e.type,resultType)));
         }
+        if(auto v=cast(VectorForExp)e) return comprehension(v,env,resultType);
         if(auto t=cast(TupleExp)e) return literal(t,t.e,env);
         if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
         if(auto i=cast(IndexExp)e) {
@@ -781,6 +902,8 @@ private final class SourceWriter {
             }
         }
         if(auto c=cast(CallExp)e) {
+            if(auto v=cast(VectorTy)resultType) if(auto t=v.isTupleTy)
+                if(auto init=fixedVector(c,v,t,env,resultType)) return init;
             if(auto v=cast(VectorTy)resultType) if(!v.isTupleTy)
                 if(auto row=rowConstructor(e,v.next,env,resultType,(x)=>point(x))) return row;
             if(auto term=lawOperation(c,env,resultType)) return term;
@@ -797,6 +920,7 @@ private final class SourceWriter {
                 }
             if(auto term=typeApplication(c,env,resultType)) return term;
             if(auto term=indexedApplication(c,env,resultType)) return term;
+            if(auto term=dependentTupleCall(c,env,resultType)) return term;
             auto name=isPreludeCall(c);
             if (name=="floor" || name=="ceil") {
                 return argument(c.arg,ℝ(),env,resultType,(v){
@@ -890,10 +1014,12 @@ private final class SourceWriter {
                         if(c.arg.type !is unit || !cast(TupleExp)c.arg) throw unsupported(c);
                         return callee;
                     }
-                    auto call=argument(c.arg,fd.ftype.dom,env,resultType,(v)=>"assign " ~ paren(v) ~ " " ~ callee);
-                    if(cast(VectorTy)fd.ret && !fd.ret.isTupleTy && resultType.isTupleTy)
-                        return materialize(call,resultType);
-                    return call;
+                    return argument(c.arg,fd.ftype.dom,env,resultType,(v){
+                        auto call="assign " ~ paren(v) ~ " " ~ callee;
+                        if(cast(VectorTy)fd.ret && !fd.ret.isTupleTy && resultType.isTupleTy)
+                            return materialize(call,resultType);
+                        return call;
+                    });
                 }
             }
             if(!c.isSquare && !name && kind==BuiltIn.none)
@@ -993,6 +1119,22 @@ private final class SourceWriter {
         return bind(0,env);
     }
 
+    // When a parameter occurs in the result type, its argument may
+    // introduce a scalar witness visible after the call. Share the
+    // evaluated operand with that witness before binding the result.
+    OpenExp leadingWitness(Expression e,Locals env) {
+        if(auto o=cast(OpenExp)e) {
+            if(o.scalar && o.witnesses.length==1 && !lookup(o.witnesses[0],env)) return o;
+        } else if(auto a=cast(TypeAnnotationExp)e) return leadingWitness(a.e,env);
+        else if(auto u=cast(AUnaryExp)e) return leadingWitness(u.e,env);
+        else if(auto b=cast(ABinaryExp)e) return leadingWitness(b.e1,env);
+        else if(auto t=cast(TupleExp)e) foreach(x;t.e) {
+            if(auto o=leadingWitness(x,env)) return o;
+            if(!atomic(x,env)) break;
+        }
+        return null;
+    }
+
     string statements(Expression[] seq,Locals env, Expression resultType, Finish finish) {
         if (!seq.length) return finish(env);
         if(auto term=observedLocal(seq,env,resultType,finish)) return term;
@@ -1054,6 +1196,9 @@ private final class SourceWriter {
                 if(!cast(VarDecl)d.mergedInto) join=false;
                 else if(!merged.canFind(d.mergedInto)) merged~=d.mergedInto;
             }
+            import ast.scope_ : BlockScope;
+            if(i.then) if(auto bs=cast(BlockScope)i.then.blscope_)
+                foreach(w;bs.mergeWitnesses) if(!merged.canFind(w[0])) merged~=w[0];
             merged.sort!((x,y)=>x.getName<y.getName);
             bool hasReturn(Expression e) {
                 if(!e || cast(FunctionDef)e || cast(LambdaExp)e) return false;
@@ -1069,7 +1214,7 @@ private final class SourceWriter {
             if(join) foreach(d;merged) {
                 auto ty=typeForDecl(d);
                 if(!ty) throw unsupported(i);
-                foreach(id;ty.freeIdentifiers) if(merged.canFind(id.meaning)) join=false;
+                foreach(id;ty.freeIdentifiers) if(merged.canFind(id.meaning) && !isUnionWitness(id.meaning)) join=false;
                 types~=ty;
             }
             auto state=join ? (types.length==1 ? types[0] : tupleTy(types)) : resultType;
@@ -1086,8 +1231,15 @@ private final class SourceWriter {
                     }
                     if(!join) return next(after);
                     if(!merged.length) return point("some ()");
+                    string[Declaration] witnesses;
+                    if(auto bs=cast(BlockScope)b.blscope_) foreach(w;bs.mergeWitnesses)
+                        witnesses[w[0]]=witnessValue(w[1],live);
                     string[] fields;
                     foreach(k,d;merged) {
+                        if(auto witness=d in witnesses) {
+                            fields~=*witness;
+                            continue;
+                        }
                         auto v=lookup(d,after);
                         if(!v || d !in from) throw unsupported(b);
                         fields~=widenValue("some " ~ v,from[d],types[k]);
@@ -1145,6 +1297,14 @@ private final class SourceWriter {
             Expression target=def ? def.e1 : a.e1;
             auto lhs=cast(Identifier)target;
             auto rhs=def?def.e2:a.e2;
+            if(auto call=cast(CallExp)withoutForwarding(rhs)) if(auto o=leadingWitness(call.arg,env)) {
+                auto inner=env.dup;
+                auto witness=o.witnesses[0];
+                auto name=local(witness.getName);
+                inner[witness]=name;
+                return read(o.e,env,resultType,(v)=>
+                    "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ statements(seq,inner,resultType,finish));
+            }
             if(!lhs) {
                 auto set=cast(AssignExp)a;
                 if(def?def.witnesses.length:!set || set.witnesses.length) throw unsupported(e);
@@ -1166,6 +1326,8 @@ private final class SourceWriter {
             if(a) foreach(change;a.replacements)
                 if(d is change.previous || d.isSplitFrom(change.previous)) d=change.new_;
             inner[d]=name;
+            if(auto literal=cast(LiteralExp)rhs) if(isNumericTy(literal.type)<=NumericType.ℕt && literal.asIntegerConstant())
+                dimensions[d]=literal;
             if(def) inner[d]=openLocals(name,def.witnesses,def.opened,inner);
             else if(auto assignment=cast(AssignExp)a)
                 inner[d]=openLocals(name,assignment.witnesses,assignment.opened,inner);
@@ -1181,6 +1343,9 @@ private final class SourceWriter {
                 return "let " ~ name ~ " := " ~ ty ~ "\n" ~ rest;
             }
             if(auto vec=cast(VectorTy)rhs.type) if(!vec.isTupleTy) {
+                if(auto fixed=cast(VectorTy)shape(vec)) if(auto t=fixed.isTupleTy)
+                    if(auto c=cast(CallExp)rhs)
+                        if(auto init=fixedVector(c,fixed,t,env,resultType)) return sequence(init,name,rest,resultType);
                 auto item=withoutIdentityAnnotations(withoutForwarding(rhs));
                 if(auto row=rowConstructor(item,vec.next,env,resultType,(v)=>
                     "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest)) return row;
@@ -1192,11 +1357,17 @@ private final class SourceWriter {
 
     // Only updated locals travel around the back edge. Values read from the
     // enclosing scope remain captures, so repeated reads share a single draw.
+    bool insideStep;
     string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
                      Expression condition,string count,Declaration index=null) {
         if(!block.blscope_) throw unsupported(block);
         recursive=true;
         auto before=env.dup, after=env.dup;
+        import ast.scope_ : BlockScope;
+        foreach(_,d;block.blscope_.rnsymtab) if(!lookup(d,env))
+            foreach(prev;d.mergedFrom) if(auto bs=cast(BlockScope)prev.scope_)
+                if(bs.isLoopEntry && bs.supersededIteration && bs.parent is block.blscope_.parent && prev.splitFrom)
+                    if(auto v=lookup(prev.splitFrom,env)) before[d]=after[d]=v;
         Declaration[] exits;
         Expression[] types;
         string[] names, initial;
@@ -1213,6 +1384,17 @@ private final class SourceWriter {
                     initial~=widenValue("some " ~ seed,typeForDecl(d.splitFrom),ty);
                     break;
                 }
+        // A repeat nested in a loop step retains a recursive counter.
+        // The exit resumes the outer continuation with all updated values.
+        bool nested=insideStep && count && !index;
+        string remaining, resume;
+        if(nested) {
+            remaining=fresh();
+            resume=fresh();
+            names=remaining~names;
+            initial=("some (" ~ count ~ " : ℕ)")~initial;
+            types=ℕt()~types;
+        }
         // A loop with no live locals is a kernel over the unit state.
         auto state=types.length==1 ? types[0] : tupleTy(types);
         string pack(string[] values) {
@@ -1223,17 +1405,27 @@ private final class SourceWriter {
         auto param=paren(name ~ " : " ~ carrier(state));
         auto unpack=names.length>1?unpackFields(state,name,names):null;
         if(index) before[index]=local(index.getName);
+        auto outer=insideStep;
+        insideStep=true;
         auto body=statements(block.s,before,resultType,(Locals live){
             string[] values;
+            if(nested) values~="Functions.subN.apply (some " ~ remaining ~ ") (some 1)";
             foreach(i,d;exits) {
                 auto v=lookup(d,live);
                 if(!v) throw unsupported(block);
-                values~=widenValue("some " ~ v,typeForDecl(d),types[i]);
+                values~=widenValue("some " ~ v,typeForDecl(d),types[i+nested]);
             }
+            if(nested) return "assign " ~ paren(pack(values)) ~ " " ~ resume;
             if(values.length==1 && isEqual(typeForDecl(exits[0]),types[0],null))
                 return "again " ~ lookup(exits[0],live);
             return "assign " ~ paren(pack(values)) ~ " again";
         });
+        insideStep=outer;
+        if(nested) {
+            auto step=branch("Value.not (nonzeroZ (toInt (some " ~ remaining ~ ")))",next(after),body);
+            return "assign " ~ paren(pack(initial)) ~ " <|\nrecursiveAt fun " ~ resume ~ " " ~ param ~
+                " =>\n  " ~ indent(unpack ~ step);
+        }
         string head;
         if(condition) {
             auto cond=atomic(condition,before);
@@ -1292,7 +1484,7 @@ private final class SourceWriter {
             return argument(src,wanted,env,answer,next);
         if(auto u=cast(UnionTy)wanted) if(!cast(UnionTy)e.type)
             return packedArgument(e,u,env,answer,next);
-        if(auto a=cast(ArrayTy)wanted)
+        if(auto a=cast(ArrayTy)wanted) if(!cast(CallExp)e || !e.type.isTupleTy)
             if(auto row=rowValue(e,a.next,env,answer,next)) return row;
         if(auto t=cast(TupleExp)e) if(t.e.length && wanted.isTupleTy) {
             // An unchanged tuple with computed fields is itself a computation.
