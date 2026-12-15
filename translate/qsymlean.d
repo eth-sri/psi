@@ -66,7 +66,10 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     } else if(success && law.literal.length) {
         auto view=result;
         if(report.probe !is null) view.reduction.output=report.probedTree;
-        shown=syntax.formatOutcomes(arena,view);
+        if (law.density.length && report.relation == "BoundedEq") {
+            auto variable = axis.length ? axis : "x";
+            shown="Λ(" ~ variable ~ ":ℝ). " ~ report.measure(variable,true);
+        } else shown=syntax.formatOutcomes(arena,view);
     }
     else if(available) {
         if(errorOnly) shown=failure?law.error:"0";
