@@ -1,5 +1,3 @@
-// skipped
-
 def main(){
 	//return floor(2.5);
 	//return ceil(2.5);
@@ -30,5 +28,5 @@ def main(){
 	//return expectation(StudentT(2)); // TODO
 	//return sample(Weibull(200,0.001));
 	//return categorical([0.1,0.3,0.6]);
-	return Dirac(2);
+	return Dirac(2); // expected: δ(δ(2))[r]
 }
