@@ -104,17 +104,26 @@ private theorem rangeNonzero (x : Option ℤ) :
 private theorem bindIndex (x : ℤ) (f : ℤ → Option α) :
     ((some f).bind fun g => (some x).bind g) = f x := rfl
 
+-- A loop carrying locals stores its index in the first component.
+-- Rewriting every integer addition can also change a captured function
+-- in the continuation. Start with just the addition on this state slot.
+private theorem counterAdvance {β : Type} (state : ℤ × β) (step : ℤ) :
+    Functions.addZ.apply (some state.1) (some step) = some (state.1 + step) :=
+  rangeAdvance state.1 step
+
 -- Keep the recursive body shared while simplifying the integer index.
 -- Expanding general Option.bind here can duplicate every later step.
 macro "psi_range_translation" : tactic => `(tactic| (
   conv_rhs => simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,
     Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd, evalNatAdd, evalIntMul,
     repeatInitial, repeatDecrement, rangeInitial, readRangeIndex,
-    readCounter, Option.map, Value.mask, rangeAdvance, rangeMul, integralEndpoint]
+    readCounter, Option.map, Value.mask, counterAdvance, rangeMul, integralEndpoint]
   -- Keep casts in the loop body and prelude checks intact whenever possible.
   first | rfl
+        | conv_rhs => simp only [rangeAdvance, rangeMul]
+          rfl
         | conv_rhs =>
-            simp only [rangeIndex, Option.map]
+            simp only [rangeIndex, Option.map, rangeAdvance, rangeMul]
           rfl
         | conv_rhs =>
             simp only [rangeIndex, Option.map, rangeCast, rangeAdvance, rangeMul]
