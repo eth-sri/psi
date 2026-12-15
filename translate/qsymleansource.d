@@ -201,7 +201,7 @@ private final class SourceWriter {
             string[] values;
             foreach(i;0..fields.length) {
                 visit();
-                values~=castValue(projection(fields,v,i),fields[i],targets[i]);
+                values~=widenValue(projection(fields,v,i),fields[i],targets[i]);
             }
             return product(targets,values);
         }
