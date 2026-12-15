@@ -1,5 +1,5 @@
 
 def main(){
 	k := if flip(1/2) { infer } else { [a](f:𝟙 → a)=>Dirac(f()) };
-	return k(()=>flip(1/2)); // expected: 1/4·δ(δ(δ(false)))[r]+1/4·δ(δ(δ(true)))[r]+1/2·δ(1/2·δ(δ(false))+1/2·δ(δ(true)))[r]
+	return k(()=>flip(1/2)); // expected: 1/4·δ(δ(0))[r]+1/4·δ(δ(1))[r]+1/2·δ(1/2·δ(0)+1/2·δ(1))[r]
 }
