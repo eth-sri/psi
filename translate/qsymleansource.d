@@ -171,6 +171,7 @@ private final class SourceWriter {
     // Track literal declaration values by lexical identity. A branch's
     // local dimension can already be known while its merged value is not.
     LiteralExp[Declaration] dimensions;
+    bool[Declaration] openedArrays;
     Expression shape(Expression t) {
         if(auto v=cast(VectorTy)t) if(!v.isTupleTy) {
             if(auto id=cast(Identifier)v.num) {
@@ -862,6 +863,23 @@ private final class SourceWriter {
                 if(a.type is ℤt() && (from is ℚt() || from is ℝ()))
                     return read(a.e,env,resultType,(v)=>"integerOfReal " ~ paren(castValue(v,from,ℝ())));
             }
+            if(auto src=rowElement(a.e.type)) if(auto target=cast(VectorTy)a.type) {
+                if(auto fixed=target.isTupleTy) {
+                    if(!checked || !isEqual(target,resultType,null)) throw unsupported(a);
+                    unions=true;
+                    auto row=fresh();
+                    string[] entries;
+                    foreach(i;0..fixed.length) {
+                        visit();
+                        entries~=widenValue(text("rowEntry ",row," ",i),src,target.next);
+                    }
+                    auto length=text("some (",fixed.length," : ℕ)");
+                    auto guard="eqZ (toInt (some " ~ row ~ ".1)) (toInt (" ~ length ~ "))";
+                    return read(a.e,env,resultType,(v)=>
+                        "assign " ~ paren(v) ~ " fun " ~ row ~ " =>\ncheck " ~ paren(guard) ~
+                        " <|\n" ~ point(product(fixed,entries)));
+                }
+            }
             if(rowElement(a.type) && rowElement(a.e.type))
                 return read(a.e,env,resultType,(v)=>point(castValue(v,a.e.type,a.type)));
             if(!isNumericTy(a.e.type) || isNumericTy(a.type)<isNumericTy(a.e.type)) throw unsupported(a);
@@ -1122,6 +1140,17 @@ private final class SourceWriter {
         return bind(0,env);
     }
 
+    Expression assignmentValue(AAssignExp a) {
+        if(isOpAssignExp(a)) {
+            import ast.parser : binaryOps;
+            import ast.lexer;
+            import std.algorithm : endsWith;
+            static foreach(op;binaryOps) static if(op.endsWith("←") && op!="←")
+                if(auto upd=cast(BinaryExp!(Tok!op))a) return upd.operation;
+        }
+        return a.e2;
+    }
+
     // When a parameter occurs in the result type, its argument may
     // introduce a scalar witness visible after the call. Share the
     // evaluated operand with that witness before binding the result.
@@ -1273,28 +1302,40 @@ private final class SourceWriter {
         if(auto w=cast(WhileExp)e) return loop(w,env,resultType,&next);
         if(auto r=cast(RepeatExp)e) return counted(r,env,resultType,&next);
         if(auto f=cast(ForExp)e) return ranged(f,env,resultType,&next);
-        if(auto set=cast(AssignExp)e) if(auto index=cast(IndexExp)set.e1)
-            if(checked && !set.witnesses.length) {
-                auto id=cast(Identifier)index.e;
-                auto row=rowElement(shape(index.e.type));
-                if(!id || !row) throw unsupported(index);
-                auto old=lookup(id.meaning,env);
-                auto dest=id.meaning;
-                foreach(change;set.replacements)
-                    if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
-                auto item=rowElement(shape(typeForDecl(dest)));
-                if(!old || !item || !isEqual(item,row,null)) throw unsupported(index);
-                unions=true;
-                auto inner=env.dup;
-                auto name=local(id.name);
-                inner[dest]=name;
+        if(auto set=cast(AAssignExp)e) if(auto index=cast(IndexExp)set.e1) if(checked) {
+            auto plain=cast(AssignExp)set;
+            auto id=cast(Identifier)index.e;
+            auto element=rowElement(shape(index.e.type));
+            if(!id || !element || plain && plain.witnesses.length) throw unsupported(index);
+            auto old=lookup(id.meaning,env);
+            auto dest=id.meaning;
+            foreach(change;set.replacements)
+                if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
+            auto row=rowElement(shape(typeForDecl(dest)));
+            if(!old || !row || !isEqual(row,element,null)) throw unsupported(index);
+            unions=true;
+            auto inner=env.dup;
+            auto name=local(id.name);
+            inner[dest]=name;
+            auto signed=index.a.type is ℤt();
+            if(plain) {
                 // An ordinary assignment evaluates the RHS before the subscript.
-                auto signed=index.a.type is ℤt();
                 auto op=signed?"writeRowZ ":"writeRow ";
                 return read(set.e2,env,resultType,(v)=>read(index.a,env,resultType,(i)=>
                     op ~ old ~ " " ~ paren(castValue(i,index.a.type,signed?ℤt():ℕt())) ~ " " ~
-                    paren(widenValue(v,set.e2.type,row)) ~ " fun " ~ name ~ " =>\n" ~ next(inner)));
+                    paren(widenValue(v,set.e2.type,element)) ~ " fun " ~ name ~ " =>\n" ~ next(inner)));
             }
+            auto b=cast(ABinaryExp)assignmentValue(set);
+            if(!b || signed || !cast(AddExp)b && !cast(MulExp)b && !cast(SubExp)b) throw unsupported(set);
+            return read(index.a,env,resultType,(i) {
+                auto item=fresh();
+                auto update=read(b.e2,env,resultType,(rhs)=>
+                    "assign " ~ paren(binary(b,"cell",rhs)) ~ " fun " ~ item ~ " =>\nwrite " ~
+                    paren(widenValue("some " ~ item,b.type,element)));
+                return "modifyRow " ~ old ~ " " ~ paren(castValue(i,index.a.type,ℕt())) ~
+                    " (fun cell write =>\n  " ~ indent(update) ~ ") fun " ~ name ~ " =>\n" ~ next(inner);
+            });
+        }
         auto def=cast(DefineExp)e;
         auto a=cast(AAssignExp)e;
         if(def || a) {
@@ -1317,13 +1358,7 @@ private final class SourceWriter {
                 auto rest=pattern(target,rhs.type,"some " ~ pair,changes,env.dup,&next);
                 return bindLocal(rhs,env,resultType,pair,rest);
             }
-            if(a && isOpAssignExp(a)) {
-                import ast.parser : binaryOps;
-                import ast.lexer;
-                import std.algorithm : endsWith;
-                static foreach(op;binaryOps) static if(op.endsWith("←") && op!="←")
-                    if(auto upd=cast(BinaryExp!(Tok!op))a) rhs=upd.operation;
-            }
+            if(a) rhs=assignmentValue(a);
             auto inner=env.dup;
             auto name=local(lhs.name);
             auto d=lhs.meaning;
@@ -1332,6 +1367,7 @@ private final class SourceWriter {
             inner[d]=name;
             if(auto literal=cast(LiteralExp)rhs) if(isNumericTy(literal.type)<=NumericType.ℕt && literal.asIntegerConstant())
                 dimensions[d]=literal;
+            if(cast(ArrayTy)rhs.type) openedArrays[d]=true;
             if(def) inner[d]=openLocals(name,def.witnesses,def.opened,inner);
             else if(auto assignment=cast(AssignExp)a)
                 inner[d]=openLocals(name,assignment.witnesses,assignment.opened,inner);
@@ -1376,26 +1412,43 @@ private final class SourceWriter {
         throw unsupported(e);
     }
 
-    // Only updated locals travel around the back edge. Values read from the
-    // enclosing scope remain captures, so repeated reads share a single draw.
-    bool insideStep;
-    string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
-                     Expression condition,string count,Declaration index=null) {
-        if(!block.blscope_) throw unsupported(block);
-        recursive=true;
-        auto before=env.dup, after=env.dup;
+    // A prior analysis pass can have weakened an unmodified value's
+    // dependent type at loop entry. The zero-visit edge and a replay
+    // to a query see the same value under the new declaration.
+    Locals loopEntry(CompoundExp block,Locals env) {
+        auto entry=env.dup;
         import ast.scope_ : BlockScope;
         foreach(_,d;block.blscope_.rnsymtab) if(!lookup(d,env))
             foreach(prev;d.mergedFrom) if(auto bs=cast(BlockScope)prev.scope_)
                 if(bs.isLoopEntry && bs.supersededIteration && bs.parent is block.blscope_.parent && prev.splitFrom)
-                    if(auto v=lookup(prev.splitFrom,env)) before[d]=after[d]=v;
+                    if(auto v=lookup(prev.splitFrom,env)) entry[d]=v;
+        return entry;
+    }
+
+    // Only updated locals travel around the back edge. Values read from the
+    // enclosing scope remain captures, so repeated reads share a single draw.
+    bool insideStep;
+    string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
+                     Expression condition,string count,Declaration index=null,string rowRange=null) {
+        if(!block.blscope_) throw unsupported(block);
+        recursive=true;
+        auto before=loopEntry(block,env), after=before.dup;
         Declaration[] exits;
         Expression[] types;
         string[] names, initial;
+        bool staged;
         foreach(d;block.blscope_.splitVars) if(auto seed=lookup(d.splitFrom,env))
             foreach(outgoing;block.blscope_.mergedVars)
                 if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) {
                     auto ty=typeForDecl(d);
+                    auto source=cast(VectorTy)typeForDecl(d.splitFrom);
+                    // An opened array has a vector type but still travels
+                    // through an ordinary range as its original array.
+                    if(index && rowRange && source && !source.isTupleTy) {
+                        auto origin=d.splitFrom;
+                        while(origin && origin !in openedArrays) origin=origin.splitFrom;
+                        if(!origin) staged=true;
+                    }
                     auto name=local(d.getName);
                     before[d.splitFrom]=before[d]=name;
                     after[outgoing.mergedInto]=name;
@@ -1417,14 +1470,15 @@ private final class SourceWriter {
             types=ℕt()~types;
         }
         // A loop with no live locals is a kernel over the unit state.
-        auto state=types.length==1 ? types[0] : tupleTy(types);
+        auto single=types.length==1 && !staged;
+        auto state=single ? types[0] : tupleTy(types);
         string pack(string[] values) {
             if(!values.length) return "some ()";
-            return values.length==1 ? values[0] : product(state.isTupleTy,values);
+            return single ? values[0] : product(state.isTupleTy,values);
         }
-        auto name=names.length==1 ? names[0] : names.length ? fresh() : "_";
+        auto name=single ? names[0] : names.length ? fresh() : "_";
         auto param=paren(name ~ " : " ~ carrier(state));
-        auto unpack=names.length>1?unpackFields(state,name,names):null;
+        auto unpack=names.length>1 || staged ? unpackFields(state,name,names):null;
         if(index) before[index]=local(index.getName);
         auto outer=insideStep;
         insideStep=true;
@@ -1437,7 +1491,7 @@ private final class SourceWriter {
                 values~=widenValue("some " ~ v,typeForDecl(d),types[i+nested]);
             }
             if(nested) return "assign " ~ paren(pack(values)) ~ " " ~ resume;
-            if(values.length==1 && isEqual(typeForDecl(exits[0]),types[0],null))
+            if(single && isEqual(typeForDecl(exits[0]),types[0],null))
                 return "again " ~ lookup(exits[0],live);
             return "assign " ~ paren(pack(values)) ~ " again";
         });
@@ -1454,25 +1508,40 @@ private final class SourceWriter {
             auto op=cond?"whileTest":checked?"whileChecked":resultType is ℝ()?"whileLoopR":"whileLoop";
             if(!cond) cond=program(condition,before,Bool());
             head=op ~ " (fun " ~ param ~ " =>\n    " ~ indent(indent(unpack ~ cond)) ~ ")\n  (fun " ~ name;
-        } else if(index) head="forRange " ~ count ~ " (fun " ~ before[index] ~ " " ~ param;
-        else head="repeatLoop " ~ count ~ " (fun " ~ param;
+        } else if(index) {
+            if(staged) unions=true;
+            else ranges=true;
+            auto op=staged?"forRows " ~ rowRange:"forRange " ~ count;
+            head=op ~ " (fun " ~ before[index] ~ " " ~ param;
+        } else head="repeatLoop " ~ count ~ " (fun " ~ param;
         return "assign " ~ paren(pack(initial)) ~ " fun initial =>\n" ~
             head ~ " again =>\n    " ~ indent(indent(unpack ~ body)) ~ ")\n  initial (fun " ~ name ~
             " =>\n    " ~ indent(indent(unpack ~ next(after))) ~ ")";
     }
 
     string counted(RepeatExp r,Locals env,Expression resultType,Finish next) {
-        if(!cast(LiteralExp)r.num) throw unsupported(r);
-        auto count=r.num.asIntegerConstant();
+        auto bound=cast(LiteralExp)r.num;
+        string name;
+        if(auto id=cast(Identifier)r.num) if(id.type is ℕt()) {
+            name=lookup(id.meaning,env);
+            bound=dimensions.get(id.meaning,null);
+        }
+        if(!bound) throw unsupported(r);
+        auto count=bound.asIntegerConstant();
         if(!count || count.get()<0 || count.get()>10) throw unsupported(r);
         countedLoop |= count.get()>1;
-        return iteration(r.bdy,env,resultType,next,null,text(count.get()));
+        return iteration(r.bdy,env,resultType,next,null,name?name:text(count.get()));
     }
 
     string ranged(ForExp f,Locals env,Expression resultType,Finish next) {
         auto r=f.aggr.isRange;
         if(!r || !f.loopVar) throw unsupported(f);
         string bound(Expression e) {
+            if(auto id=cast(Identifier)e) if(id.meaning in dimensions)
+                if(auto name=lookup(id.meaning,env)) {
+                    if(id.type is ℕt()) return "(Int.ofNat " ~ name ~ ")";
+                    if(id.type is ℤt()) return name;
+                }
             auto operand=e;
             if(auto n=cast(UMinusExp)e) operand=n.e;
             if(!cast(LiteralExp)operand || !isNumericTy(e.type) || isNumericTy(e.type)>NumericType.ℤt)
@@ -1490,8 +1559,13 @@ private final class SourceWriter {
             case NumericType.ℤt: index="id"; break;
             default: throw unsupported(f);
         }
-        ranges=true;
-        return iteration(f.bdy,env,resultType,next,null,paren(interval) ~ " " ~ index,f.loopVar);
+        string rowRange;
+        if(!r.step && !r.leftExclusive && r.rightExclusive) {
+            auto lo=atomic(r.left,env), hi=atomic(r.right,env);
+            if(lo && hi) rowRange=paren(widenValue(lo,r.left.type,ℤt())) ~ " "
+                ~ paren(widenValue(hi,r.right.type,ℤt())) ~ " " ~ index;
+        }
+        return iteration(f.bdy,env,resultType,next,null,paren(interval) ~ " " ~ index,f.loopVar,rowRange);
     }
 
     string loop(WhileExp w,Locals env,Expression resultType,Finish next) {
@@ -1528,7 +1602,45 @@ private final class SourceWriter {
     // continuation share exactly the same PSI declarations and guards.
     string[CallExp] summaries;
 
+    // If the result is not real, the joint for a local expectation and
+    // its continuation have different bind operators. Replay the prefix
+    // as a real program. A one-visit repeat introduces a scope but no
+    // additional visits, so the joint still has one value per path.
+    string localMeans(Expression[] seq,Locals initial,Expression resultType,Finish finish) {
+        alias Prefix=string delegate(Finish);
+        CallExp[] queries;
+        scope(exit) foreach(q;queries) summaries.remove(q);
+        string definitions;
+        void scan(Expression[] body,Prefix enter) {
+            foreach(i,e;body) {
+                string prefix(Finish visit) {
+                    return enter((Locals env)=>statements(body[0..i],env,ℝ(),visit));
+                }
+                if(auto block=cast(CompoundExp)e) scan(block.s,&prefix);
+                if(auto r=cast(RepeatExp)e) if(auto lit=cast(LiteralExp)r.num)
+                    if(auto n=lit.asIntegerConstant()) if(n.get()==1)
+                        scan(r.bdy.s,(Finish visit)=>prefix((Locals env)=>visit(loopEntry(r.bdy,env))));
+                Expression rhs;
+                if(auto d=cast(DefineExp)e) rhs=d.e2;
+                else if(auto a=cast(AssignExp)e) rhs=a.e2;
+                if(!rhs) continue;
+                auto q=cast(CallExp)withoutForwarding(rhs);
+                if(!q || isBuiltInCall(q)!=BuiltIn.Expectation) continue;
+                auto name=text("summary",++serial);
+                auto joint=prefix((Locals env)=>program(q.arg,env,ℝ()));
+                definitions~="let " ~ name ~ " := mean <|\n  " ~ indent(joint) ~ "\n";
+                summaries[q]=name;
+                queries~=q;
+            }
+        }
+        scan(seq,(Finish visit)=>visit(initial));
+        if(!queries.length) return null;
+        return definitions ~ statements(seq,initial,resultType,finish);
+    }
+
     string queryScope(Expression[] seq, Locals initial, Expression resultType, Finish finish) {
+        if(!checked && resultType !is ℝ())
+            if(auto term=localMeans(seq,initial,resultType,finish)) return term;
         // A later query may depend on results of earlier queries. Interpret
         // the whole prefix in the earlier query's continuation so the same
         // lexical binders are used when computing the joint and body.

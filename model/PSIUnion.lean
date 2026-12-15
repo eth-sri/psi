@@ -158,37 +158,69 @@ def comparePrefix (left right : Option ℕ) (endResult : Option Bool)
 
 open Distribution
 
-/-- Collect a half-open range in order. The state records the next
-    position and the prefix already filled in. Each visit samples the
-    corresponding element once. A range of size n needs n visits and
-    one final test. -/
-def collectRange [RowChoice α] (lo hi : Option ℤ) (index : Option ℤ → Option ι)
-    (body : ι → Program α) : Program (Row α) :=
-  let width := toReal (toRat (subZ hi lo))
-  let size := Functions.floorN.apply (Functions.maxR.apply (some ((0 : ℤ) : ℝ)) width)
-  let initial := packMember (some 0) (repeatRow size (none : Option α))
-  let steps : Option (ℕ → Option (D (Closure (Packed (Row α)) (Row α)))) :=
+/-- A bounded iteration builds one more continuation on each visit.
+    The state may contain functions (for example row lookups). The
+    final continuation tests the exit, so count includes that visit. -/
+private def finiteSteps (count : Option ℕ) (initial : Option σ)
+    (body : (σ → Program α) → σ → Program α) : Program α :=
+  let steps : Option (ℕ → Option (D (Closure σ α))) :=
     Recursion.fixedValue (some fun recCall => some fun fuel =>
       let stop := Value.not (nonzeroZ (toInt (some fuel)))
-      let base := ret (closure fun _ => (reject : Program (Row α)))
+      let base := ret (closure fun _ => (reject : Program α))
       let prev := (Functions.subN.apply (some fuel) (some 1)).bind recCall
       let step := sample ⟨prev⟩ fun next =>
-        ret (closure fun state : Packed (Row α) =>
-          let i := some state.1
-          let row := unpackMember state
-          let position := addZ lo (toInt (mulN (some 1) i))
-          branch (Functions.ltN.apply i size)
-            (sample (assign (index position) body) fun value =>
-              applyClosure (some next)
-                (packMember (addN i (some 1)) (replaceEntry row i (some value))))
-            (ret (some row)))
+        ret (closure (body fun x => ⟨next x⟩))
       (branch stop base step).run)
-  let first := steps.bind fun go => (addN size (some 1)).bind go
+  let first := steps.bind fun go => count.bind go
   sample ⟨first⟩ fun next => applyClosure (some next) initial
+
+private def rangeSize (lo hi : Option ℤ) : Option ℕ :=
+  Functions.floorN.apply (Functions.maxR.apply (some ((0 : ℤ) : ℝ)) (toReal (toRat (subZ hi lo))))
 
 def naturalPosition (i : Option ℤ) := Functions.floorN.apply (toReal (toRat i))
 def integerPosition (i : Option ℤ) := i
 
+/-- Collect a half-open range in order. The state records the next
+    position and the prefix already filled in. Each visit samples the
+    corresponding element once. -/
+def collectRange [RowChoice α] (lo hi : Option ℤ) (index : Option ℤ → Option ι)
+    (body : ι → Program α) : Program (Row α) :=
+  let size := rangeSize lo hi
+  let initial := packMember (some 0) (repeatRow size (none : Option α))
+  finiteSteps (addN size (some 1)) initial fun next state =>
+    let i := some state.1
+    let row := unpackMember state
+    let position := addZ lo (toInt (mulN (some 1) i))
+    branch (Functions.ltN.apply i size)
+      (sample (assign (index position) body) fun value =>
+        assign (packMember (addN i (some 1)) (replaceEntry row i (some value))) next)
+      (ret (some row))
+
+/-- A half-open range carrying a finite lookup uses the same bounded
+    iteration as a comprehension. The counter is the current integer
+    index, followed by the loop's ordinary state. -/
+def forRows (lo hi : Option ℤ) (index : ℤ → ι)
+    (body : ι → σ → (σ → Program α) → Program α)
+    (initial : σ) (exit : σ → Program α) : Program α :=
+  let ceil := fun x => mulZ (some (-1)) (Functions.floorR.apply (toReal (toRat (mulZ (some (-1)) x))))
+  let first := ceil lo
+  let size := rangeSize first (ceil hi)
+  finiteSteps (addN size (some 1)) (consField first (some initial)) fun next state =>
+    let i := some state.1
+    branch (Functions.ltZ.apply i hi)
+      (body (index state.1) state.2 fun after =>
+        assign (consField (addZ i (some 1)) (some after)) next)
+      (exit state.2)
+
+/-- A compound assignment checks the address before evaluating its
+    right operand. The update receives the previous cell and a write
+    continuation so it never needs to evaluate the address again. -/
+def modifyRow [RowChoice α] (row : Row α) (index : Option ℕ)
+    (update : Option α → (Option α → Checked β) → Checked β)
+    (rest : Row α → Checked β) : Checked β :=
+  check (Functions.ltN.apply index (some row.1)) <|
+    update (index.bind (rowEntry row)) fun value =>
+      assign (replaceEntry row index value) rest
 
 /-- The prelude checks the number of negative entries and the total mass.
     It returns the index of a draw, including the zero-weight alternatives. -/
