@@ -1,0 +1,5 @@
+// The same randomly chosen coin is used twice.
+def main(){
+    coin := if (() => flip)()(1/2) { bernoulli } else { (p:ℝ) => !flip(p) };
+    return coin(1/4)+coin(1/4); // expected: 5/16·δ(2)[r]+3/8·δ(1)[r]+5/16·δ(0)[r]
+}

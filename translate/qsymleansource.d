@@ -270,6 +270,23 @@ private final class SourceWriter {
     }
     // Nullary PSI definitions use Unit as their explicit domain when
     // passed as values. A literal lambda closes over the current locals.
+    // Function values must retain the prelude's argument checks. A literal
+    // call may discharge those checks directly at its call site.
+    string preludeOperation(string name) {
+        if(name=="flip" || name=="bernoulli") return checked?"checkedFlip":"uncheckedFlip";
+        if(!checked) return null;
+        switch(name) {
+            case "log": return "checkedLog";
+            case "geometric": return "geometric";
+            case "expectation": return "expectationLaw";
+            case "gauss": continuous=true; return "checkedGauss";
+            case "laplace": continuous=true; return "checkedLaplace";
+            case "uniform": continuous=true; return "checkedUniform";
+            case "exponential": continuous=true; return "checkedExponential";
+            default: return null;
+        }
+    }
+
     string functionValue(Expression e, Locals env) {
         FunctionDef fd;
         string body;
@@ -282,6 +299,9 @@ private final class SourceWriter {
             if(!id.meaning || lookup(id.meaning,env)) return null;
             fd=cast(FunctionDef)id.meaning.canonicalSource;
             if(!fd || fd.isSquare || !fd.body_) return null;
+            import ast.semantic_ : isPreludeSymbol;
+            if(auto op=preludeOperation(isPreludeSymbol(id)))
+                return "fun (arg : " ~ carrier(fd.ftype.dom) ~ ") => " ~ op ~ " (some arg)";
             body=functionName(fd,e);
         } else return null;
         return fd.params.length?body:"fun (_ : Unit) =>\n  " ~ indent(body);
@@ -466,6 +486,12 @@ private final class SourceWriter {
         return op ~ suffix ~ " " ~ left ~ " " ~ right;
     }
 
+    string typeParameter(string binder) {
+        auto param=" (" ~ binder ~ " : Type)";
+        if(checked) param~=" [SuccessKernel " ~ binder ~ "]";
+        return param;
+    }
+
     // A type abstraction is a Lean family, outside the value carrier
     // of a single PSI call. Choose its binding once, before any uses at
     // concrete argument types.
@@ -474,7 +500,15 @@ private final class SourceWriter {
         e=forwarded(e);
         if(auto id=cast(Identifier)e) {
             if(auto v=lookup(id.meaning,env)) return v;
-            if(checked && isPreludeSymbol(id)=="infer") return "inferFunction";
+            if(checked) {
+                // Local abstractions use the same carrier-dependent success
+                // projection as named functions, including prelude values.
+                auto family="fun" ~ typeParameter("α") ~ " => ";
+                auto op=isPreludeSymbol(id);
+                if(op=="infer") return family ~ "inferFunction α";
+                if(op=="sample") return family ~ "fun (d : Law α) => sampleLaw (some d)";
+                if(op=="errorPr") return family ~ "fun (d : Law α) => ok (errorPr (some d))";
+            }
         }
         auto lambda=cast(LambdaExp)e;
         auto outer=lambda?lambda.fd:null;
@@ -491,7 +525,7 @@ private final class SourceWriter {
             auto binder=local(p.getName);
             typeBinders[p]=binder;
             if(p.name && p.name.meaning) typeBinders[p.name.meaning]=binder;
-            args~=" (" ~ binder ~ " : Type)";
+            args~=typeParameter(binder);
         }
         return "fun" ~ args ~ " =>\n  " ~ indent(functionValue(inner,env));
     }
@@ -558,8 +592,7 @@ private final class SourceWriter {
                 auto binder=local(p.getName);
                 typeBinders[p]=binder;
                 if(p.name && p.name.meaning) typeBinders[p.name.meaning]=binder;
-                binders~=" (" ~ binder ~ " : Type)";
-                if(checked) binders~=" [SuccessKernel " ~ binder ~ "]";
+                binders~=typeParameter(binder);
             }
             foreach(d;fd.capturedDecls) if(!lookup(d,typeBinders)) throw unsupported(c);
             auto body=functionBody(fd);
@@ -725,9 +758,7 @@ private final class SourceWriter {
                     pair && pair.e.length==2 && (hasParameter(pair.e[1]) ||
                         name=="uniform" && hasParameter(pair.e[0]));
                 if(checkedArgs) {
-                    continuous=true;
-                    auto op=name=="gauss"?"checkedGauss":name=="laplace"?"checkedLaplace":
-                        name=="exponential"?"checkedExponential":"checkedUniform";
+                    auto op=preludeOperation(name);
                     return argument(c.arg,(cast(FunTy)c.e.type).dom,env,resultType,
                         (v)=>op ~ " " ~ paren(v));
                 }
@@ -755,8 +786,8 @@ private final class SourceWriter {
                     name=="exponential" || name=="laplace") {
                 auto coin=name=="flip" || name=="bernoulli";
                 if (coin && !literalCoin(c.arg)) {
-                    auto op=checked?"checkedFlip ":"uncheckedFlip ";
-                    return argument(c.arg,ℝ(),env,resultType,(v)=>op ~ paren(v));
+                    auto op=preludeOperation(name);
+                    return argument(c.arg,ℝ(),env,resultType,(v)=>op ~ " " ~ paren(v));
                 }
                 continuous |= !coin;
                 auto args=cast(TupleExp)c.arg;

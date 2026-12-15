@@ -1,0 +1,11 @@
+// Choose one sampler for both calls. The guarded sampler can fail on either call.
+def main(){
+    draw := if flip(1/2) { sample } else {
+        [a](d:Distribution[a]) {
+            assert(flip(1/2));
+            return sample(d);
+        }
+    };
+    return (draw(Dirac(3:ℝ)), draw(Dirac(true))); // expected: 5/8·δ(3)[r₁]·δ(1)[r₂]
+}
+// qsym raw-error: 3/8
