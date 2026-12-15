@@ -6,6 +6,7 @@ module qsymleanliteral;
 // shares only syntax with the qsym emitter, not its change of coordinates.
 mixin template LeanLiterals() {
     import ast.expression, ast.type;
+    import std.conv : text;
     import qsymtensorliteral : IndexedTerm, pointLiteral;
     import qsymsample : parseSampleLiteral;
 
@@ -79,6 +80,19 @@ mixin template LeanLiterals() {
                     auto valid = v.valid ? "Sym.all " ~ binder ~ v.valid ~ ")" : null;
                     return Operand("Sym.sum " ~ binder ~ asReal(v) ~ ")", ℝ(), both(a.valid, valid));
                 }
+                if (auto fixed = cast(VectorTy)shape(target)) if (auto fields = fixed.isTupleTy) {
+                    auto sameSize = fields.length ? text("eqZ (toInt ", n, ") (some ", fields.length, ")")
+                        : "Value.not (nonzeroZ (toInt " ~ n ~ "))";
+                    auto valid = both(a.valid, sameSize);
+                    string[] entries;
+                    foreach (j; 0 .. fields.length) {
+                        inner[t.name] = Operand(text("some (", j, " : ℕ)"), ℕt());
+                        auto v = valueOf(t.args[1], inner, fixed.next);
+                        entries ~= widenValue(v.term, v.type, fixed.next);
+                        valid = both(valid, v.valid);
+                    }
+                    return Operand(product(fields, entries), target, valid);
+                }
                 auto item = rowElement(target);
                 if (!item) throw unsupported(call);
                 auto v = valueOf(t.args[1], inner, item);
@@ -86,22 +100,27 @@ mixin template LeanLiterals() {
                 if (v.valid) entry = "Binding.guardValue " ~ paren(v.valid) ~ " " ~ paren(entry);
                 return Operand("Sym.tabulate " ~ binder ~ entry ~ ")", target, a.valid);
             }
-            if (t.op == "length") return Operand("rowLength " ~ paren(a.term), ℕt(), a.valid);
+            auto vec = cast(VectorTy)shape(a.type);
+            auto fields = vec ? vec.isTupleTy : null;
+            auto size = fields ? text("some (", fields.length, " : ℕ)") : "rowLength " ~ paren(a.term);
+            if (t.op == "length") return Operand(size, ℕt(), a.valid);
             if (t.args.length != 2) throw unsupported(call);
             auto b = valueOf(t.args[1], scope_);
             auto valid = both(a.valid, b.valid);
             if (t.op == "get") {
-                auto item = rowElement(a.type);
+                auto item = fields ? vec.next : rowElement(a.type);
                 if (!item) throw unsupported(call);
                 auto i = paren(castValue(b.term, b.type, ℕt()));
-                auto n = paren("rowLength " ~ paren(a.term));
+                auto n = paren(size);
                 auto access = paren(a.term) ~ " " ~ i;
-                if (!isNumericTy(item)) return Operand("lookupRow " ~ access, item,
-                    both(valid, "Functions.ltN.apply " ~ i ~ " " ~ n));
+                auto test = "Functions.ltN.apply " ~ i ~ " " ~ n;
+                if (!isNumericTy(item)) return Operand((fields ? "Tensor.getValue " : "lookupRow ") ~ access, item,
+                    both(valid, test));
                 auto zero = item is Bool() ? "some false" : item is ℝ() ? "some ((0 : ℤ) : ℝ)" :
                     "some (0 : " ~ carrier(item) ~ ")";
-                return Operand("Sym.entry " ~ paren(zero) ~ " " ~ access, item,
-                    both(valid, "Sym.accessible " ~ n ~ " " ~ i));
+                auto entry = fields ? "RowChoice.select " ~ paren(test) ~ " (Tensor.getValue " ~ access ~ ") " ~ paren(zero)
+                    : "Sym.entry " ~ paren(zero) ~ " " ~ access;
+                return Operand(entry, item, both(valid, "Sym.accessible " ~ n ~ " " ~ i));
             }
             auto op = t.op == "+" ? "addR" : t.op == "-" ? "subR" : t.op == "*" ? "mulR" :
                 t.op == "^" ? "Functions.powerR.apply" : null;

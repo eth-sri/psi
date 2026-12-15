@@ -14,7 +14,7 @@ import std.exception : enforce;
 struct Source {
     string declarations;
     string run;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
@@ -73,7 +73,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals);
+    return Source(code,run,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -88,6 +88,7 @@ private final class SourceWriter {
     mixin LeanLiterals!();
 
     bool checked, continuous, recursive, countedLoop, ranges, wideInteger;
+    bool slices;
     string[] helpers;
     string[string] holes, externalReals;
     string[FunctionDef] functions;
@@ -954,6 +955,8 @@ private final class SourceWriter {
             // an array result, including a literal's finite lookup.
             if(cast(ArrayTy)a.type && cast(VectorTy)a.e.type && isEqual(a.type,resultType,null))
                 return program(a.e,env,a.type,strictLet);
+            if(cast(VectorTy)a.type && shape(a.type).isTupleTy && withoutIdentityAnnotations(a) !is a)
+                return program(a.e,env,resultType,strictLet);
             if(rowElement(a.type) && rowElement(a.e.type))
                 return read(a.e,env,resultType,(v)=>point(castValue(v,a.e.type,a.type)));
             if(!isNumericTy(a.e.type) || isNumericTy(a.type)<isNumericTy(a.e.type)) throw unsupported(a);
@@ -1675,8 +1678,27 @@ private final class SourceWriter {
     // Application evaluates arguments once, left to right. If the formal
     // product widens the fields, convert each at the point of packing.
     string argument(Expression e,Expression wanted,Locals env,Expression answer,Then next) {
+        wanted=shape(wanted);
         if(auto l=cast(LetExp)e) if(auto src=l.isForward(true))
             return argument(src,wanted,env,answer,next);
+        if(auto slice=cast(SliceExp)e) if(checked && rowElement(wanted)) {
+            unions=true;
+            slices=true;
+            return read(slice.e,env,answer,(xs)=>read(slice.l,env,answer,(start)=>read(slice.r,env,answer,(end) {
+                auto name=fresh();
+                auto first=widenValue(start,slice.l.type,ℤt());
+                auto last=widenValue(end,slice.r.type,ℤt());
+                auto type=shape(slice.e.type);
+                auto vec=cast(VectorTy)type;
+                string run;
+                if(vec && vec.isTupleTy && !aliasesRow(slice.e)) {
+                    auto castItem=widenValue("entry",vec.next,rowElement(wanted));
+                    run="checkedVectorSlice " ~ paren(xs) ~ " (fun entry => " ~ castItem ~ ")";
+                } else run="checkedSlice " ~ paren(castValue(xs,type,wanted));
+                run~=" " ~ paren(first) ~ " " ~ paren(last);
+                return sequence(run,name,next("some " ~ name),answer);
+            })));
+        }
         if(auto u=cast(UnionTy)wanted) if(!cast(UnionTy)e.type)
             return packedArgument(e,u,env,answer,next);
         if(auto a=cast(ArrayTy)wanted) if(!cast(CallExp)e || !e.type.isTupleTy)
