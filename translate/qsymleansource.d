@@ -559,6 +559,7 @@ private final class SourceWriter {
                 typeBinders[p]=binder;
                 if(p.name && p.name.meaning) typeBinders[p.name.meaning]=binder;
                 binders~=" (" ~ binder ~ " : Type)";
+                if(checked) binders~=" [SuccessKernel " ~ binder ~ "]";
             }
             foreach(d;fd.capturedDecls) if(!lookup(d,typeBinders)) throw unsupported(c);
             auto body=functionBody(fd);
@@ -620,7 +621,7 @@ private final class SourceWriter {
         if(op=="errorPr") return read(c.arg,env,resultType,(v)=>point("errorPr " ~ paren(v)));
         auto arrow=cast(FunTy)c.e.type;
         if(!arrow) throw unsupported(c);
-        auto operation=op=="expectation"?"expectationLaw":arrow.cod is ℝ()?"sampleLawReal":"sampleLaw";
+        auto operation=op=="expectation"?"expectationLaw":"sampleLaw";
         return argument(c.arg,arrow.dom,env,resultType,(v)=>operation ~ " " ~ paren(v));
     }
 

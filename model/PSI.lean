@@ -182,8 +182,17 @@ def sampleLawWith (project : Checked α → Program α) (law : Option (Law α)) 
     check (some valid) <| draw ⟨scaleValue (divR (some ((1 : ℤ) : ℝ)) success)
       (project ⟨some d⟩).run⟩
 
-def sampleLaw (d : Option (Law α)) : Checked α := sampleLawWith successes d
-def sampleLawReal (d : Option (Law ℝ)) : Checked ℝ := sampleLawWith successesReal d
+/-- A generic function can sample a law before its carrier is known.
+    Pass the projection at instantiation, so real-valued laws retain
+    their continuous charts even inside polymorphic code. -/
+class SuccessKernel (α : Type) where
+  project : Checked α → Program α
+
+instance (priority := low) (α : Type) : SuccessKernel α := ⟨successes⟩
+instance : SuccessKernel ℝ := ⟨successesReal⟩
+
+def sampleLaw [SuccessKernel α] (d : Option (Law α)) : Checked α :=
+  sampleLawWith SuccessKernel.project d
 
 /-- Widening a law casts its successful values while preserving failures. -/
 def mapLaw (d : Option (Law α)) (f : Option α → Option β) : Option (Law β) :=
