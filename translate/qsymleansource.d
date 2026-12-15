@@ -1652,6 +1652,12 @@ private final class SourceWriter {
             if(lo && hi) rowRange=paren(castValue(lo,r.left.type,ℤt())) ~ " "
                 ~ paren(castValue(hi,r.right.type,ℤt())) ~ " " ~ index;
         }
+        // Long half-open literal ranges, like ranges with a runtime
+        // endpoint, use a recursive counter and packed loop state.
+        if(!runtime && rowRange) {
+            auto lo=r.left.asIntegerConstant(true),hi=r.right.asIntegerConstant(true);
+            if(lo && hi && hi.get()-lo.get()>10) runtime=true;
+        }
         if(runtime && !rowRange) throw unsupported(f);
         return iteration(f.bdy,env,resultType,next,null,runtime?null:paren(interval) ~ " " ~ index,f.loopVar,rowRange);
     }
