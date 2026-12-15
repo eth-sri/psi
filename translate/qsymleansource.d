@@ -443,8 +443,12 @@ private final class SourceWriter {
                 unions=true;
                 return "rowLength " ~ paren(v);
             }
-        if(auto a=cast(TypeAnnotationExp)e) if(rowElement(a.type) && rowElement(a.e.type))
+        if(auto a=cast(TypeAnnotationExp)e) if(rowElement(a.type) && rowElement(a.e.type)) {
             if(auto v=atomic(a.e,env)) return castValue(v,a.e.type,a.type);
+            // An identity annotation on a pure row must preserve that value.
+            // A second draw here would test the success marker a second time.
+            if(checked && withoutIdentityAnnotations(a) !is a) return value(a.e,env);
+        }
         if(auto i=cast(IndexExp)e) {
             auto j=fieldIndex(i);
             if(j!=size_t.max) if(auto v=atomic(i.e,env)) {
