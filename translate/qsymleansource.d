@@ -177,9 +177,11 @@ private final class SourceWriter {
         for(; d; d=d.splitFrom) if(d in openedArrays) return true;
         return false;
     }
-    bool aliasesRow(Expression e) {
+    bool aliasesRow(Expression e, Expression wanted=null) {
         auto id=cast(Identifier)withoutIdentityAnnotations(e);
-        return id && openedArray(id.meaning);
+        if(!id) return false;
+        if(openedArray(id.meaning)) return true;
+        return (wanted?wanted:e.type).isTupleTy && rowElement(shape(id.type));
     }
     // A checked refinement can expose a fixed length without rebuilding
     // the array. Its indices still read and update the original row.
@@ -861,6 +863,34 @@ private final class SourceWriter {
         }));
     }
 
+    // The checker can prove a row has a fixed length without changing its
+    // storage. A coercion must check that length before the same projection.
+    string fixedRow(Expression e, Expression src, VectorTy target, Locals env,
+                    Expression answer, bool testLength, Then next) {
+        unions=true;
+        auto row=fresh(), fixed=target.isTupleTy;
+        string[] entries;
+        foreach(i;0..fixed.length) {
+            visit();
+            entries~=widenValue(text("rowEntry ",row," ",i),src,target.next);
+        }
+        auto result=next(product(fixed,entries));
+        if(testLength) {
+            auto length=text("some (",fixed.length," : ℤ)");
+            auto guard="eqZ (toInt (some " ~ row ~ ".1)) " ~ paren(length);
+            result="check " ~ paren(guard) ~ " <|\n" ~ result;
+        }
+        return read(e,env,answer,(v)=>"assign " ~ paren(v) ~ " fun " ~ row ~ " =>\n" ~ result);
+    }
+
+    string refinedRow(Expression e, Expression wanted, Locals env, Expression answer, Then next) {
+        auto target=cast(VectorTy)wanted;
+        if(!target || !target.isTupleTy || !aliasesRow(e,wanted)) return null;
+        auto source=withoutIdentityAnnotations(e);
+        auto v=cast(VectorTy)source.type;
+        return v?fixedRow(source,v.next,target,env,answer,false,next):null;
+    }
+
     string program(Expression e, Locals env, Expression resultType, bool strictLet=false) {
         visit();
         if(auto l=cast(LetExp)e) if(auto f=l.isForward(true)) {
@@ -875,6 +905,7 @@ private final class SourceWriter {
             return packedArgument(e,u,env,resultType,(v)=>point(v));
         if(auto a=cast(ArrayTy)resultType) if(cast(VectorTy)e.type)
             if(auto row=rowValue(e,a.next,env,resultType,(v)=>point(v))) return row;
+        if(auto row=refinedRow(e,resultType,env,resultType,&point)) return row;
         if(auto o=cast(OpenExp)e) return openValue(o,env,resultType,(v)=>point(castValue(v,e.type,resultType)));
         if(auto v=atomic(e,env)) return point(widenValue(v,e.type,resultType));
         if(auto id=cast(Identifier)e) if(auto init=id.getInitializer())
@@ -890,20 +921,10 @@ private final class SourceWriter {
                     return read(a.e,env,resultType,(v)=>"integerOfReal " ~ paren(castValue(v,from,ℝ())));
             }
             if(auto src=rowElement(a.e.type)) if(auto target=cast(VectorTy)a.type) {
-                if(auto fixed=target.isTupleTy) {
-                    if(!checked || !isEqual(target,resultType,null)) throw unsupported(a);
-                    unions=true;
-                    auto row=fresh();
-                    string[] entries;
-                    foreach(i;0..fixed.length) {
-                        visit();
-                        entries~=widenValue(text("rowEntry ",row," ",i),src,target.next);
-                    }
-                    auto length=text("some (",fixed.length," : ℤ)");
-                    auto guard="eqZ (toInt (some " ~ row ~ ".1)) " ~ paren(length);
-                    return read(a.e,env,resultType,(v)=>
-                        "assign " ~ paren(v) ~ " fun " ~ row ~ " =>\ncheck " ~ paren(guard) ~
-                        " <|\n" ~ point(product(fixed,entries)));
+                if(target.isTupleTy) {
+                    bool checkLength=a.annotationType==TypeAnnotationType.coercion;
+                    if(checkLength && !checked || !isEqual(target,resultType,null)) throw unsupported(a);
+                    return fixedRow(a.e,src,target,env,resultType,checkLength,&point);
                 }
             }
             // An explicit array annotation has the same conversion as
@@ -1617,6 +1638,7 @@ private final class SourceWriter {
             return packedArgument(e,u,env,answer,next);
         if(auto a=cast(ArrayTy)wanted) if(!cast(CallExp)e || !e.type.isTupleTy)
             if(auto row=rowValue(e,a.next,env,answer,next)) return row;
+        if(auto row=refinedRow(e,wanted,env,answer,next)) return row;
         if(auto t=cast(TupleExp)e) if(t.e.length && wanted.isTupleTy) {
             // An unchanged tuple with computed fields is itself a computation.
             // Its checked result is consumed once before entering the function.

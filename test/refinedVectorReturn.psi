@@ -1,0 +1,7 @@
+// The guard proves the row length on every successful path.
+def f(n:ℕ):ℕ^3 {
+    x:=vector(n,2:ℕ);
+    assert(n=3);
+    return x;
+}
+def main()⇒f(if flip(1/2) then 3 else 4); // expected: 1/2·δ(2)[r₁]·δ(2)[r₂]·δ(2)[r₃]

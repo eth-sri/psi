@@ -167,7 +167,7 @@ mixin template QExpressions(){
 		if(auto u=cast(UnionTy)wanted) if(!cast(UnionTy)e.type && !cast(BottomTy)e.type)
 			return packUnion(e.type,u,env,(storage,emit)=>bindAs(e,storage,env,emit),k,statedType(e));
 		if(auto literal=literalArray(e,wanted,env,k)) return literal;
-		if(auto resolved=sizedVectorAsArray(e,wanted,env,k)) return resolved;
+		if(auto resolved=sizedVectorAs(e,wanted,env,k)) return resolved;
 		if(auto let=cast(LetExp)e) if(auto src=let.isForward(true)) return bindAs(src,wanted,env,k);
 		if(auto slice=cast(SliceExp)e) if(cast(ArrayTy)wanted && !slice.type.isTupleTy){
 			auto d=sliceKernel(slice,wanted,env);
@@ -237,12 +237,12 @@ mixin template QExpressions(){
 	// Contextual typing is important at a distribution boundary: δ(true)
 	// and δ((1:ℕ)) inhabit different distribution types in qsym.
 	string exprAs(Expression e,Expression wanted,Env env){
-		if(cast(ArrayTy)wanted && cast(VectorTy)e.type){
+		if(cast(VectorTy)e.type && acceptsRow(wanted,env)){
 			auto previous=answerType;
 			answerType=typeName(wanted,env);
 			scope(exit) answerType=previous;
 			if(auto literal=literalArray(e,wanted,env,(v)=>point(v))) return literal;
-			if(auto result=sizedVectorAsArray(e,wanted,env,(v)=>point(v))) return result;
+			if(auto result=sizedVectorAs(e,wanted,env,(v)=>point(v))) return result;
 		}
 		if(auto a=cast(AssertExp)e) if(isFalse(a.e)){
 			import astopt : noCheck;

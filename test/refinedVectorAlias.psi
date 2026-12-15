@@ -1,0 +1,8 @@
+// An identity annotation preserves row storage until a fixed result is needed.
+def f(n:ℕ){
+    x:=vector(n,n);
+    assert(n=3);
+    y:=x:ℕ^3;
+    return y;
+}
+def main()⇒f(3); // expected: δ(3)[r₁]·δ(3)[r₂]·δ(3)[r₃]

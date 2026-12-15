@@ -134,12 +134,17 @@ mixin template QVectors() {
         });
     }
 
-    private string sizedVectorAsArray(Expression e, Expression expected, Env env, string delegate(string) use) {
-        auto array = cast(ArrayTy)expected;
+    // A static refinement can leave a local value in row storage even
+    // when its result or parameter type requires a native fixed vector.
+    private bool acceptsRow(Expression wanted, Env env) {
+        return cast(ArrayTy)wanted || cast(VectorTy)wanted && tupleFields(wanted,env);
+    }
+
+    private string sizedVectorAs(Expression e, Expression expected, Env env, string delegate(string) use) {
         auto vec = cast(VectorTy)e.type;
-        if (!array || !vec) return null;
+        if (!vec || !acceptsRow(expected,env)) return null;
         return sizedVector(e, env, (string v, Env after) =>
-            use(coerceValue(v, arrayTy(vec.next), array, after)));
+            use(coerceValue(v, arrayTy(vec.next), expected, after)));
     }
 
     // A slice of a fixed vector can have a runtime-dependent length. A
