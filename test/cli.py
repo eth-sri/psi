@@ -140,6 +140,12 @@ def check():
     assert "real numbers" in run("--expectation", marginal, error=True)
     assert "unknown option" in run("--dp", mean, error=True)
     with tempfile.TemporaryDirectory() as tmp:
+        # One more uniform draw checks that we keep the primitive
+        # while descending through nested interval guards.
+        sums = Path(tmp) / "gaussian-convolution.psi"
+        sums.write_text("def main() ⇒ " + "uniform(0,1)+" * 4 + "gauss(0,1);", encoding="utf-8")
+        check_gaussian_cdf(sums, 0, 4, 1, lambda x: sum(
+            (-1)**k * math.comb(4, k) * max(x - k, 0)**3 for k in range(5)) / 6)
         proof = Path(tmp) / "Marginal.lean"
         assert run("--lean-qsym", proof, marginal) == run("--outcomes", marginal)
         assert proof.stat().st_size and "theorem" in proof.read_text(encoding="utf-8")
