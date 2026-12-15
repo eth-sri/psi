@@ -229,25 +229,56 @@ def studentT (degrees : Option ℝ) : Checked ℝ :=
   assign (Value.le preludeZero ν) fun valid =>
     check (some valid) <| draw ⟨addValue (continuousDraw density) (singularAtom ν (realInt 0))⟩
 
-private def gammaPower (shape x : Option ℝ) :=
+private def shapePower (shape x : Option ℝ) :=
   Functions.powerR.apply x (realInt (-1) +ᵣ shape)
 
 private def gammaNormalizer (shape : Option ℝ) (exponent : Option ℝ → Option ℝ) :=
   Value.inv (massValue (continuousDraw fun x => onHalfLine (some x)
-    (gammaPower shape (some x) *ᵣ Value.inv (expPower (exponent (some x))))))
+    (shapePower shape (some x) *ᵣ Value.inv (expPower (exponent (some x))))))
 
-private def withGamma (input : Option (Fields 2 ℝ)) (k : Program ℝ → Checked α) : Checked α :=
+private def checkedShapes (input : Option (Fields 2 ℝ))
+    (lower : Option ℝ → Option ℝ → Option Bool)
+    (k : Option ℝ → Option ℝ → Checked α) : Checked α :=
   assign input fun args =>
   let a := fieldAt (some args) 0
   let b := fieldAt (some args) 1
   let valid := assign (Value.le preludeZero a) fun ha =>
-    assign (Value.lt preludeZero b) fun hb => ok (Value.and (some ha) (some hb))
+    assign (lower preludeZero b) fun hb => ok (Value.and (some ha) (some hb))
+  sampleChecked valid fun h => check (some h) (k a b)
+
+/-- The beta prelude uses both endpoint atoms when both shapes vanish,
+    each with weight one half. The density and its normalizer share the
+    support and powers. All powers stay inside their original masks. -/
+private def withBeta (input : Option (Fields 2 ℝ)) (k : Program ℝ → Checked α) : Checked α :=
+  checkedShapes input Value.le fun a b =>
+  let support := fun x body =>
+    Value.mask (Value.le (realInt (-1) +ᵣ x) (realInt 0)) (onHalfLine x body)
+  let kernel := fun x => shapePower b (negR x +ᵣ realInt 1) *ᵣ shapePower a x
+  let ha := nonzeroR a
+  let hb := nonzeroR b
+  let positive := fun (body : Option ℝ) => Value.mask ha (Value.mask hb body)
+  let density := continuousDraw fun x => support (some x) (positive (kernel (some x)))
+  let integral := massValue (continuousDraw fun x => support (some x) (kernel (some x)))
+  let normalizer := Value.mask (Value.not ha) (Value.mask (Value.not hb) half) +ᵣ
+    Value.mask (Value.not ha) (Value.mask hb (realInt 1)) +ᵣ
+    Value.mask ha (Value.mask (Value.not hb) (realInt 1)) +ᵣ
+    positive (Value.inv integral)
+  let law := addValue (addValue density (singularAtom a (realInt 0))) (singularAtom b (realInt 1))
+  k ⟨weightValue (some fun _ => normalizer) law⟩
+
+def beta (a b : Option ℝ) : Checked ℝ :=
+  withBeta (fields 2 [a, b]) draw
+
+def betaLaw (args : Option (Fields 2 ℝ)) : Checked (Law ℝ) :=
+  withBeta args fun d => inferLaw fun _ => draw d
+
+private def withGamma (input : Option (Fields 2 ℝ)) (k : Program ℝ → Checked α) : Checked α :=
+  checkedShapes input Value.lt fun a b =>
   let density := continuousDraw fun x => onHalfLine (some x) <|
-    Value.mask (nonzeroR a) (gammaPower a (some x) *ᵣ Value.inv (expPower (some x *ᵣ b)))
+    Value.mask (nonzeroR a) (shapePower a (some x) *ᵣ Value.inv (expPower (some x *ᵣ b)))
   let normalizer := Value.mask (Value.not (nonzeroR a)) (realInt 1) +ᵣ
     Value.mask (nonzeroR a) (gammaNormalizer a (mulR b))
-  sampleChecked valid fun h => check (some h) <|
-    k ⟨weightValue (some fun _ => normalizer) (addValue density (singularAtom a (realInt 0)))⟩
+  k ⟨weightValue (some fun _ => normalizer) (addValue density (singularAtom a (realInt 0)))⟩
 
 def gamma (shape rate : Option ℝ) : Checked ℝ :=
   withGamma (fields 2 [shape, rate]) draw
@@ -266,7 +297,7 @@ def chiSquared (degrees : Option ℝ) : Checked ℝ :=
     sampleChecked (isIntegral k) fun integral => ok (Value.and (some nonnegative) (some integral))
   let shape := half *ᵣ k
   sampleChecked valid fun h => check (some h) <| positiveDraw k fun x =>
-    gammaPower shape x *ᵣ gammaNormalizer shape id *ᵣ
+    shapePower shape x *ᵣ gammaNormalizer shape id *ᵣ
       Value.inv (Functions.powerR.apply (realInt 2) shape) *ᵣ Value.inv (expPower (half *ᵣ x))
 
 end

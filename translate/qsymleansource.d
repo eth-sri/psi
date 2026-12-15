@@ -660,12 +660,12 @@ private final class SourceWriter {
             return read(c.arg,env,resultType,(v)=>infer ~ "fun _ => applyClosure " ~ paren(v) ~ " (some ())");
         }
         if(op=="Flip" || op=="Bernoulli" || op=="Geometric" || op=="Gauss" ||
-           op=="Gamma" || op=="Exponential" || op=="Laplace") {
-            continuous |= op=="Gauss" || op=="Gamma" || op=="Exponential" || op=="Laplace";
+           op=="Gamma" || op=="Beta" || op=="Exponential" || op=="Laplace") {
+            continuous |= op=="Gauss" || op=="Gamma" || op=="Beta" || op=="Exponential" || op=="Laplace";
             auto arrow=cast(FunTy)c.e.type;
             if(!arrow) throw unsupported(c);
             auto name=op=="Geometric"?"geometricLaw":op=="Gauss"?"gaussLaw":
-                op=="Gamma"?"gammaLaw":op=="Exponential"?"exponentialLaw":op=="Laplace"?"laplaceLaw":"flipLaw";
+                op=="Gamma"?"gammaLaw":op=="Beta"?"betaLaw":op=="Exponential"?"exponentialLaw":op=="Laplace"?"laplaceLaw":"flipLaw";
             return argument(c.arg,arrow.dom,env,resultType,(v)=>name ~ " " ~ paren(v));
         }
         if(op!="sample" && op!="errorPr" && op!="expectation") return null;
@@ -791,7 +791,7 @@ private final class SourceWriter {
             if(name=="log" && checked)
                 return argument(c.arg,ℝ(),env,resultType,(v)=>"checkedLog " ~ paren(v));
             if(name=="binomial" || name=="negBinomial" || name=="uniformInt" || name=="geometric" || name=="poisson" ||
-               name=="gamma" || name=="cauchy" ||
+               name=="gamma" || name=="beta" || name=="cauchy" ||
                name=="chiSquared" || name=="rayleigh" || name=="studentT") {
                 if(!checked) throw unsupported(c);
                 continuous |= name!="binomial" && name!="negBinomial" && name!="uniformInt" && name!="geometric" && name!="poisson";
