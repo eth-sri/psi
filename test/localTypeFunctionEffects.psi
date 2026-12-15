@@ -1,0 +1,10 @@
+// The type function uses its argument twice. It is evaluated once, before the call.
+def Vec(n:ℕ)⇒ℕ^(n+n);
+def width():ℕ {
+    assert(flip(1/2));
+    return 2;
+}
+def main(){
+    T:=Vec(width());
+    return 3; // expected: 1/2·δ(3)[r]
+}

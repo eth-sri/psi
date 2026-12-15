@@ -408,12 +408,23 @@ mixin template QStatements(){
 			return bindPattern(lhs,v,rhs.type,changes,updated,
 				next);
 		}
-		// A type constant has no run-time effects. Bind its static spelling in
-		// the environment for generic applications instead of materializing a
-		// qsym distribution over types.
-		if(cast(Identifier)lhs) if(auto t=staticTypeValue(rhs))
-			return assign(typeName(unfoldTypeVariables(t),env),env);
-		if(cast(Identifier)lhs) if(auto vector=storeSizedVector(rhs,env,&assign)) return vector;
+		if(cast(Identifier)lhs){
+			// Bind a type in the lexical environment, without constructing
+			// a distribution over types. Static aliases have no effects.
+			if(auto t=staticTypeValue(rhs)) return assign(typeName(unfoldTypeVariables(t),env),env);
+			if(cast(TypeTy)rhs.type){
+				auto type=withoutForwarding(rhs);
+				// The checker unfolds a type function only on safe arguments,
+				// e.g. the witness it introduced for the draw in Vec(roll()).
+				if(cast(CallExp)type) type=type.eval();
+				// Evaluate a non-static length once, even for an unused alias.
+				if(auto v=cast(VectorTy)type)
+					return stateValue(v.num,env,(string n,Env after)=>
+						assign("("~typeName(unfoldTypeVariables(v.next.eval()),env)~")^("~
+							coerceValue(n,v.num.type,ℕt(),after)~")",after));
+			}
+			if(auto vector=storeSizedVector(rhs,env,&assign)) return vector;
+		}
 		if(auto generic=selectGeneric(rhs,env,&assign)) return generic;
 		return stateValue(rhs,env,&assign);
 	}

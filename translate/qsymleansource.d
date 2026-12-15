@@ -1335,11 +1335,28 @@ private final class SourceWriter {
             if(def) inner[d]=openLocals(name,def.witnesses,def.opened,inner);
             else if(auto assignment=cast(AssignExp)a)
                 inner[d]=openLocals(name,assignment.witnesses,assignment.opened,inner);
+            auto aliasType=staticTypeValue(rhs);
+            if(!aliasType && cast(TypeTy)rhs.type) {
+                auto type=withoutForwarding(rhs);
+                if(cast(CallExp)type) type=type.eval();
+                if(auto v=cast(VectorTy)type) {
+                    // The family is a Lean type. Its index is a PSI computation.
+                    auto element=carrier(unfoldTypeVariables(v.next.eval()));
+                    auto n=fresh();
+                    auto saved=typeBinders;
+                    typeBinders=saved.dup;
+                    scope(exit) typeBinders=saved;
+                    typeBinders[d]=name;
+                    auto rest="let " ~ name ~ " := Fields " ~ n ~ " " ~ element ~ "\n" ~ next(inner);
+                    return argument(v.num,ℕt(),env,resultType,(length)=>
+                        "assign " ~ paren(length) ~ " fun " ~ n ~ " =>\n" ~ rest);
+                }
+            }
             auto rest=next(inner);
             if(auto arrow=cast(FunTy)rhs.type) if(arrow.isSquare)
                 return bindTypeFunction(rhs,env,resultType,name,rest);
-            if(auto type=staticTypeValue(rhs)) {
-                auto t=unfoldTypeVariables(type);
+            if(aliasType) {
+                auto t=unfoldTypeVariables(aliasType);
                 string ty;
                 if(auto v=cast(VectorTy)t)
                     ty="Option.map (fun n => Fields n " ~ carrier(v.next) ~ ") " ~ paren(witnessValue(v.num,env));

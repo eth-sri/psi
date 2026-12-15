@@ -1,0 +1,11 @@
+// Forming a type evaluates its length. Copying the type does not repeat the draw.
+def width():ℕ {
+    assert(flip(1/2));
+    return if flip(1/2) then 1 else 2;
+}
+
+def main(){
+    T:=ℕ^width();
+    U:=T;
+    return 4; // expected: 1/2·δ(4)[r]
+}
