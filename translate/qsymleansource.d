@@ -378,7 +378,24 @@ private final class SourceWriter {
         return castValue(v,from,to);
     }
 
+    // A statically in-bounds index into an already evaluated product
+    // projects a value. Only the receiver, if effectful, needs a draw.
+    size_t fieldIndex(IndexExp i) {
+        import std.conv : to;
+        auto fields=i.e.type.isTupleTy;
+        if(!fields || !cast(LiteralExp)i.a) return size_t.max;
+        auto k=i.a.asIntegerConstant();
+        if(!k || k.get()<0 || k.get()>=fields.length) return size_t.max;
+        return k.get().to!size_t;
+    }
     string value(Expression e,Locals env) {
+        if(auto i=cast(IndexExp)e) {
+            auto j=fieldIndex(i);
+            if(j!=size_t.max) if(auto v=atomic(i.e,env)) {
+                auto fields=i.e.type.isTupleTy;
+                return widenValue(projection(fields,v,j),fields[j],i.type);
+            }
+        }
         if(auto c=cast(CallExp)e) {
             if(auto summary=c in summaries) {
                 if(atomic(c.arg,env)) return *summary;
@@ -394,7 +411,7 @@ private final class SourceWriter {
             foreach(i,x;fields) {
                 auto v=atomic(x,env);
                 if(!v) return null;
-                items~=castValue(v,x.type,t[i]);
+                items~=widenValue(v,x.type,t[i]);
             }
             return product(t,items);
         }
@@ -432,7 +449,7 @@ private final class SourceWriter {
             if(i==items.length) return point(product(fields,values));
             visit();
             return read(items[i],env,e.type,(v){
-                values~=castValue(v,items[i].type,fields[i]);
+                values~=widenValue(v,items[i].type,fields[i]);
                 return collect(i+1);
             });
         }
@@ -735,7 +752,6 @@ private final class SourceWriter {
         if(auto t=cast(TupleExp)e) return literal(t,t.e,env);
         if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
         if(auto i=cast(IndexExp)e) {
-            import std.conv : to;
             auto fields=i.e.type.isTupleTy;
             if(!fields && checked && (cast(VectorTy)i.e.type || cast(ArrayTy)i.e.type)) {
                 unions=true;
@@ -752,10 +768,8 @@ private final class SourceWriter {
                 return read(i.e,env,resultType,(xs)=>read(i.a,env,resultType,(index)=>
                     op ~ paren(xs) ~ " " ~ paren(castValue(index,i.a.type,signed?ℤt():ℕt()))));
             }
-            auto k=i.a.asIntegerConstant();
-            if(!fields || !cast(LiteralExp)i.a || !k || k.get()<0 || k.get()>=fields.length)
-                throw unsupported(i);
-            auto j=k.get().to!size_t;
+            auto j=fieldIndex(i);
+            if(j==size_t.max) throw unsupported(i);
             return read(i.e,env,resultType,(v)=>point(castValue(projection(fields,v,j),fields[j],resultType)));
         }
         if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning) {
