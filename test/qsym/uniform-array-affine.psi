@@ -3,3 +3,6 @@ def main(){
     for i in [0..2){ xs[i] = uniform(-1,2); }
     return xs[0]+xs[0]-xs[1]; // expected: ([-4≤r∧r≤5]·(1/18·(r+4))+[-1≤r∧r≤5]·(-1/18·(r+1))+[2≤r∧r≤5]·(-1/18·(r-2)))·λ[r]
 }
+
+// qsym expectation: 1/2
+// qsym success: Λ(r:ℝ). ([-4≤r∧r≤5]·(1/18·(r+4))+[-1≤r∧r≤5]·(-1/18·(r+1))+[2≤r∧r≤5]·(-1/18·(r-2)))·λ[r]
