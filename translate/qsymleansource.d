@@ -88,7 +88,9 @@ private final class SourceWriter {
     string[FunctionDef] functions;
     string[Declaration] globals;
     Locals typeBinders;
-    bool[FunctionDef] callsSelf;
+    bool[FunctionDef] callsSelf, scoped;
+    string[FunctionDef] backEdges;
+    FunctionDef[] active;
     FunctionDef current;
     uint serial;
     uint budget = 4096;
@@ -611,17 +613,34 @@ private final class SourceWriter {
         if(auto f=fd in functions) {
             callee=*f;
             if(callee=="self") {
-                if(fd !is current) throw unsupported(c);
+                if(fd !is current) {
+                    // A helper in a mutual cycle closes over an enclosing
+                    // fixed point. Keep the path back to that point local.
+                    foreach_reverse(frame;active) {
+                        if(frame is fd) {
+                            callsSelf[fd]=true;
+                            if(fd !in backEdges) backEdges[fd]=local(fd.getName,text("recur",active.length));
+                            return backEdges[fd];
+                        }
+                        scoped[frame]=true;
+                    }
+                    throw unsupported(c);
+                }
                 callsSelf[fd]=true;
             }
         } else {
             if(fd.capturedDecls.length || fd.context) throw unsupported(c);
             auto body=functionBody(fd);
             callee=local(fd.getName,"call");
-            functions[fd]=callee;
             auto arrow=fd.params.length?carrier(fd.ftype.dom) ~ " → ":"";
-            helpers~=callee ~ " : " ~ arrow ~ (checked?"Checked ":"Program ") ~
-                carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
+            auto definition=callee ~ " : " ~ arrow ~ (checked?"Checked ":"Program ") ~
+                carrier(fd.ret) ~ " :=\n  " ~ indent(body);
+            if(scoped.remove(fd)) {
+                functions.remove(fd);
+                return paren("\n  " ~ indent("let " ~ definition ~ "\n" ~ callee));
+            }
+            functions[fd]=callee;
+            helpers~=definition ~ "\n\n";
         }
         return callee;
     }
@@ -1321,6 +1340,8 @@ private final class SourceWriter {
         auto previous=current;
         current=fd;
         scope(exit) current=previous;
+        active~=fd;
+        scope(exit) active=active[0..$-1];
         functions[fd]="self";
         Locals initial=captures.dup;
         string[] names;
@@ -1350,6 +1371,9 @@ private final class SourceWriter {
         if(!body) body=queryScope(seq,initial,fd.ret,&finish);
         bool rec=callsSelf.get(fd,false);
         recursive|=rec;
+        if(auto back=fd in backEdges) body="let " ~ *back ~ " := self\n" ~ body;
+        backEdges.remove(fd);
+        callsSelf.remove(fd);
         if(!names.length) return rec?"recursive fun self =>\n  " ~ indent(body):body;
         auto name=fd.isTuple?fresh():names[0];
         if(fd.isTuple) body=unpackFields(fd.ftype.dom,name,names) ~ body;

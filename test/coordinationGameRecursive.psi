@@ -1,5 +1,5 @@
-// skipped
-// TODO: make fast with --dp when sampling before the recursive calls.
+// All 17 decisions agree on either false or true. The two weights
+// before normalization are (2/5)^17 and (3/5)^17.
 
 def bob(depth):ℝ{
 	if depth == 0 { return flip(0.6); }
@@ -17,5 +17,5 @@ def alice(depth):ℝ{
 depth := 8;
 
 def main(){
-	return bob(depth);
+	return bob(depth); // expected: 131072/129271235·δ(0)[r]+129140163/129271235·δ(1)[r]
 }
