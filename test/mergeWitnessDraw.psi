@@ -1,0 +1,15 @@
+// Returning the length alongside both entries detects a resampled witness.
+def view[n:ℕ](a:ℕ^n,b:ℕ^n) ⇒ (n,a[0],b[0]);
+def f(c:𝔹){
+    if c {
+        m:=if flip(1/2) then 3 else 4;
+        x:=vector(m,m);
+        y:=vector(m,m+1);
+    } else {
+        k:=2;
+        x:=vector(k,2:ℕ);
+        y:=vector(k,3:ℕ);
+    }
+    return view(x,y);
+}
+def main() ⇒ f(flip(1/2)); // expected: 1/2·δ(2)[r₁]·δ(2)[r₂]·δ(3)[r₃]+1/4·δ(4)[r₁]·δ(4)[r₂]·δ(5)[r₃]+1/4·δ(3)[r₁]·δ(3)[r₂]·δ(4)[r₃]

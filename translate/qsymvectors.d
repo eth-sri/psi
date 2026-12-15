@@ -123,7 +123,9 @@ mixin template QVectors() {
     // source-resolved consumer can use the canonical array ABI for exactly
     // those parameters, retaining the ordinary qsym ABI for its other values.
     private struct SliceConsumer {
-        string self, size, rank;
+        string self;
+        string[] sizes;
+        string rank;
         bool decreasing, arrayResult;
         bool[] stored;
         string[] captures;
@@ -139,9 +141,17 @@ mixin template QVectors() {
         auto closure = sourceClosure(dimensioned ? square.e : call.e, env);
         auto outer = closure.function_;
         auto fd = outer;
+        Expression[] dimensions;
         if (dimensioned) {
-            if (!outer || !outer.isSquare || outer.params.length != 1 || isNumericTy(outer.params[0].vtype) != NumericType.ℕt ||
+            if (!outer || !outer.isSquare || !outer.params.length ||
                 !outer.body_ || outer.body_.s.length != 1) return null;
+            foreach (p; outer.params) if (isNumericTy(p.vtype) != NumericType.ℕt) return null;
+            if (outer.params.length == 1) dimensions = [square.arg];
+            else {
+                auto supplied = cast(TupleExp)square.arg;
+                if (!supplied || supplied.e.length != outer.params.length) return null;
+                dimensions = supplied.e;
+            }
             auto ret = cast(ReturnExp)outer.body_.s[0];
             auto lambda = ret ? cast(LambdaExp)ret.e : null;
             if (!lambda) return null;
@@ -194,6 +204,20 @@ mixin template QVectors() {
         }
         Expression[] carriers;
         auto projected = arrayResult ? vectorStorage(fd.ret) : fd.ret;
+        // Preserve the same row representation when a function returns a
+        // tuple of vectors indexed by an implicit witness. A separate,
+        // fixed dimension in the same tuple keeps its native vector type.
+        if (dimensioned && !arrayResult && projected.hasAnyFreeVar(outer.ftype.names)) {
+            import ast.expression : Id;
+            import ast.type : isUnionWitness;
+            Id[] hidden;
+            foreach (j, dim; dimensions) foreach (id; dim.freeIdentifiers)
+                if (id.meaning && isUnionWitness(id.meaning)) {
+                    hidden ~= outer.ftype.names[j];
+                    break;
+                }
+            if (hidden.length) projected = unionStorage(projected, hidden);
+        }
         bool varies = !projected.hasAnyFreeVar(outer.ftype.names);
         foreach (i, param; fd.params) {
             auto type = param.vtype;
@@ -210,7 +234,7 @@ mixin template QVectors() {
             return stateValue(e, entry, (string v, Env after) =>
                 next(coerceValue(v, e.type, carrier, after), after));
         }
-        string lower(string size, Env afterSize) {
+        string lower(string[] sizes, Env afterSize) {
             auto signature = cast(FunTy)call.e.type;
             auto argTypes = fd.isTuple ? tupleFields(signature.dom, env) : null;
             string apply(string fn, size_t i, string[] values, Env current) {
@@ -233,9 +257,9 @@ mixin template QVectors() {
                 auto valueType = typeName(vectorStorage(call.type), current);
                 return sequence(d, valueType, answerType, (string v) => yieldArray(v, current));
             }
-            string[] prefix = dimensioned && varies ? [size] : [];
+            string[] prefix = dimensioned && varies ? sizes : [];
             if (active) {
-                enforce(active.captures == captures && active.arrayResult == arrayResult && (varies || active.size == size),
+                enforce(active.captures == captures && active.arrayResult == arrayResult && (varies || active.sizes == sizes),
                         "recursive PSI slice consumer changes its captures or a native vector dimension");
                 if (active.decreasing)
                     active.decreasing = decreases(RankField(0, active.rank, false), dimensioned ? square.arg : call.arg, env);
@@ -245,9 +269,11 @@ mixin template QVectors() {
             auto inner = closure.captured.dup;
             auto packed = fresh(), self = fresh(), nativeSelf = fresh();
             auto count = args.length + prefix.length;
-            if (dimensioned) inner[outer.params[0]] = varies ? argAt(packed, 0, count) : size;
+            if (dimensioned) foreach (i, p; outer.params)
+                inner[p] = varies ? argAt(packed, i, count) : sizes[i];
             inner[fd] = nativeSelf;
-            string[] types = prefix.length ? ["ℕ"] : [];
+            string[] types;
+            foreach (_; prefix) types ~= "ℕ";
             foreach (i, param; fd.params) {
                 types ~= typeName(carriers[i], inner);
                 auto value = argAt(packed, i + prefix.length, count);
@@ -259,9 +285,9 @@ mixin template QVectors() {
                 auto saved = answerType;
                 answerType = result;
                 recursive[nativeSelf] = recursive[self] = false;
-                bool naturalRank = isNumericTy(outer.params[0].vtype) == NumericType.ℕt;
-                sliceConsumers[fd] = SliceConsumer(self, size, inner[outer.params[0]], varies && naturalRank,
-                                                  arrayResult, stored, captures);
+                // Decreasing-call staging needs a single natural-valued rank.
+                bool singleRank = varies && outer.params.length == 1 && isNumericTy(outer.params[0].vtype) == NumericType.ℕt;
+                sliceConsumers[fd] = SliceConsumer(self, sizes, inner[outer.params[0]], singleRank, arrayResult, stored, captures);
                 if (!dimensioned) projectedFunctions[nativeSelf] = fd;
                 scope(exit) {
                     projectedFunctions.remove(nativeSelf);
@@ -282,7 +308,12 @@ mixin template QVectors() {
             }
             return apply(fn, 0, prefix, afterSize);
         }
-        return dimensioned ? argument(square.arg, outer.params[0].vtype, env, &lower) : lower(null, env);
+        string bounds(size_t i, string[] values, Env env) {
+            if (i == dimensions.length) return lower(values, env);
+            return argument(dimensions[i], outer.params[i].vtype, env,
+                (string n, Env after) => bounds(i+1, values ~ n, after));
+        }
+        return bounds(0, null, env);
     }
 
     // A dependent producer can return a runtime row even when substitution

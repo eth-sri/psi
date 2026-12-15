@@ -1,0 +1,15 @@
+// Two rows have one length. Neither branch-local name is in scope at the call.
+def both[n:ℕ](a:ℕ^n,b:ℕ^n) ⇒ (a,b);
+def f(c:𝔹){
+    if c {
+        m:=2;
+        x:=vector(m,1:ℕ);
+        y:=vector(m,2:ℕ);
+    } else {
+        k:=3;
+        x:=vector(k,1:ℕ);
+        y:=vector(k,2:ℕ);
+    }
+    return both(x,y)[1].length;
+}
+def main() ⇒ f(flip(1/2)); // expected: 1/2·δ(3)[r]+1/2·δ(2)[r]
