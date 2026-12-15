@@ -73,7 +73,7 @@ struct Formats {
         import std.string : replace;
         auto normalize = entry.getName == "main" && !noNormalize;
         enum variable = "psiOutputAxis";
-        auto report = queryReport(a,result,markers,variable,expectation && !rawError,rawError,normalize);
+        auto report = queryReport(a,result,markers,variable,expectation && !rawError,rawError,normalize,&syntax,markers);
         auto names = entry.retNames;
         string[] inputs;
         foreach (p; entry.params) inputs ~= p.getName;
@@ -82,7 +82,7 @@ struct Formats {
         Term threshold;
         if (!rawError && !expectation) {
             enforce(names.length == 1 && !report.law.coordinates.length &&
-                    report.relation != "NestedNormalized", "external output requires a univariate scalar law");
+                    !report.relation.startsWith("View"), "external output requires a univariate scalar law");
             // The PSI checker appends primes to disambiguate return names.
             // Use a portable numbered suffix when a parameter owns the stem.
             while (axis.length && axis[$-1] == '\'') axis = axis[0..$-1];

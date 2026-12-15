@@ -23,7 +23,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(!presentation && success)
         report=unnormalizedReport(arena,result);
     else if(!presentation)
-        report=queryReport(arena,result,checked,axis,expectation,errorOnly,normalize,&syntax);
+        report=queryReport(arena,result,checked,axis,expectation,errorOnly,normalize,&syntax,checked);
     auto law=report.law;
     auto available=report.available;
     bool failure=law.error.length && law.error!="0";
