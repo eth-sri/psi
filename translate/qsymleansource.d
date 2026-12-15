@@ -1276,13 +1276,14 @@ private final class SourceWriter {
         if(auto set=cast(AssignExp)e) if(auto index=cast(IndexExp)set.e1)
             if(checked && !set.witnesses.length) {
                 auto id=cast(Identifier)index.e;
-                auto row=cast(ArrayTy)index.e.type;
+                auto row=rowElement(shape(index.e.type));
                 if(!id || !row) throw unsupported(index);
                 auto old=lookup(id.meaning,env);
                 auto dest=id.meaning;
                 foreach(change;set.replacements)
                     if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
-                if(!old || !isEqual(typeForDecl(dest),row,null)) throw unsupported(index);
+                auto item=rowElement(shape(typeForDecl(dest)));
+                if(!old || !item || !isEqual(item,row,null)) throw unsupported(index);
                 unions=true;
                 auto inner=env.dup;
                 auto name=local(id.name);
@@ -1292,7 +1293,7 @@ private final class SourceWriter {
                 auto op=signed?"writeRowZ ":"writeRow ";
                 return read(set.e2,env,resultType,(v)=>read(index.a,env,resultType,(i)=>
                     op ~ old ~ " " ~ paren(castValue(i,index.a.type,signed?ℤt():ℕt())) ~ " " ~
-                    paren(widenValue(v,set.e2.type,row.next)) ~ " fun " ~ name ~ " =>\n" ~ next(inner)));
+                    paren(widenValue(v,set.e2.type,row)) ~ " fun " ~ name ~ " =>\n" ~ next(inner)));
             }
         auto def=cast(DefineExp)e;
         auto a=cast(AAssignExp)e;

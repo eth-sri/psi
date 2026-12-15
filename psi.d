@@ -39,9 +39,26 @@ private void checkClosed(ref FunctionSyntax syntax){
 		throw new Exception("unbound function in qsym translation: "~syntax.functions[0].name);
 }
 
+// A length field can be replaced with its opened witness by the checker.
+// Hide generated binder names without guessing from a user variable's spelling.
+private void nameResults(FunctionDef entry){
+	import ast.type : isUnionWitness;
+	import ast.semantic_ : finalizeRetNames;
+	if(!entry.body_) return;
+	bool changed;
+	foreach(e;entry.body_.subexpressions) if(auto id=cast(Identifier)e)
+		if(id.meaning && isUnionWitness(id.meaning))
+			foreach(ref name;entry.retNames) if(name==id.name){
+				name="length";
+				changed=true;
+			}
+	if(changed) finalizeRetNames(entry);
+}
+
 private void output(FunctionDef entry, string path, ref Command cmd){
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
 		"--success and --error-mass require a nullary entry function");
+	nameResults(entry);
 	auto compiler=new Translator;
 	// Source certificates start at the whole law. Its unnormalized error
 	// observation is the same projection as the standalone scalar query.

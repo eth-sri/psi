@@ -132,7 +132,7 @@ final class Translator {
         if (staticNatural(e, env, size)) return text(size);
         if (auto n = e.asIntegerConstant(true)) return text(n.get());
         if (auto id = cast(Identifier)e) {
-            if (auto value = id.meaning in env) return *value;
+            if (auto value = splitValue(id.meaning, env)) return value;
         }
         if (auto len = cast(FieldExp)e)
             if (!len.f.meaning && len.f.name == "length" && rowType(len.e.type))
