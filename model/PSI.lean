@@ -46,6 +46,22 @@ def sampleReal (d : Program α) (rest : α → Program ℝ) : Program ℝ :=
 def assign (x : Option α) (rest : α → Program β) : Program β :=
   ⟨x.bind fun v => (rest v).run⟩
 
+/-- A PSI function captures its lexical environment. Forming the closure
+    is a value operation. Each application evaluates its argument once
+    and only then runs the probabilistic body. -/
+abbrev Closure (α β : Type) := α → Option (D β)
+abbrev CheckedClosure (α β : Type) := Closure α (D β)
+
+def closure (body : α → Program β) : Option (Closure α β) :=
+  some fun x => (body x).run
+
+def applyClosure (f : Option (Closure α β)) (x : Option α) : Program β :=
+  ⟨f.bind fun g => x.bind g⟩
+
+/-- No successful continuation can receive a value of the empty type.
+    The call producing it can still fail or reject in the surrounding program. -/
+def fromEmpty (x : Option Empty) : Option α := x.bind fun _ => none
+
 /-- The expression of a strict local binding, also used for implicit
     temporaries introduced by the type checker. -/
 def evaluated (x : Option α) : Program α := assign x fun v => ret (some v)
@@ -76,11 +92,13 @@ def literalReal (q : ℚ) : ℝ := if q.den = 1 then (q.num : ℝ) else (q : ℝ
 
 /-- A Bernoulli trial, including both endpoints. Keep the zero-weight branch,
     since a subsequent partial operation can observe its definedness. -/
-def flip (q : ℚ) (_valid : 0 ≤ q ∧ q ≤ 1 := by decide) : Program Bool :=
-  let p := literalReal q
+private def coin (p : ℝ) : Program Bool :=
   let negative := ((-1 : ℤ) : ℝ) * p
   ⟨some (.add (.scale (((1 : ℤ) : ℝ) + negative) (.dirac false))
               (.scale p (.dirac true)))⟩
+
+def flip (q : ℚ) (_valid : 0 ≤ q ∧ q ≤ 1 := by decide) : Program Bool :=
+  coin (literalReal q)
 
 /-- Checked PSI uses a second layer of outcomes. A Dirac marker represents a
     return, an empty marker represents a fault, and no marker represents rejection. -/
@@ -128,18 +146,58 @@ def eqZ (x y : Option ℤ) := Value.not (nonzeroZ (subZ x y))
 def eqQ (x y : Option ℚ) := Value.not (nonzeroQ (subQ x y))
 def eqR (x y : Option ℝ) := Value.not (nonzeroR (subR x y))
 
-/-- A run-time probability is evaluated once. The checked prelude asserts
-    both bounds before sampling, even if the caller discards the bit. -/
-def coin (p : Option ℝ) : Program Bool :=
-  ⟨addValue (scaleValue (subR (some ((1 : ℤ) : ℝ)) p) (diracValue (some false)))
-    (scaleValue p (diracValue (some true)))⟩
+/-- A first-class PSI distribution carries both successful values and
+    assertion failures. Rejection has no mass. Inference normalizes *all*
+    the outcomes of one invocation, failing if the invocation has zero mass. -/
+abbrev Law (α : Type) := D (D α)
 
-def checkedFlip (probability : Option ℝ) : Checked Bool :=
-  assign probability fun p =>
-  let valid := assign (Value.le (realOfNat (bit (some false))) (some p)) fun lower =>
-    assign (Value.le (some p) (realOfNat (bit (some true)))) fun upper =>
-    ok (Value.and (some lower) (some upper))
-  sampleChecked valid fun accepted => check (some accepted) (draw (coin (some p)))
+def inferLaw (callback : Unit → Checked α) : Checked (Law α) :=
+  assign (callback ()).run fun d =>
+  assign (massValue (some d)) fun z =>
+  check (nonzeroR (some z)) <|
+    ok (scaleValue (divR (some ((1 : ℤ) : ℝ)) (some z)) (some d))
+
+/-- As a first-class prelude value, infer is polymorphic in the result of
+    its callback. A random choice of such functions precedes instantiation. -/
+def inferFunction (α : Type) (f : CheckedClosure Unit α) : Checked (Law α) :=
+  inferLaw fun _ => applyClosure (some f) (some ())
+
+def selectFunction {φ : Type u} (condition : Option Bool) (yes no : φ)
+    (use : φ → Program α) : Program α :=
+  branch condition (use yes) (use no)
+
+def errorPr (d : Option (Law α)) : Option ℝ :=
+  massValue (weightValue (some fun marker =>
+    bitReal (Value.not (nonzeroR (massValue (some marker))))) d)
+
+/-- Sampling first reproduces the error probability of the law. In the
+    other branch we draw from its conditional distribution of successes. -/
+def sampleLawWith (project : Checked α → Program α) (law : Option (Law α)) : Checked α :=
+  assign law fun d =>
+  assign (errorPr (some d)) fun p =>
+  let success := subR (some ((1 : ℤ) : ℝ)) (some p)
+  let test := addValue (scaleValue success (diracValue (some true)))
+                       (scaleValue (some p) (diracValue (some false)))
+  sampleChecked (draw ⟨test⟩) fun valid =>
+    check (some valid) <| draw ⟨scaleValue (divR (some ((1 : ℤ) : ℝ)) success)
+      (project ⟨some d⟩).run⟩
+
+def sampleLaw (d : Option (Law α)) : Checked α := sampleLawWith successes d
+def sampleLawReal (d : Option (Law ℝ)) : Checked ℝ := sampleLawWith successesReal d
+
+/-- Widening a law casts its successful values while preserving failures. -/
+def mapLaw (d : Option (Law α)) (f : Option α → Option β) : Option (Law β) :=
+  d.bind fun m => (sampleChecked ⟨some m⟩ fun v => ok (f (some v))).run
+
+/-- The prelude expectation of a first-class distribution is conditioned
+    on success. It is undefined as a PSI result when every outcome fails. -/
+def expectationLaw (law : Option (Law ℝ)) : Checked ℝ :=
+  assign law fun d =>
+  assign (errorPr (some d)) fun p =>
+  assign (nonzeroR (subR (some p) (realOfNat (bit (some true))))) fun valid =>
+  check (some valid) <|
+    let values := (successesReal ⟨some d⟩).run
+    ok (divR (massValue (weightValue (some some) values)) (subR (some ((1 : ℤ) : ℝ)) (some p)))
 
 /-- The real logarithm in the checked prelude first asserts strict
     positivity and then evaluates the primitive on its admissible domain. -/
@@ -159,17 +217,35 @@ def poisson (rate : Option ℝ) : Checked ℕ :=
     let factorial := Functions.gammaR.apply (realOfNat (addN (some 1) (some n)))
     scaleValue (divR numerator factorial) (diracValue (some n)))⟩
 
-/-- Number of failures before the first success. The checked prelude
-    evaluates its probability once and requires 0 < p ≤ 1. -/
-def geometric (probability : Option ℝ) : Checked ℕ :=
+/-- Check an input probability once before constructing its sampler or
+    its first-class law. For an upper-case Geometric, p = 0 is a valid
+    parameter but the resulting law has zero mass, so inference fails. -/
+private def withProbability (lower : Option ℝ → Option ℝ → Option Bool)
+    (probability : Option ℝ) (k : ℝ → Checked α) : Checked α :=
   assign probability fun p =>
-  let valid := assign (Value.lt (realOfNat (bit (some false))) (some p)) fun positive =>
+  let valid := assign (lower (realOfNat (bit (some false))) (some p)) fun positive =>
     assign (Value.le (some p) (realOfNat (bit (some true)))) fun bounded =>
     ok (Value.and (some positive) (some bounded))
-  sampleChecked valid fun accepted => check (some accepted) <|
-    draw ⟨sumNatValue (some fun n =>
-      let failure := subR (some ((1 : ℤ) : ℝ)) (some p)
-      scaleValue (mulR (some p) (Functions.powRN.apply failure (some n))) (diracValue (some n)))⟩
+  sampleChecked valid fun accepted => check (some accepted) (k p)
+
+def uncheckedFlip (p : Option ℝ) : Program Bool := assign p coin
+
+def checkedFlip (p : Option ℝ) : Checked Bool :=
+  withProbability Value.le p fun x => draw (coin x)
+
+private def failureCount (p : ℝ) : Program ℕ :=
+  ⟨sumNatValue (some fun n =>
+    let failure := subR (some ((1 : ℤ) : ℝ)) (some p)
+    scaleValue (mulR (some p) (Functions.powRN.apply failure (some n))) (diracValue (some n)))⟩
+
+def geometric (probability : Option ℝ) : Checked ℕ :=
+  withProbability Value.lt probability fun p => draw (failureCount p)
+
+def geometricLaw (probability : Option ℝ) : Checked (Law ℕ) :=
+  withProbability Value.le probability fun p => inferLaw fun _ => draw (failureCount p)
+
+def flipLaw (probability : Option ℝ) : Checked (Law Bool) :=
+  withProbability Value.le probability fun p => inferLaw fun _ => draw (coin p)
 
 /-- The discrete uniform prelude evaluates the size of the interval, checks
     it is nonempty, then samples a counting measure restricted to that same
@@ -197,9 +273,20 @@ scoped infixl:70 " *ᵣ " => mulR
 
 /-- Terminal PSI queries integrate over the joint distribution at the query
     point. The outer computation still accounts for the paths reaching it. -/
+def normalizedLaw (d : Program α) : Option (D α) :=
+  d.run.bind fun m => scaleValue (divR (some ((1 : ℤ) : ℝ)) (massValue (some m))) (some m)
+
 def marginal (d : Program α) : Program (D α) :=
-  sample d fun _ => ret (d.run.bind fun m =>
-    scaleValue (Value.mul (some ((1 : ℤ) : ℝ)) (Value.inv (massValue (some m)))) (some m))
+  sample d fun _ => ret (normalizedLaw d)
+
+/-- A marginal normalizes the joint over visits, including any failures.
+    The continuation still evaluates the argument for its effects on the
+    current path. The result type of the prefix is polymorphic because
+    the argument and the surrounding function may have different types. -/
+def marginalAtChecked {α β : Type} (scope : ∀ σ : Type,
+    (Checked α → (Option (Law α) → Checked β) → Checked σ) → Checked σ) : Checked β :=
+  let joint := scope α fun argument _ => argument
+  scope β fun _ continueWith => continueWith (normalizedLaw joint)
 
 def mean (d : Program ℝ) : Option ℝ :=
   d.run.bind fun m =>

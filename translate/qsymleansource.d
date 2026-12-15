@@ -79,6 +79,8 @@ private string paren(string s) { return "(" ~ s ~ ")"; }
 private final class SourceWriter {
     import qsymleanunion : LeanUnions;
     mixin LeanUnions!();
+    import qsymleanobserve : LeanObservations;
+    mixin LeanObservations!();
 
     bool checked, continuous, recursive, countedLoop, ranges;
     string[] helpers;
@@ -139,6 +141,9 @@ private final class SourceWriter {
         if(auto id=cast(Identifier)t) if(auto name=lookup(id.meaning,typeBinders)) return name;
         if(cast(UnionTy)t || cast(ArrayTy)t || cast(VectorTy)t && !t.isTupleTy) return unionCarrier(t);
         if(t is unit) return "Unit";
+        if(cast(BottomTy)t) return "Empty";
+        if(auto arrow=cast(FunTy)t)
+            return paren((checked?"CheckedClosure ":"Closure ") ~ carrier(arrow.dom) ~ " " ~ carrier(arrow.cod));
         if(auto fields=t.isTupleTy) {
             auto a=cast(VectorTy)t;
             if(!fields.length && !a) return "Unit";
@@ -150,7 +155,7 @@ private final class SourceWriter {
         if(auto app=cast(CallExp)t) {
             import ast.semantic_ : isPreludeSymbol;
             if(app.isSquare && isPreludeSymbol(cast(Identifier)app.e)=="Distribution")
-                return "(Distribution.D " ~ carrier(app.arg) ~ ")";
+                return (checked?"(Law ":"(Distribution.D ") ~ carrier(app.arg) ~ ")";
         }
         switch(isNumericTy(t)) {
             case NumericType.Bool: return "Bool";
@@ -163,6 +168,23 @@ private final class SourceWriter {
     }
     string castValue(string v, Expression from, Expression to) {
         if (from is to || isEqual(from,to,null)) return v;
+        if(cast(BottomTy)from) return "fromEmpty " ~ paren(v);
+        if(checked) {
+            import ast.semantic_ : isPreludeSymbol;
+            auto a=cast(CallExp)from, b=cast(CallExp)to;
+            if(a && b && a.isSquare && b.isSquare &&
+               isPreludeSymbol(cast(Identifier)a.e)=="Distribution" &&
+               isPreludeSymbol(cast(Identifier)b.e)=="Distribution")
+                return "mapLaw " ~ paren(v) ~ " (fun x => " ~ widenValue("x",a.arg,b.arg) ~ ")";
+        }
+        if(auto a=cast(FunTy)from) if(auto b=cast(FunTy)to) {
+            auto arg=fresh(), result=fresh();
+            auto input=widenValue("some " ~ arg,b.dom,a.dom);
+            auto call="applyClosure " ~ paren(v) ~ " " ~ paren(input);
+            auto output=point(widenValue("some " ~ result,a.cod,b.cod));
+            return "closure fun " ~ paren(arg ~ " : " ~ carrier(b.dom)) ~ " =>\n  " ~
+                indent(sequence(call,result,output,b.cod));
+        }
         auto fields=from.isTupleTy, targets=to.isTupleTy;
         if(fields && targets && fields.length==targets.length && fields.length) {
             string[] values;
@@ -237,7 +259,28 @@ private final class SourceWriter {
         }
         throw unsupported(e);
     }
+    // Nullary PSI definitions use Unit as their explicit domain when
+    // passed as values. A literal lambda closes over the current locals.
+    string functionValue(Expression e, Locals env) {
+        FunctionDef fd;
+        string body;
+        if(auto lambda=cast(LambdaExp)e) {
+            fd=lambda.fd;
+            if(fd in functions) throw unsupported(e);
+            scope(exit) functions.remove(fd);
+            body=functionBody(fd,env,true);
+        } else if(auto id=cast(Identifier)e) {
+            if(!id.meaning || lookup(id.meaning,env)) return null;
+            fd=cast(FunctionDef)id.meaning.canonicalSource;
+            if(!fd || fd.isSquare || !fd.body_) return null;
+            body=functionName(fd,e);
+        } else return null;
+        return fd.params.length?body:"fun (_ : Unit) =>\n  " ~ indent(body);
+    }
+
     string atomic(Expression e, Locals env) {
+        if(cast(FunTy)e.type) if(auto f=functionValue(e,env))
+            return paren("closure " ~ paren(f) ~ " : Option " ~ carrier(e.type));
         if(auto h=cast(PlaceholderExp)e) {
             auto name=local(h.ident.name,"hole");
             holes[h.ident.name]=name;
@@ -288,6 +331,10 @@ private final class SourceWriter {
     }
 
     string value(Expression e,Locals env) {
+        if(auto c=cast(CallExp)e) if(isBuiltInCall(c)==BuiltIn.Marginal && atomic(c.arg,env)) {
+            if(auto summary=c in marginals) return *summary;
+            if(!checked && !env.length) return "normalizedLaw " ~ paren(program(c.arg,env,c.arg.type));
+        }
         // Widening an atomic value evaluates no further computation.
         // A narrowing annotation still needs its checked cast.
         if(auto a=cast(TypeAnnotationExp)e)
@@ -330,8 +377,9 @@ private final class SourceWriter {
     }
 
     string binary(ABinaryExp b,string x,string y) {
-        if(cast(AndExp)b) return "Value.and " ~ paren(x) ~ " " ~ paren(y);
-        if(cast(OrExp)b) return "Value.or " ~ paren(x) ~ " " ~ paren(y);
+        bool bits=b.e1.type is Bool() && b.e2.type is Bool();
+        if(cast(AndExp)b || bits && cast(BitAndExp)b) return "Value.and " ~ paren(x) ~ " " ~ paren(y);
+        if(cast(OrExp)b || bits && cast(BitOrExp)b) return "Value.or " ~ paren(x) ~ " " ~ paren(y);
         if(b.e1.type is Bool() && b.e2.type is Bool() && (cast(EqExp)b || cast(NeqExp)b)) {
             auto eq="Functions.eqB.apply " ~ paren(x) ~ " " ~ paren(y);
             return cast(EqExp)b?eq:"Value.not " ~ paren(eq);
@@ -375,7 +423,7 @@ private final class SourceWriter {
         }
         if(cast(PowExp)b && isNumericTy(b.e2.type)<=NumericType.ℕt)
             return "Functions.pow" ~ suffix ~ "N.apply " ~ left ~ " " ~ paren(castValue(y,b.e2.type,ℕt()));
-        if(cast(PowExp)b && t is ℝ() && b.e2.type is ℝ())
+        if(cast(PowExp)b && t is ℝ() && (b.e2.type is ℝ() || b.e2.type is ℚt()))
             return "Functions.powerR.apply " ~ left ~ " " ~ right;
         if((cast(AddExp)b || cast(MulExp)b) && (t is ℕt() || t is ℝ()))
             return left ~ (cast(AddExp)b?" +":" *") ~ (t is ℕt()?"ₙ ":"ᵣ ") ~ right;
@@ -396,16 +444,65 @@ private final class SourceWriter {
         return op ~ suffix ~ " " ~ left ~ " " ~ right;
     }
 
+    // A type abstraction is a Lean family, outside the value carrier
+    // of a single PSI call. Choose its binding once, before any uses at
+    // concrete argument types.
+    string typeFunction(Expression e, Locals env) {
+        import ast.semantic_ : isPreludeSymbol;
+        e=forwarded(e);
+        if(auto id=cast(Identifier)e) {
+            if(auto v=lookup(id.meaning,env)) return v;
+            if(checked && isPreludeSymbol(id)=="infer") return "inferFunction";
+        }
+        auto lambda=cast(LambdaExp)e;
+        auto outer=lambda?lambda.fd:null;
+        if(!outer || !outer.isSquare || !outer.body_ || outer.body_.s.length!=1) throw unsupported(e);
+        auto ret=cast(ReturnExp)outer.body_.s[0];
+        auto inner=ret?cast(LambdaExp)ret.e:null;
+        if(!inner || inner.fd.isSquare) throw unsupported(e);
+        auto saved=typeBinders;
+        typeBinders=saved.dup;
+        scope(exit) typeBinders=saved;
+        string args;
+        foreach(p;outer.params) {
+            if(!cast(TypeTy)p.vtype) throw unsupported(e);
+            auto binder=local(p.getName);
+            typeBinders[p]=binder;
+            if(p.name && p.name.meaning) typeBinders[p.name.meaning]=binder;
+            args~=" (" ~ binder ~ " : Type)";
+        }
+        return "fun" ~ args ~ " =>\n  " ~ indent(functionValue(inner,env));
+    }
+
+    string bindTypeFunction(Expression e,Locals env,Expression answer,string name,string rest) {
+        e=forwarded(e);
+        if(auto choice=cast(IteExp)e) {
+            string arm(CompoundExp block) {
+                if(!block || block.s.length!=1) throw unsupported(e);
+                return typeFunction(block.s[0],env);
+            }
+            return read(choice.cond,env,answer,(v)=>
+                "selectFunction " ~ paren(v) ~ "\n  " ~ indent(paren(arm(choice.then))) ~
+                "\n  " ~ indent(paren(arm(choice.othw))) ~ " fun " ~ name ~ " =>\n" ~ rest);
+        }
+        return "let " ~ name ~ " := " ~ typeFunction(e,env) ~ "\n" ~ rest;
+    }
+
     // A square application to types instantiates a single polymorphic Lean
     // declaration. The argument of the ordinary call is evaluated only once.
     string typeApplication(CallExp c, Locals env, Expression answer) {
         auto inst=cast(CallExp)c.e;
         if(!inst || !inst.isSquare || c.isSquare) return null;
         auto id=cast(Identifier)inst.e;
-        import ast.semantic_ : isPreludeSymbol;
-        if(!id || !id.meaning || isPreludeSymbol(id)) return null;
+        if(!id || !id.meaning) return null;
         auto outer=cast(FunctionDef)id.meaning.canonicalSource;
         auto arrow=cast(FunTy)inst.type;
+        if(arrow) if(auto bound=lookup(id.meaning,env)) {
+            auto actual=staticTypeValue(inst.arg);
+            if(!actual) throw unsupported(c);
+            auto f=bound ~ " " ~ carrier(unfoldTypeVariables(actual));
+            return argument(c.arg,arrow.dom,env,answer,(v)=>"assign " ~ paren(v) ~ " " ~ paren(f));
+        }
         if(!arrow || !outer || !outer.isSquare || !outer.body_ || outer.body_.s.length!=1 ||
            outer.capturedDecls.length || outer.context) return null;
         auto ret=cast(ReturnExp)outer.body_.s[0];
@@ -451,6 +548,60 @@ private final class SourceWriter {
             "assign " ~ paren(v) ~ " " ~ paren(name ~ actuals));
     }
 
+    string functionName(FunctionDef fd, Expression c) {
+        string callee;
+        if(auto f=fd in functions) {
+            callee=*f;
+            if(callee=="self") {
+                if(fd !is current) throw unsupported(c);
+                callsSelf[fd]=true;
+            }
+        } else {
+            if(fd.capturedDecls.length || fd.context) throw unsupported(c);
+            auto body=functionBody(fd);
+            callee=local(fd.getName,"call");
+            functions[fd]=callee;
+            auto arrow=fd.params.length?carrier(fd.ftype.dom) ~ " → ":"";
+            helpers~=callee ~ " : " ~ arrow ~ (checked?"Checked ":"Program ") ~
+                carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
+        }
+        return callee;
+    }
+
+    // Match the checked prelude declarations, never the spelling alone.
+    // In particular, a user helper named sample must retain its own body.
+    string lawOperation(CallExp c, Locals env, Expression resultType) {
+        if(!checked || c.isSquare) return null;
+        import ast.semantic_ : isPreludeSymbol;
+        auto inst=cast(CallExp)c.e;
+        auto op=inst && inst.isSquare ? isPreludeSymbol(cast(Identifier)inst.e) : isPreludeCall(c);
+        if(op=="infer") {
+            auto arrow=cast(FunTy)c.arg.type;
+            if(!arrow || arrow.dom !is unit) throw unsupported(c);
+            auto infer="inferLaw (α := " ~ carrier(arrow.cod) ~ ") ";
+            if(auto f=functionValue(c.arg,env)) return infer ~ paren(f);
+            return read(c.arg,env,resultType,(v)=>infer ~ "fun _ => applyClosure " ~ paren(v) ~ " (some ())");
+        }
+        if(op=="Flip" || op=="Bernoulli" || op=="Geometric" || op=="Gauss" ||
+           op=="Gamma" || op=="Exponential" || op=="Laplace") {
+            continuous |= op=="Gauss" || op=="Gamma" || op=="Exponential" || op=="Laplace";
+            auto arrow=cast(FunTy)c.e.type;
+            if(!arrow) throw unsupported(c);
+            auto name=op=="Geometric"?"geometricLaw":op=="Gauss"?"gaussLaw":
+                op=="Gamma"?"gammaLaw":op=="Exponential"?"exponentialLaw":op=="Laplace"?"laplaceLaw":"flipLaw";
+            return argument(c.arg,arrow.dom,env,resultType,(v)=>name ~ " " ~ paren(v));
+        }
+        if(op!="sample" && op!="errorPr" && op!="expectation") return null;
+        auto dist=cast(CallExp)c.arg.type;
+        if(!dist || !dist.isSquare || isPreludeSymbol(cast(Identifier)dist.e)!="Distribution")
+            throw unsupported(c);
+        if(op=="errorPr") return read(c.arg,env,resultType,(v)=>point("errorPr " ~ paren(v)));
+        auto arrow=cast(FunTy)c.e.type;
+        if(!arrow) throw unsupported(c);
+        auto operation=op=="expectation"?"expectationLaw":dist.arg is ℝ()?"sampleLawReal":"sampleLaw";
+        return argument(c.arg,arrow.dom,env,resultType,(v)=>operation ~ " " ~ paren(v));
+    }
+
     string program(Expression e, Locals env, Expression resultType, bool strictLet=false) {
         visit();
         if(auto l=cast(LetExp)e) if(auto f=l.isForward(true)) {
@@ -479,7 +630,7 @@ private final class SourceWriter {
         if(!isEqual(e.type,resultType,null)) {
             if(cast(TupleExp)e && resultType.isTupleTy)
                 return argument(e,resultType,env,resultType,(v)=>point(v));
-            return read(e,env,resultType,(v)=>point(castValue(v,e.type,resultType)));
+            return read(e,env,resultType,(v)=>point(widenValue(v,e.type,resultType)));
         }
         if(auto t=cast(TupleExp)e) return literal(t,t.e,env);
         if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
@@ -508,6 +659,7 @@ private final class SourceWriter {
         if(auto c=cast(CallExp)e) {
             if(auto v=cast(VectorTy)resultType) if(!v.isTupleTy)
                 if(auto row=rowConstructor(e,v.next,env,resultType,(x)=>point(x))) return row;
+            if(auto term=lawOperation(c,env,resultType)) return term;
             if(auto term=typeApplication(c,env,resultType)) return term;
             if(auto term=indexedApplication(c,env,resultType)) return term;
             auto name=isPreludeCall(c);
@@ -516,6 +668,19 @@ private final class SourceWriter {
                     auto rounded="ret (Functions." ~ name ~ "R.apply (some x))";
                     return "assign " ~ paren(v) ~ " fun x => " ~ (checked?"draw " ~ paren(rounded):rounded);
                 });
+            }
+            if(checked && (name=="gauss" || name=="uniform" || name=="laplace" || name=="exponential")) {
+                auto pair=cast(TupleExp)c.arg;
+                bool checkedArgs=name=="exponential" ? !isPositive(c.arg,true) :
+                    pair && pair.e.length==2 && (hasParameter(pair.e[1]) ||
+                        name=="uniform" && hasParameter(pair.e[0]));
+                if(checkedArgs) {
+                    continuous=true;
+                    auto op=name=="gauss"?"checkedGauss":name=="laplace"?"checkedLaplace":
+                        name=="exponential"?"checkedExponential":"checkedUniform";
+                    return argument(c.arg,(cast(FunTy)c.e.type).dom,env,resultType,
+                        (v)=>op ~ " " ~ paren(v));
+                }
             }
             if(name=="log" && checked)
                 return argument(c.arg,ℝ(),env,resultType,(v)=>"checkedLog " ~ paren(v));
@@ -539,7 +704,7 @@ private final class SourceWriter {
                     name=="exponential" || name=="laplace") {
                 auto coin=name=="flip" || name=="bernoulli";
                 if (coin && !literalCoin(c.arg)) {
-                    auto op=checked?"checkedFlip ":"coin ";
+                    auto op=checked?"checkedFlip ":"uncheckedFlip ";
                     return argument(c.arg,ℝ(),env,resultType,(v)=>op ~ paren(v));
                 }
                 continuous |= !coin;
@@ -564,37 +729,29 @@ private final class SourceWriter {
                 foreach(d,_;env) if(!current.params.canFind(d)) return false;
                 return true;
             }
+            if(kind==BuiltIn.Marginal) {
+                if(auto summary=c in marginals)
+                    return read(c.arg,env,resultType,(unused)=>point(*summary));
+                if(!checked && onlyParameters()) {
+                    auto law="normalizedLaw " ~ paren(program(c.arg,env,c.arg.type));
+                    return read(c.arg,env,resultType,(unused)=>point(law));
+                }
+            }
             if(checked && kind==BuiltIn.Expectation && onlyParameters()) {
                 auto v=paren(program(c.arg,env,c.arg.type));
                 if(c.arg.type is ℝ()) return "expectationCheckedReal " ~ v;
                 return "expectationChecked " ~ v ~ " (fun x => " ~ castValue("x",c.arg.type,ℝ()) ~ ")";
             }
-            if (kind==BuiltIn.Expectation || kind==BuiltIn.Marginal) {
+            if (kind==BuiltIn.Expectation) {
                 if(checked || !onlyParameters()) throw unsupported(e);
                 auto v=paren(program(c.arg,env,c.arg.type));
-                if(kind==BuiltIn.Marginal) return "marginal " ~ v;
                 if(c.arg.type is ℝ()) return "expectationReal " ~ v;
                 return "expectation " ~ v ~ " (fun x => " ~ castValue("x",c.arg.type,ℝ()) ~ ")";
             }
             if(auto id=cast(Identifier)c.e) if(id.meaning) {
                 if(auto fd=cast(FunctionDef)id.meaning.canonicalSource) {
                     if(fd.isSquare || !fd.body_) throw unsupported(c);
-                    string callee;
-                    if(auto f=fd in functions) {
-                        callee=*f;
-                        if(callee=="self") {
-                            if(fd !is current) throw unsupported(c);
-                            callsSelf[fd]=true;
-                        }
-                    } else {
-                        if(fd.capturedDecls.length || fd.context) throw unsupported(c);
-                        auto body=functionBody(fd);
-                        callee=local(fd.getName,"call");
-                        functions[fd]=callee;
-                        auto arrow=fd.params.length?carrier(fd.ftype.dom) ~ " → ":"";
-                        helpers~=callee ~ " : " ~ arrow ~ (checked?"Checked ":"Program ") ~
-                            carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
-                    }
+                    auto callee=functionName(fd,c);
                     if(!fd.params.length) {
                         if(c.arg.type !is unit || !cast(TupleExp)c.arg) throw unsupported(c);
                         return callee;
@@ -605,6 +762,10 @@ private final class SourceWriter {
                     return call;
                 }
             }
+            if(!c.isSquare && !name && kind==BuiltIn.none)
+                if(auto arrow=cast(FunTy)c.e.type)
+                    return read(c.e,env,resultType,(f)=>argument(c.arg,arrow.dom,env,resultType,
+                        (v)=>"applyClosure " ~ paren(f) ~ " " ~ paren(v)));
             throw unsupported(e);
         }
         if(auto b=cast(ABinaryExp)e) if(cast(AndThenExp)e || cast(OrElseExp)e)
@@ -623,7 +784,7 @@ private final class SourceWriter {
                     return "check " ~ paren(test) ~ " <|\n" ~ ret;
                 }
                 if(cast(PowExp)b && isNumericTy(b.e2.type)>NumericType.ℕt && !isPositive(b.e1,true)) {
-                    if(!checked || b.e2.type !is ℝ()) throw unsupported(b);
+                    if(!checked || b.e2.type !is ℝ() && b.e2.type !is ℚt()) throw unsupported(b);
                     // Zero cannot have a negative exponent. A negative
                     // base additionally needs an integral exponent.
                     auto t=isNumericTy(b.e1.type)<=NumericType.ℤt ? ℤt() : b.e1.type;
@@ -632,9 +793,10 @@ private final class SourceWriter {
                     auto zero=t is ℝ()?"(some ((0 : ℤ) : ℝ))":t is ℚt()?"(some (0 : ℚ))":"(some (0 : ℤ))";
                     auto nonnegative=(t is ℝ()?"Value.le":"Functions.le" ~ suffix ~ ".apply")
                         ~ " " ~ zero ~ " " ~ base;
+                    auto expTest=b.e2.type is ℚt()?"Functions.leQ.apply (some 0) ":"Value.le (some ((0 : ℤ) : ℝ)) ";
                     auto valid="Value.and (Value.or (nonzero" ~ suffix ~ " " ~ base
-                        ~ ") (Value.le (some ((0 : ℤ) : ℝ)) " ~ paren(y) ~ ")) (Value.or ("
-                        ~ nonnegative ~ ") (Functions.isIntR.apply " ~ paren(y) ~ "))";
+                        ~ ") (" ~ expTest ~ paren(y) ~ ")) (Value.or (" ~ nonnegative
+                        ~ ") (Functions.isIntR.apply " ~ paren(castValue(y,b.e2.type,ℝ())) ~ "))";
                     return "check " ~ paren(valid) ~ " <|\n" ~ ret;
                 }
                 if((cast(DivExp)b || cast(IDivExp)b) && !isNonzero(b.e2,true)) {
@@ -660,6 +822,7 @@ private final class SourceWriter {
 
     string statements(Expression[] seq,Locals env, Expression resultType, Finish finish) {
         if (!seq.length) return finish(env);
+        if(auto term=observedLocal(seq,env,resultType,finish)) return term;
         auto e=seq[0];
         visit();
         string next(Locals inner) { return statements(seq[1..$],inner,resultType,finish); }
@@ -689,9 +852,10 @@ private final class SourceWriter {
         }
         if(auto o=cast(CObserveExp)e) {
             auto call=cast(CallExp)o.var;
-            if(!call || isPreludeCall(call)!="gauss") throw unsupported(o);
+            if(!call || isPreludeCall(call)!="gauss") return observation(o,env,resultType,&next);
             auto args=cast(TupleExp)call.arg;
-            if(!args || args.e.length!=2) throw unsupported(o);
+            if(!args || args.e.length!=2 || hasParameter(args.e[1]))
+                return observation(o,env,resultType,&next);
             string realValue(Expression a) {
                 if(auto id=cast(Identifier)a) if(id.type is ℝ())
                     if(auto v=lookup(id.meaning,env)) return v;
@@ -804,6 +968,8 @@ private final class SourceWriter {
             else if(auto assignment=cast(AssignExp)a)
                 inner[d]=openLocals(name,assignment.witnesses,assignment.opened,inner);
             auto rest=next(inner);
+            if(auto arrow=cast(FunTy)rhs.type) if(arrow.isSquare)
+                return bindTypeFunction(rhs,env,resultType,name,rest);
             if(auto type=staticTypeValue(rhs)) {
                 auto t=unfoldTypeVariables(type);
                 string ty;
@@ -944,6 +1110,49 @@ private final class SourceWriter {
         return read(e,env,answer,(v)=>next(widenValue(v,e.type,wanted)));
     }
 
+    // Each query denotes the law of its argument over every path reaching
+    // that point. Bind the prefix once in Lean so the argument and its
+    // continuation share exactly the same PSI declarations and guards.
+    string[CallExp] marginals;
+
+    string marginalScope(Expression[] seq, Locals initial, Expression resultType, Finish finish) {
+        foreach(i,s;seq) {
+            while(auto block=cast(CompoundExp)s) {
+                if(!block.s.length) break;
+                s=block.s[0];
+            }
+            Expression e;
+            if(auto def=cast(DefineExp)s) e=def.e2;
+            else if(auto r=cast(ReturnExp)s) e=r.e;
+            if(!e) continue;
+            CallExp query;
+            // Passing the result as the sole argument of a prelude call
+            // introduces no effects before the query is reached.
+            for(;;) {
+                if(auto l=cast(LetExp)e) if(auto f=l.isForward(true)) { e=f; continue; }
+                if(auto a=cast(TypeAnnotationExp)e) { e=a.e; continue; }
+                auto c=cast(CallExp)e;
+                if(!c) break;
+                if(isBuiltInCall(c)==BuiltIn.Marginal) { query=c; break; }
+                import ast.semantic_ : isPreludeSymbol;
+                auto inst=cast(CallExp)c.e;
+                if(!isPreludeCall(c) && !(inst && inst.isSquare && isPreludeSymbol(cast(Identifier)inst.e))) break;
+                e=c.arg;
+            }
+            if(!query) continue;
+            auto visit=statements(seq[0..i],initial,query.arg.type,(Locals env) {
+                auto joint=program(query.arg,env,query.arg.type);
+                auto v=fresh();
+                marginals[query]=v;
+                scope(exit) marginals.remove(query);
+                auto rest=statements(seq[i..$],env,resultType,finish);
+                return "query " ~ paren(joint) ~ " fun " ~ v ~ " =>\n" ~ rest;
+            });
+            return "marginalAtChecked (α := " ~ carrier(query.arg.type) ~ ") fun _ query =>\n  " ~ indent(visit);
+        }
+        return null;
+    }
+
     string functionBody(FunctionDef fd, Locals captures=null, bool localDefinition=false) {
         if(!fd.body_ || fd.isSquare) throw unsupported(fd);
         // A nested value lambda can close over its type parameters.
@@ -973,10 +1182,12 @@ private final class SourceWriter {
                 });
                 body=(checked?"expectationAtChecked":"expectationAt") ~ " fun query =>\n  " ~ indent(visit);
             }
-        if(!body) body=statements(seq,initial,fd.ret,(Locals env){
+        string finish(Locals env) {
             if(fd.ret is unit) return point("some ()");
             throw unsupported(fd);
-        });
+        }
+        if(!body && checked) body=marginalScope(seq,initial,fd.ret,&finish);
+        if(!body) body=statements(seq,initial,fd.ret,&finish);
         bool rec=callsSelf.get(fd,false);
         recursive|=rec;
         if(!names.length) return rec?"recursive fun self =>\n  " ~ indent(body):body;
