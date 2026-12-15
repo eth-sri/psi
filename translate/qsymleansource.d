@@ -172,7 +172,18 @@ private final class SourceWriter {
     // local dimension can already be known while its merged value is not.
     LiteralExp[Declaration] dimensions;
     bool[Declaration] openedArrays;
-    Expression shape(Expression t) {
+    bool openedArray(Declaration d) {
+        for(; d; d=d.splitFrom) if(d in openedArrays) return true;
+        return false;
+    }
+    bool aliasesRow(Expression e) {
+        auto id=cast(Identifier)withoutIdentityAnnotations(e);
+        return id && openedArray(id.meaning);
+    }
+    // A checked refinement can expose a fixed length without rebuilding
+    // the array. Its indices still read and update the original row.
+    Expression shape(Expression t,Declaration decl=null) {
+        if(auto v=cast(VectorTy)t) if(openedArray(decl)) return arrayTy(v.next);
         if(auto v=cast(VectorTy)t) if(!v.isTupleTy) {
             if(auto id=cast(Identifier)v.num) {
                 for(auto d=id.meaning;d;d=d.splitFrom) if(auto n=d in dimensions)
@@ -410,7 +421,7 @@ private final class SourceWriter {
     // projects a value. Only the receiver, if effectful, needs a draw.
     size_t fieldIndex(IndexExp i) {
         import std.conv : to;
-        auto fields=i.e.type.isTupleTy;
+        auto fields=aliasesRow(i.e)?null:i.e.type.isTupleTy;
         if(!fields || !cast(LiteralExp)i.a) return size_t.max;
         auto k=i.a.asIntegerConstant();
         if(!k || k.get()<0 || k.get()>=fields.length) return size_t.max;
@@ -898,7 +909,7 @@ private final class SourceWriter {
         if(auto t=cast(TupleExp)e) return literal(t,t.e,env);
         if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
         if(auto i=cast(IndexExp)e) {
-            auto fields=i.e.type.isTupleTy;
+            auto fields=aliasesRow(i.e)?null:i.e.type.isTupleTy;
             if(!fields && checked && (cast(VectorTy)i.e.type || cast(ArrayTy)i.e.type)) {
                 unions=true;
                 auto signed=i.a.type is ℤt();
@@ -1309,13 +1320,14 @@ private final class SourceWriter {
         if(auto set=cast(AAssignExp)e) if(auto index=cast(IndexExp)set.e1) if(checked) {
             auto plain=cast(AssignExp)set;
             auto id=cast(Identifier)index.e;
-            auto element=rowElement(shape(index.e.type));
+            auto element=id?rowElement(shape(index.e.type,id.meaning)):null;
             if(!id || !element || plain && plain.witnesses.length) throw unsupported(index);
             auto old=lookup(id.meaning,env);
             auto dest=id.meaning;
             foreach(change;set.replacements)
                 if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
-            auto row=rowElement(shape(typeForDecl(dest)));
+            if(openedArray(id.meaning)) openedArrays[dest]=true;
+            auto row=rowElement(shape(typeForDecl(dest),dest));
             if(!old || !row || !isEqual(row,element,null)) throw unsupported(index);
             unions=true;
             auto inner=env.dup;
@@ -1371,7 +1383,7 @@ private final class SourceWriter {
             inner[d]=name;
             if(auto literal=cast(LiteralExp)rhs) if(isNumericTy(literal.type)<=NumericType.ℕt && literal.asIntegerConstant())
                 dimensions[d]=literal;
-            if(cast(ArrayTy)rhs.type) openedArrays[d]=true;
+            if(cast(ArrayTy)rhs.type || aliasesRow(rhs)) openedArrays[d]=true;
             if(def) inner[d]=openLocals(name,def.witnesses,def.opened,inner);
             else if(auto assignment=cast(AssignExp)a)
                 inner[d]=openLocals(name,assignment.witnesses,assignment.opened,inner);
@@ -1448,11 +1460,8 @@ private final class SourceWriter {
                     auto source=cast(VectorTy)typeForDecl(d.splitFrom);
                     // An opened array has a vector type but still travels
                     // through an ordinary range as its original array.
-                    if(index && rowRange && source && !source.isTupleTy) {
-                        auto origin=d.splitFrom;
-                        while(origin && origin !in openedArrays) origin=origin.splitFrom;
-                        if(!origin) staged=true;
-                    }
+                    if(index && rowRange && source && !source.isTupleTy && !openedArray(d.splitFrom))
+                        staged=true;
                     auto name=local(d.getName);
                     before[d.splitFrom]=before[d]=name;
                     after[outgoing.mergedInto]=name;
