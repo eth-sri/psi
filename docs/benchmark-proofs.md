@@ -64,3 +64,35 @@ Compilation-error tests still check source diagnostics. Skipped programs
 and missing expectations produce no certificates. Pending programs can
 still have active projection checks. A proof run with no eligible result
 annotations exits unsuccessfully.
+
+## Recursive kernels at concrete arguments
+
+Use the same natural-number recurrence with ordinary subtraction and with
+checked `sub`. The checked version can return a failure marker at every call.
+A third program reaches a subtraction outside its domain.
+
+```sh
+./test/runtests --lean=build/recursion --timeout=600 --jobs=2 \
+  test/fibonacci*.psi test/coordinationGameRecursive.psi
+./psi --emit-qsym test/fibonacciCheckedLarge.psi
+```
+
+Both large examples return the point mass at the same 209-digit integer.
+In the certificate, compare the recursive body in `source` with the PSI
+program. The simplified `answer` carries one extra Dirac constructor in
+the checked case. The outer distribution records the program's choice of
+a success or failure marker. The displayed law has only one Dirac.
+
+The simplifier specializes the recursive kernel at the supplied argument
+and asks the scalar solver to evaluate its deterministic recurrence.
+`Recursion.function_dirac_at` transfers a defined value to an ordinary
+kernel. For the marked kernel, `Recursion.function_checked_at` uses a
+one-way simulation. Whenever an unfolding returns a value, the checked
+unfolding must return that same value as a success. This leaves inputs
+where the scalar computation is undefined unconstrained. In particular,
+`test/fibonacciUnderflow.psi` has zero successful mass and error mass one.
+
+The mutual recursion example instead uses agreement between successive
+coin flips. All 17 outcomes must agree, so the unnormalized masses are
+`(2/5)^17` and `(3/5)^17`. Check the scope of the call back to `bob` in the
+local definition of `alice` and compare the result with `reported`.
