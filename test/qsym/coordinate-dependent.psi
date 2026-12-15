@@ -1,0 +1,5 @@
+// compilation error
+
+def main(): ℝ { // error: a Dirac location cannot depend on its output
+    return sampleFrom("(x)=>δ(x)[x+1]");
+}
