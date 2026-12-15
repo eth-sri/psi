@@ -199,6 +199,23 @@ def expectationLaw (law : Option (Law ℝ)) : Checked ℝ :=
     let values := (successesReal ⟨some d⟩).run
     ok (divR (massValue (weightValue (some some) values)) (subR (some ((1 : ℤ) : ℝ)) (some p)))
 
+/-- Checked narrowing preserves the source domain. Taking the floor
+    extracts the target value only when the input is already integral. -/
+def integerOfReal (x : Option ℝ) : Checked ℤ :=
+  check (Functions.isIntR.apply x) (ok (Functions.floorR.apply x))
+
+def naturalOfReal (x : Option ℝ) : Checked ℕ :=
+  check (Value.and (Functions.isIntR.apply x) (Value.le (some ((0 : ℤ) : ℝ)) x))
+    (ok (Functions.floorN.apply x))
+
+def naturalOfRat (x : Option ℚ) : Checked ℕ :=
+  check (Value.and (Functions.isIntR.apply (toReal x)) (Functions.leQ.apply (some (0 / 1)) x))
+    (ok (Functions.floorN.apply (toReal x)))
+
+def naturalOfInt (x : Option ℤ) : Checked ℕ :=
+  check (Value.and (some true) (Functions.leZ.apply (some 0) x))
+    (ok (Functions.floorN.apply (toReal (toRat x))))
+
 /-- The real logarithm in the checked prelude first asserts strict
     positivity and then evaluates the primitive on its admissible domain. -/
 def checkedLog (value : Option ℝ) : Checked ℝ :=
@@ -246,6 +263,58 @@ def geometricLaw (probability : Option ℝ) : Checked (Law ℕ) :=
 
 def flipLaw (probability : Option ℝ) : Checked (Law Bool) :=
   withProbability Value.le probability fun p => inferLaw fun _ => draw (coin p)
+
+/-- Binomial counts. As in the prelude, n is a real parameter, checked
+    for nonnegativity and integrality before the draw. -/
+def binomial (size probability : Option ℝ) : Checked ℕ :=
+  assign (fields 2 [size, probability]) fun args =>
+  let n := fieldAt (some args) 0
+  let p := fieldAt (some args) 1
+  let probabilityOK := assign (Value.le (realOfNat (bit (some false))) p) fun lower =>
+    assign (Value.le p (realOfNat (bit (some true)))) fun upper =>
+    ok (Value.and (some lower) (some upper))
+  let nonnegative := sampleChecked probabilityOK fun valid =>
+    assign (Value.le (realOfNat (bit (some false))) n) fun lower =>
+    ok (Value.and (some valid) (some lower))
+  let integral := sampleChecked (draw (ret (Functions.floorR.apply n))) fun k =>
+    ok (eqR n (toReal (toRat (some k))))
+  let valid := sampleChecked nonnegative fun bounds =>
+    sampleChecked integral fun whole => ok (Value.and (some bounds) (some whole))
+  sampleChecked valid fun accepted => check (some accepted) <|
+    draw ⟨sumNatValue (some fun i =>
+      let one := some ((1 : ℤ) : ℝ)
+      let gamma := Functions.gammaR.apply
+      let remaining := Functions.subN.apply (Functions.floorN.apply n) (some i)
+      let factorial := gamma (realOfNat (addN (some 1) (some i)))
+      let tail := gamma (addR (addR one n) (toReal (toRat (negZ (toInt (some i))))))
+      let choose := divR (gamma (addR one n)) (mulR factorial tail)
+      let weight := mulR (mulR choose (Functions.powRN.apply p (some i)))
+        (Functions.powRN.apply (subR one p) remaining)
+      Binding.conditionalValue (Value.le (realOfNat (some i)) n)
+        (scaleValue weight (diracValue (some i))) zeroValue)⟩
+
+/-- Number of failures before r successes, extended to positive real r
+    via the ratio of gamma functions in the prelude. -/
+def negBinomial (shape probability : Option ℝ) : Checked ℕ :=
+  assign (fields 2 [shape, probability]) fun args =>
+  let r := fieldAt (some args) 0
+  let p := fieldAt (some args) 1
+  let zero := realOfNat (bit (some false))
+  let lower := assign (Value.lt zero r) fun positive =>
+    assign (Value.le zero p) fun nonnegative =>
+    ok (Value.and (some positive) (some nonnegative))
+  let valid := sampleChecked lower fun bounds =>
+    assign (Value.le p (realOfNat (bit (some true)))) fun upper =>
+    ok (Value.and (some bounds) (some upper))
+  sampleChecked valid fun accepted => check (some accepted) <|
+    draw ⟨sumNatValue (some fun i =>
+      let gamma := Functions.gammaR.apply
+      let factorial := gamma (realOfNat (addN (some 1) (some i)))
+      let ratio := divR (gamma (addR r (realOfNat (some i)))) (mulR (gamma r) factorial)
+      let failure := subR (some ((1 : ℤ) : ℝ)) p
+      let weight := mulR (mulR ratio (Functions.powerR.apply p r))
+        (Functions.powRN.apply failure (some i))
+      scaleValue weight (diracValue (some i)))⟩
 
 /-- The discrete uniform prelude evaluates the size of the interval, checks
     it is nonempty, then samples a counting measure restricted to that same

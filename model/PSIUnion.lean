@@ -81,5 +81,42 @@ def rowLiteral [RowChoice α] (xs : List (Option α)) : Option (Row α) :=
   packMember (some xs.length) (some fun i =>
     RowChoice.restrict (Functions.ltN.apply (some i) (some xs.length)) (element i 0 xs))
 
+/-- Array coercions evaluate the source once and widen the selected value.
+    A lookup past the end of the source remains undefined. -/
+def vectorRow [RowChoice β] {n : ℕ} (xs : Option (Fields n α))
+    (convert : Option α → Option β) : Option (Row β) :=
+  packMember (some n) (some fun i => RowChoice.restrict (Functions.ltN.apply (some i) (some n))
+    (convert (Tensor.getValue xs (some i))))
+
+def mapRow [RowChoice β] (xs : Option (Row α))
+    (convert : Option α → Option β) : Option (Row β) :=
+  packMember (rowLength xs) (some fun i => RowChoice.restrict (Functions.ltN.apply (some i) (rowLength xs))
+    (convert (xs.bind fun x => rowEntry x i)))
+
+def vectorIndex {n : ℕ} (xs : Option (Fields n α)) (i : Option ℕ) : Checked α :=
+  check (Functions.ltN.apply i (some n)) (ok (Tensor.getValue xs i))
+
+def vectorIndexZ {n : ℕ} (xs : Option (Fields n α)) (i : Option ℤ) : Checked α :=
+  let real := toReal (toRat i)
+  let index := Functions.floorN.apply real
+  let valid := Value.and (Functions.leZ.apply (some 0) i) (Functions.isIntR.apply real)
+  check (Value.and valid (Functions.ltN.apply index (some n))) (ok (Tensor.getValue xs index))
+
+open Distribution
+
+/-- The prelude checks the number of negative entries and the total mass.
+    It returns the index of a draw, including the zero-weight alternatives. -/
+def categorical (probabilities : Option (Row ℝ)) : Checked ℕ :=
+  assign probabilities fun p =>
+  let weight (i : ℕ) := RowChoice.restrict (Functions.ltN.apply (some i) (some p.1)) (rowEntry p i)
+  let total (f : Option ℝ → Option ℝ) := Summation.value norm (some fun i : ℕ =>
+    RowChoice.select (Functions.ltN.apply (some i) (some p.1)) (f (weight i)) (realOfNat (some 0)))
+  let negatives := total fun x => bitReal (Value.lt x (some ((0 : ℤ) : ℝ)))
+  let valid := Value.and (Value.not (nonzeroR negatives)) (eqR (total id) (some ((1 : ℤ) : ℝ)))
+  assign valid fun accepted => check (some accepted) <|
+    draw ⟨sumNatValue (some fun i =>
+      Binding.conditionalValue (Functions.ltN.apply (some i) (some p.1))
+        (scaleValue (weight i) (diracValue (some i))) zeroValue)⟩
+
 end
 end QSym.PSI

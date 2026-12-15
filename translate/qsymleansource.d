@@ -185,6 +185,15 @@ private final class SourceWriter {
             return "closure fun " ~ paren(arg ~ " : " ~ carrier(b.dom)) ~ " =>\n  " ~
                 indent(sequence(call,result,output,b.cod));
         }
+        if(auto a=cast(ArrayTy)to) {
+            auto row=cast(ArrayTy)from;
+            auto vector=cast(VectorTy)from;
+            if(!row && !vector) throw unsupported(from);
+            unions=true;
+            auto f=widenValue("entry",row?row.next:vector.next,a.next);
+            auto op=from.isTupleTy?"vectorRow ":"mapRow ";
+            return op ~ paren(v) ~ " (fun entry => " ~ f ~ ")";
+        }
         auto fields=from.isTupleTy, targets=to.isTupleTy;
         if(fields && targets && fields.length==targets.length && fields.length) {
             string[] values;
@@ -334,6 +343,19 @@ private final class SourceWriter {
         if(auto c=cast(CallExp)e) if(isBuiltInCall(c)==BuiltIn.Marginal && atomic(c.arg,env)) {
             if(auto summary=c in marginals) return *summary;
             if(!checked && !env.length) return "normalizedLaw " ~ paren(program(c.arg,env,c.arg.type));
+        }
+        auto vector=cast(VectorExp)e;
+        auto tuple=cast(TupleExp)e;
+        if(vector || tuple) if(auto t=e.type.isTupleTy) {
+            auto fields=vector?vector.e:tuple.e;
+            if(!fields.length || fields.length!=t.length) return null;
+            string[] items;
+            foreach(i,x;fields) {
+                auto v=atomic(x,env);
+                if(!v) return null;
+                items~=castValue(v,x.type,t[i]);
+            }
+            return product(t,items);
         }
         // Widening an atomic value evaluates no further computation.
         // A narrowing annotation still needs its checked cast.
@@ -624,6 +646,15 @@ private final class SourceWriter {
         if(auto id=cast(Identifier)e) if(auto init=id.getInitializer())
             return program(init,null,resultType,strictLet);
         if(auto a=cast(TypeAnnotationExp)e) {
+            if(checked && a.type is resultType) {
+                auto from=a.e.type;
+                if(a.type is ℕt() && (from is ℤt() || from is ℚt() || from is ℝ())) {
+                    auto op=from is ℤt()?"naturalOfInt":from is ℚt()?"naturalOfRat":"naturalOfReal";
+                    return read(a.e,env,resultType,(v)=>op ~ " " ~ paren(v));
+                }
+                if(a.type is ℤt() && (from is ℚt() || from is ℝ()))
+                    return read(a.e,env,resultType,(v)=>"integerOfReal " ~ paren(castValue(v,from,ℝ())));
+            }
             if(!isNumericTy(a.e.type) || isNumericTy(a.type)<isNumericTy(a.e.type)) throw unsupported(a);
             if(a.type is resultType) return program(a.e,env,resultType);
         }
@@ -641,6 +672,14 @@ private final class SourceWriter {
                 unions=true;
                 return read(i.e,env,resultType,(row)=>read(i.a,env,resultType,(index)=>
                     "rowIndex " ~ paren(row) ~ " " ~ paren(castValue(index,i.a.type,ℕt()))));
+            }
+            if(fields && checked && cast(VectorTy)i.e.type && !cast(LiteralExp)i.a &&
+               isNumericTy(i.a.type)<=NumericType.ℤt) {
+                unions=true;
+                auto signed=i.a.type is ℤt();
+                auto op=signed?"vectorIndexZ ":"vectorIndex ";
+                return read(i.e,env,resultType,(xs)=>read(i.a,env,resultType,(index)=>
+                    op ~ paren(xs) ~ " " ~ paren(castValue(index,i.a.type,signed?ℤt():ℕt()))));
             }
             auto k=i.a.asIntegerConstant();
             if(!fields || !cast(LiteralExp)i.a || !k || k.get()<0 || k.get()>=fields.length)
@@ -682,23 +721,24 @@ private final class SourceWriter {
                         (v)=>op ~ " " ~ paren(v));
                 }
             }
+            if(name=="categorical" && checked) {
+                unions=true;
+                return argument(c.arg,arrayTy(ℝ()),env,resultType,(v)=>"categorical " ~ paren(v));
+            }
             if(name=="log" && checked)
                 return argument(c.arg,ℝ(),env,resultType,(v)=>"checkedLog " ~ paren(v));
-            if(name=="uniformInt" || name=="geometric" || name=="poisson" ||
+            if(name=="binomial" || name=="negBinomial" || name=="uniformInt" || name=="geometric" || name=="poisson" ||
                name=="gamma" || name=="cauchy" ||
                name=="chiSquared" || name=="rayleigh" || name=="studentT") {
                 if(!checked) throw unsupported(c);
-                continuous |= name!="uniformInt" && name!="geometric" && name!="poisson";
-                string realArg(string v,Expression t) {
-                    return paren(t is Bool()?"bitReal " ~ paren(v):castValue(v,t,ℝ()));
-                }
+                continuous |= name!="binomial" && name!="negBinomial" && name!="uniformInt" && name!="geometric" && name!="poisson";
                 if(name=="geometric" || name=="poisson" || name=="chiSquared" || name=="rayleigh" || name=="studentT")
-                    return read(c.arg,env,resultType,(v)=>name ~ " " ~ realArg(v,c.arg.type));
+                    return argument(c.arg,ℝ(),env,resultType,(v)=>name ~ " " ~ paren(v));
                 auto args=cast(TupleExp)c.arg;
                 if(!args || args.e.length!=2) throw unsupported(c);
                 auto a=args.e[0], b=args.e[1];
-                return read(a,env,resultType,(x)=>read(b,env,resultType,(y)=>
-                    name ~ " " ~ realArg(x,a.type) ~ " " ~ realArg(y,b.type)));
+                return argument(a,ℝ(),env,resultType,(x)=>argument(b,ℝ(),env,resultType,(y)=>
+                    name ~ " " ~ paren(x) ~ " " ~ paren(y)));
             }
             if (name=="flip" || name=="bernoulli" || name=="uniform" || name=="gauss" ||
                     name=="exponential" || name=="laplace") {
