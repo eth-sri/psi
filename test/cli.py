@@ -77,6 +77,15 @@ def check():
                                lambda x: (min(12, x + 3) - max(-4, x + 1)) / 32)
     check_gaussian_convolution("test/sve_sub.psi", 0, 3, 1,
                                lambda x: (x*x - 3*max(x-1, 0)**2 + 3*max(x-2, 0)**2) / 2)
+    # A ratio such as 8*(1/3)-5/3 need not be exactly 1 in floating point.
+    # Membership must reject points on either side without a tolerance.
+    batch = compile(run("--raw", "--python", "test/batchArrivals.psi"), "batchArrivals", "eval")
+    for i in range(9):
+        x = 5 + 3*i
+        expected = math.exp(-4) * 4**i / math.factorial(i)
+        for r in (x, x-1, x+0.5, math.nextafter(x, math.inf), math.nextafter(x, -math.inf)):
+            actual = eval(batch, {"__builtins__": {}, "math": math, "r": r})
+            assert abs(actual - (expected if r == x else 0)) < 1e-12, (r, actual)
     assert run("--pmf", "test/degpoisson.psi") == "p[r] = [r=0]"
     assert run("--pmf", "test/poisson.psi") == "p[x] = [x∈ℕ]·exp(-2)·2^x/x!"
     assert run("--pmf", "test/combinedCounts.psi") == "p[r] = [r∈ℕ]·exp(-4)·4^r/r!"

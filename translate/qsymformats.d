@@ -371,6 +371,7 @@ private struct Printer {
                 case nonzeroN, nonzeroZ, nonzeroQ: op = Op.nonzero; break;
                 case invQ: op = Op.inv; break;
                 case floorN: return call("max","0",call("floor",x));
+                case divN: return target == "python" ? binary("//",x,y) : call("floor",binary("/",x,y));
                 case eqB: return target == "lisp" ? "(eq " ~ x ~ " " ~ y ~ ")" : binary("=",x,y);
                 case powNN, powZN, powQN, powRN, powQZ, powRZ, powerR: return binary("^",x,y);
                 case pi:
