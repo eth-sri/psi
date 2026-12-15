@@ -1,0 +1,3 @@
+// A deterministic kernel should share the scalar prefix-sum solver.
+def squares(n:ℕ) ⇒ if n≤0 then 0 else squares(n-1)+n*n;
+def main() ⇒ squares(1000); // expected: δ(333833500)[r]

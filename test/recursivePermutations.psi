@@ -1,0 +1,5 @@
+// Count permutations of n+1 elements other than the identity.
+// Each smaller nonidentity permutation admits every insertion position.
+// Inserting into the identity leaves n choices that disturb the order.
+def moved(n:ℕ) ⇒ if n≤0 then 0 else (n+1)*moved(n-1)+n;
+def main() ⇒ if flip(1/2) then moved(30) else moved(31); // expected: 1/2·δ(263130836933693530167218012159999999)[r]+1/2·δ(8222838654177922817725562879999999)[r]

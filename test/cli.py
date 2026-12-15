@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise end-to-end PSI compatibility flags on the qsym engine."""
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -15,6 +16,25 @@ def run(*args, error=False):
     if (p.returncode != 0) != error or (not error and p.stderr):
         raise AssertionError((args, p.returncode, p.stdout[:250], p.stderr[:250]))
     return (p.stderr if error else p.stdout).strip()
+
+
+def check_gaussian_cdf(source, lower, upper, sigma, density):
+    """Compare symbolic endpoint differences with a direct convolution."""
+    cdf = run("--raw", "--cdf", source)
+    assert "erf(" in cdf and "exp(" in cdf and "∫" not in cdf
+    formula = compile(run("--raw", "--python", "--cdf", source), source, "eval")
+    # The densities change polynomial at integers. Each piece gets an
+    # even number of subintervals for Simpson's rule.
+    n = 512 * (upper - lower)
+    step = (upper - lower) / n
+    for r in (-3, -0.5, 0, 1.5, 3, 6):
+        def integrand(i):
+            x = lower + i * step
+            return density(x) * math.erfc((x - r) / (math.sqrt(2) * sigma)) / 2
+        interior = math.fsum((4 if i % 2 else 2) * integrand(i) for i in range(1, n))
+        expected = step * (integrand(0) + interior + integrand(n)) / 3
+        actual = eval(formula, {"__builtins__": {}, "math": math, "r": r})
+        assert abs(expected - actual) < 1e-11, (source, r, expected, actual)
 
 
 def check():
@@ -43,9 +63,11 @@ def check():
     assert run("--pmf", "test/geometric5.psi") == (
         "p[r] = 389/768·[r=0]+241/768·[r=1]\nPr[error] = 23/128")
     assert run("--raw", "--expectation", "test/geometric5.psi") == "241/630"
-    for source in ("test/noisyBox.psi", "test/sve_sub.psi"):
-        cdf = run("--raw", "--cdf", source)
-        assert "erf(" in cdf and "exp(" in cdf and "∫" not in cdf
+    # Densities of U(-1,2) - 2 U(0,1) and of three independent U(0,1)'s.
+    check_gaussian_cdf("test/noisyBox.psi", -3, 2, math.sqrt(2),
+                       lambda x: (min(2, x + 2) - max(-1, x)) / 6)
+    check_gaussian_cdf("test/sve_sub.psi", 0, 3, 1,
+                       lambda x: (x*x - 3*max(x-1, 0)**2 + 3*max(x-2, 0)**2) / 2)
     assert run("--pmf", "test/degpoisson.psi") == "p[r] = [r=0]"
     assert run("--pmf", "test/poisson.psi") == "p[x] = [x∈ℕ]·exp(-2)·2^x/x!"
     assert run("--pmf", "test/waitingForTwo.psi") == "p[r] = [r∈ℕ]·1/4·(r+1)·(1/2)^r"
