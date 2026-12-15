@@ -1,0 +1,2 @@
+// Every finite return passes through zero, which doubling preserves.
+def main() ⇒ if flip(1/2) then 0 else 2·main(); // expected: δ(0)[r]
