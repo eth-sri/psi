@@ -4,5 +4,5 @@ def main(){
         a[i] = uniformInt(0,1);
         if a[i]!=0 { return i; }
     }
-    return 3; // expected: 1/4·δ(3)[i]+1/4·δ(2)[i]+1/2·δ(1)[i]
+    return 3; // expected: 1/2·δ(1)[i]+1/4·δ(2)[i]+1/4·δ(3)[i]
 }

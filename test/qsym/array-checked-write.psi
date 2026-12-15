@@ -1,0 +1,10 @@
+// A write samples one value. A second read shares it, the old row keeps its
+// zero, and the out-of-bounds index reports a fault.
+def main() {
+    a := array(1,0:ℤ);
+    old := a;
+    a[flip(1/2)] = flip(1/2);
+    return a[0]+a[0]+old[0]; // expected: 1/4·δ(0)[r]+1/4·δ(2)[r]
+}
+
+// qsym raw-error: 1/2

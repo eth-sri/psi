@@ -1,0 +1,8 @@
+def main() {
+    a := array(1,0:ℤ);
+    i := uniformInt(-1,1);
+    a[i] = flip(1/2);
+    return a[i]; // expected: 1/6·δ(0)[aᵢ]+1/6·δ(1)[aᵢ]
+}
+
+// qsym raw-error: 2/3

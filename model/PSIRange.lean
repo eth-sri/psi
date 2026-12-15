@@ -100,16 +100,11 @@ private theorem bindIndex (x : ℤ) (f : ℤ → Option α) :
 -- Expanding general Option.bind here can duplicate every later step.
 macro "psi_range_translation" : tactic => `(tactic| (
   conv_rhs => simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,
-    Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd, evalNatAdd,
+    Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd, evalNatAdd, evalIntMul,
     repeatInitial, repeatDecrement, rangeInitial, rangeIndex,
     readCounter, Option.map, Value.mask, rangeAdvance, rangeMul, integralEndpoint]
-  -- A nested integer product can hide another use of the loop index,
-  -- e.g. in the equality test inside a persistent array write. Keep
-  -- unrelated casts in the body in their original partial form first.
+  -- Keep casts in the loop body and prelude checks intact whenever possible.
   first | rfl
-        | conv_rhs =>
-            simp only [evalIntMul, Expr.eval, Binding.Expr.eval, Binding.Env.cons, rangeIndex, Option.map]
-          rfl
         | conv_rhs =>
             simp only [rangeCast, rangeAdvance, rangeMul]
           rfl
