@@ -1,0 +1,8 @@
+// Three independent intervals, followed by a common change of units.
+def main() {
+    a := poisson(1/2);
+    b := poisson(3);
+    c := poisson(2/3);
+    return 3*b + 2 + (a+c)*3; // expected: ∑(i:ℕ). exp(-25/6)·(25/6)^i/i!·δ(2+3·i)[r]
+}
+// qsym expectation: 29/2

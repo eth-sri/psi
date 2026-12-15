@@ -79,6 +79,7 @@ def check():
                                lambda x: (x*x - 3*max(x-1, 0)**2 + 3*max(x-2, 0)**2) / 2)
     assert run("--pmf", "test/degpoisson.psi") == "p[r] = [r=0]"
     assert run("--pmf", "test/poisson.psi") == "p[x] = [x∈ℕ]·exp(-2)·2^x/x!"
+    assert run("--pmf", "test/combinedCounts.psi") == "p[r] = [r∈ℕ]·exp(-4)·4^r/r!"
     assert run("--pmf", "test/waitingForTwo.psi") == "p[r] = [r∈ℕ]·1/4·(r+1)·(1/2)^r"
     for name, value in (("combinedCounts", "4"), ("batchArrivals", "17"),
                         ("waitingForTwo", "2"), ("waitingForThree", "3")):
