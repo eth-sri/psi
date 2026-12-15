@@ -25,6 +25,5 @@ squid.psi
 sve/tracking_query0.psi
 tt_ssa.psi
 tt_ssa2.psi
-tupleGauss.psi
 uniformGaussMix.psi
 weekend.psi
