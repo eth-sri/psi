@@ -1,0 +1,7 @@
+// Each failure adds three time units to a fixed delay of two.
+def main(){
+    n := negBinomial(4,2/3);
+    return 2+3*n; // expected: ∑(i:ℕ). 16/81·binom(i+3,3)·(1/3)^i·δ(2+3·i)[r]
+}
+
+// qsym expectation: 8
