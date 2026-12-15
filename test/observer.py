@@ -64,6 +64,7 @@ compare("uniformint_nested", "b", ["sumD(", "bindD("], markers=True)
 
 compare("fibonacci", "r", ["μ₀", " sub ", "bindD("])
 compare("fibonacciChecked", "r", ["μ₀", " sub ", "bindD(", "zeroD("], markers=True)
+compare("fibonacciCheckedLarge", "r", ["μ₀", " sub ", "bindD(", "zeroD("], markers=True)
 compare("geometricPGF", "r", ["sumD(", "weightD("], markers=True)
 compare("geometricThirdMoment", "r", ["sumD(", "weightD("], markers=True)
 compare("gaussExpectation", "r", ["lebesgueD(", "massD(", "bindD("])

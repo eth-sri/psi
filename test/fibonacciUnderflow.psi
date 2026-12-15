@@ -1,0 +1,5 @@
+// The reachable subtraction 1 sub 2 must still fail inside a recursive call.
+def fib(n:ℕ) ⇒ if n≤0 then n else fib(n sub 1)+fib(n sub 2);
+def main() ⇒ fib(3); // expected: 0
+
+// qsym raw-error: 1
