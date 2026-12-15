@@ -1039,6 +1039,18 @@ private final class SourceWriter {
                 }
                 continuous |= !coin;
                 auto args=cast(TupleExp)c.arg;
+                // A location can be an arithmetic expression on earlier
+                // draws. Evaluate it once in the same coordinate language
+                // as a continuous observation, with the original casts.
+                if((name=="gauss" || name=="laplace") && args && args.e.length==2) {
+                    auto location=args.e[0];
+                    if(hasParameter(location) && !(cast(Identifier)location && location.type is ℝ())) {
+                        auto m=fresh();
+                        auto law=name ~ "At " ~ m ~ " " ~ constant(args.e[1]);
+                        return "assign " ~ paren(realCoordinate(location,env)) ~ " fun " ~ m ~ " =>\n" ~
+                            (checked?"draw " ~ paren(law):law);
+                    }
+                }
                 auto term=coin?"flip":name;
                 foreach(i,a;args?args.e:[c.arg]) {
                     auto id=cast(Identifier)a;

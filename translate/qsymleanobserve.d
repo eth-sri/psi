@@ -32,6 +32,8 @@ mixin template LeanObservations() {
         if(auto a=cast(TypeAnnotationExp)e)
             if(isNumericTy(a.e.type) && isNumericTy(a.e.type)<=isNumericTy(a.type))
                 return realCoordinate(a.e,env);
+        if(auto u=cast(UMinusExp)e) if(hasParameter(u.e))
+            return "negR " ~ paren(realCoordinate(u.e,env));
         if(auto b=cast(ABinaryExp)e) {
             auto op=cast(AddExp)b?"addR":cast(SubExp)b?"subR":cast(MulExp)b?"mulR":null;
             if(op) return op ~ " " ~ paren(realCoordinate(b.e1,env)) ~ " " ~ paren(realCoordinate(b.e2,env));

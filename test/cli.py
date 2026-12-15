@@ -71,6 +71,10 @@ def check():
     # Densities of U(-1,2) - 2 U(0,1) and of three independent U(0,1)'s.
     check_gaussian_convolution("test/noisyBox.psi", -3, 2, math.sqrt(2),
                                lambda x: (min(2, x + 2) - max(-1, x)) / 6)
+    # The first draw enters both the conditional mean and the returned
+    # expression. Its total coefficient is four.
+    check_gaussian_convolution("test/qsym/affine-gaussian-noise.psi", -7, 11, 2,
+                               lambda x: (min(12, x + 3) - max(-4, x + 1)) / 32)
     check_gaussian_convolution("test/sve_sub.psi", 0, 3, 1,
                                lambda x: (x*x - 3*max(x-1, 0)**2 + 3*max(x-2, 0)**2) / 2)
     assert run("--pmf", "test/degpoisson.psi") == "p[r] = [r=0]"
