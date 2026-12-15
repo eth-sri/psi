@@ -1,0 +1,6 @@
+// The second coordinate is kept as part of the updated state.
+def main(n:ℕ) {
+    [x,y] := [2,1];
+    for _ in 0..n { (x,y) = (2*x+y,y); }
+    return x; // expected: δ(floorN(3·2^n-1))[x]
+}
