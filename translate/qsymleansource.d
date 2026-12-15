@@ -136,13 +136,13 @@ private final class SourceWriter {
         foreach_reverse(v;values[0..j]) xs="consField " ~ paren(v) ~ " " ~ paren(xs);
         return xs;
     }
-    string projection(ITupleTy t, string v, size_t i) {
+    string projection(ITupleTy t, string v, size_t i, bool indexed=false) {
         auto j=suffixStart(t);
         foreach(k;0..j) {
             if(k==i) return "Option.map Prod.fst " ~ paren(v);
             v="Option.map Prod.snd " ~ paren(v);
         }
-        return text("fieldAt ",paren(v)," ",i-j);
+        return text(indexed ? "readField " : "fieldAt ",paren(v)," ",i-j);
     }
     string carrier(Expression t) {
         t=shape(t);

@@ -143,6 +143,31 @@ def vectorIndexZ {n : ℕ} (xs : Option (Fields n α)) (i : Option ℤ) : Checke
 def lookupRow (xs : Option (Row α)) (index : Option ℕ) : Option α :=
   xs.bind fun row => index.bind (rowEntry row)
 
+/-- Inside a scan a lookup may still be undefined at an open index. Keep
+    each following projection separate so that conversion can check it
+    without deciding the bounds test. These operations are pointwise equal
+    to the ordinary field, member and row accessors above. -/
+def readField {n : ℕ} (xs : Option (Fields n α)) (i : ℕ) (_h : i < n := by decide) : Option α :=
+  Tensor.getValue xs (some i)
+
+theorem readField_eq {n : ℕ} (xs : Option (Fields n α)) (i : ℕ) (h : i < n) :
+    readField xs i h = fieldAt xs i h := by
+  cases xs <;> simp [readField, Tensor.getValue, fieldAt, h]
+
+def readMember (x : Option (Packed α)) : Option α :=
+  readField (x.map Prod.snd) 0
+
+theorem readMember_eq (x : Option (Packed α)) :
+    readMember x = x.map unpackMember := by
+  cases x <;> rfl
+
+def readEntry (xs : Option (Row α)) (index : Option ℕ) : Option α :=
+  (readMember xs).bind fun f => index.bind f
+
+theorem readEntry_eq (xs : Option (Row α)) (index : Option ℕ) :
+    readEntry xs index = lookupRow xs index := by
+  cases xs <;> rfl
+
 /-- Inspect the common prefix from left to right. Each step either decides
     at this entry or uses the comparison of the remaining entries. Reaching
     the end of either input falls back to comparing the lengths. -/

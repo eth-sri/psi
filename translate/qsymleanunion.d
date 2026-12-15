@@ -43,10 +43,12 @@ mixin template LeanUnions() {
         struct Part {
             Expression type;
             string term;
+            bool indexed; // a previous lookup can be undefined at an open index
         }
         Part member(Part a) {
             while(auto u=cast(UnionTy)a.type) {
-                a=Part(u.cod,"Option.map unpackMember " ~ paren(a.term));
+                auto open=a.indexed ? "readMember " : "Option.map unpackMember ";
+                a=Part(u.cod,open ~ paren(a.term),a.indexed);
             }
             a.type=shape(a.type);
             return a;
@@ -78,12 +80,13 @@ mixin template LeanUnions() {
                 return integer?"toInt " ~ paren(n):n;
             }
             Part field(Part p,string index,size_t k) {
-                if(auto t=fields(p)) return Part(t[k],projection(t,p.term,k));
+                if(auto t=fields(p)) return Part(t[k],projection(t,p.term,k,p.indexed),p.indexed);
                 if(auto t=cast(VectorTy)p.type) if(t.isTupleTy)
-                    return Part(t.next,"Tensor.getValue " ~ paren(p.term) ~ " " ~ paren(index));
+                    return Part(t.next,"Tensor.getValue " ~ paren(p.term) ~ " " ~ paren(index),true);
                 auto item=rowElement(p.type);
                 if(!item) throw unsupported(p.type);
-                return Part(item, "lookupRow " ~ paren(p.term) ~ " " ~ paren(index));
+                auto access=p.indexed ? "readEntry " : "lookupRow ";
+                return Part(item,access ~ paren(p.term) ~ " " ~ paren(index),true);
             }
             string step(string index,size_t k,string tail) {
                 auto l=field(a,index,k), r=field(b,index,k);
