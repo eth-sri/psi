@@ -1,0 +1,7 @@
+// A closure has the facts at its definition.
+def f(n:ℕ):ℕ{
+    assert(n>0);
+    g:=()⇒n-1;
+    return g();
+}
+def main()⇒f(3); // expected: δ(2)[r]

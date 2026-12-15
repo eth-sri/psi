@@ -1,0 +1,7 @@
+// The update of `n` decays the type of `x`, which mentions it.
+def f(n:ℕ){
+    x:=vector(n,1:ℕ);
+    n+=1;
+    return (x.length,n);
+}
+def main()⇒f(3); // expected: δ(3)[r₁]·δ(4)[r₂]

@@ -1,0 +1,6 @@
+// The branch that a literal condition never takes does not constrain the merge.
+def f(n:ℕ){
+    if false { x:=vector(2,1:ℕ); } else { x:=vector(n,2:ℕ); }
+    return x:ℕ^n;
+}
+def main()⇒f(3).length; // expected: δ(3)[length]

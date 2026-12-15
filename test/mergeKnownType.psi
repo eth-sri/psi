@@ -1,0 +1,7 @@
+// The versions of `x` have the same type by the known value of `k`.
+def f(c:𝔹){
+    if c { k:=3; x:=vector(k,1:ℕ); } else { x:=vector(3,2:ℕ); }
+    y:=x:ℕ^3;
+    return y[0];
+}
+def main()⇒f(flip(1/2)); // expected: 1/2·δ(2)[r]+1/2·δ(1)[r]

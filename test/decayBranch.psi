@@ -1,0 +1,7 @@
+// The condition reads `m`, which the branch updates while the type of `x` mentions it.
+def f(m:ℕ){
+    x:=vector(m,1:ℕ);
+    if m>2 { m+=2; }
+    return (x.length,m);
+}
+def main()⇒f(3); // expected: δ(3)[r₁]·δ(5)[r₂]
