@@ -256,6 +256,18 @@ private final class SourceWriter {
         return false;
     }
 
+    // Gaussian variance and Laplace scale use the literal shorthand
+    // only when their nonnegativity can be checked at elaboration.
+    bool literalScale(Expression e) {
+        if(auto a=cast(TypeAnnotationExp)e) return isSubtype(a.e.type,a.type) && literalScale(a.e);
+        if(auto d=cast(DivExp)e) return literalScale(d.e1) && cast(LiteralExp)d.e2 && isPositive(d.e2);
+        if(auto l=cast(LiteralExp)e) {
+            if(auto n=l.asIntegerConstant()) return n.get()>=0;
+            if(auto q=l.asRationalConstant()) return q.get()[0]>=0 && q.get()[1]>0;
+        }
+        return false;
+    }
+
     string constant(Expression e) {
         if(auto a=cast(TypeAnnotationExp)e) {
             if(!isNumericTy(a.e.type) || isNumericTy(a.type)<isNumericTy(a.e.type)) throw unsupported(a);
@@ -777,7 +789,7 @@ private final class SourceWriter {
                 auto pair=cast(TupleExp)c.arg;
                 bool checkedArgs=name=="exponential" ? hasParameter(c.arg) || !isPositive(c.arg,true) :
                     pair && pair.e.length==2 && (hasParameter(pair.e[1]) ||
-                        name=="uniform" && hasParameter(pair.e[0]));
+                        (name=="uniform" ? hasParameter(pair.e[0]) : !literalScale(pair.e[1])));
                 if(checkedArgs) {
                     auto op=preludeOperation(name);
                     return argument(c.arg,(cast(FunTy)c.e.type).dom,env,resultType,
