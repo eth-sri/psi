@@ -96,7 +96,8 @@ mixin template QUnions() {
         string step(string index, size_t k, string tail) {
             Operand at(Operand a, Span s) {
                 auto v=s.row ? arrayEntry(a.value,index) : "get("~a.value~","~index~")";
-                return Operand(s.fields?s.fields[k]:s.item,v,a.hidden);
+                auto field=s.fields?s.fields[k]:s.item;
+                return Operand(s.row?field:fieldStorage(field,env),v,a.hidden);
             }
             auto l=at(left,x), r=at(right,y);
             auto same=compareProduct(l,r,false,env);

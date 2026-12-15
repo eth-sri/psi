@@ -163,7 +163,7 @@ final class Translator {
         }
         if (auto tuple = cast(TupleTy)ty) {
             string[] fields;
-            foreach (field; tuple.types) fields ~= typeName(field, env);
+            foreach (field; tuple.types) fields ~= typeName(fieldStorage(field,env),env);
             if (fields.length == 1) return "(" ~ fields[0] ~ ")^1";
             return packType(fields);
         }
@@ -183,7 +183,7 @@ final class Translator {
         if (cast(StringTy)ty) return arrayType("ℕ");
         if (auto arr = cast(ArrayTy)ty) return arrayType(typeName(arr.next, env));
         if (auto vec = cast(VectorTy)ty)
-            return "(" ~ typeName(vec.next, env) ~ ")^(" ~ dimension(vec.num, env) ~ ")";
+            return "(" ~ typeName(fieldStorage(vec.next,env),env) ~ ")^(" ~ dimension(vec.num, env) ~ ")";
         if (auto id = cast(Identifier)ty) {
             if (auto bound = id.meaning in env) return *bound;
             if (auto init = id.getInitializer()) if (init !is ty) return typeName(init, env);

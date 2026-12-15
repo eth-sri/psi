@@ -33,14 +33,6 @@ mixin template QStatements(){
 	// The checker permits a branch's length to agree with the merged
 	// length only under the facts in that branch. A runtime row preserves
 	// the checked length across the join without a new bounds assertion.
-	private bool branchRow(Expression t, Env env){
-		return cast(VectorTy)t && !tupleFields(t,env);
-	}
-
-	private string branchMember(string value, Expression t, Env env){
-		return branchRow(t,env) && !openedVector(t) ? rememberVector(value) : value;
-	}
-
 	private Env leaveBlock(CompoundExp b, Env outer, Env inner){
 		if(!b.blscope_) return inner;
 		auto next=outer.dup;
@@ -52,8 +44,8 @@ mixin template QStatements(){
 		foreach(d;b.blscope_.mergedVars)
 			if(auto value=splitValue(d,inner)){
 				auto from=typeForDecl(d), to=typeForDecl(d.mergedInto);
-				auto storage=branchRow(to,outer)?vectorStorage(to):to;
-				next[d.mergedInto]=branchMember(coerceValue(value,from,storage,inner),to,outer);
+				auto storage=fieldStorage(to,outer);
+				next[d.mergedInto]=fieldValue(coerceValue(value,from,storage,inner),to,outer);
 			}
 		return next;
 	}
@@ -132,7 +124,7 @@ mixin template QStatements(){
 			// A specialization handle or a state-dependent type is not a
 			// component of a fixed qsym product.
 			if(auto ft=cast(ProductTy)t) if(ft.isSquare) return null;
-			if(branchRow(t,env)) t=vectorStorage(t);
+			t=fieldStorage(t,env);
 			foreach(id;t.freeIdentifiers) if(merged.canFind(id.meaning) && !isUnionWitness(id.meaning)) return null;
 			types~=t.eval();
 		}
@@ -148,7 +140,7 @@ mixin template QStatements(){
 			string[] values;
 			foreach(d;merged){
 				auto v=d in after;
-				if(v && branchRow(typeForDecl(d),env)) if(auto row=*v in sizedVectors) v=row;
+				if(v && runtimeRow(typeForDecl(d),env)) if(auto row=*v in sizedVectors) v=row;
 				if(!v || *v in templates || *v in sizedVectors){
 					representable=false;
 					return point("()");
@@ -174,7 +166,7 @@ mixin template QStatements(){
 		return sequence(condition,stateName,outerAnswer,(string state){
 			auto after=env.dup;
 			foreach(k,d;merged)
-				after[d]=branchMember(argAt(state,k,merged.length),typeForDecl(d),env);
+				after[d]=fieldValue(argAt(state,k,merged.length),typeForDecl(d),env);
 			string[] added;
 			foreach(d,size;sizes) if(after[d] !in arraySizes){
 				arraySizes[after[d]]=size;
@@ -363,6 +355,10 @@ mixin template QStatements(){
 		auto vector=cast(VectorExp)lhs;
 		if(tuple||vector){
 			auto pieces=tuple?tuple.e:vector.e;
+			if(auto row=value in sizedVectors){
+				value=*row;
+				type=vectorStorage(type);
+			}
 			auto a=rowType(type), v=cast(VectorTy)type;
 			auto fields=type.isTupleTy;
 			enforce(a||v||fields,"qsym cannot unpack "~type.toString());
@@ -370,6 +366,7 @@ mixin template QStatements(){
 				if(i==pieces.length) return next(inner);
 				auto ty=a?a.next:v?v.next:fields[i];
 				auto x=a?arrayEntry(value,text(i)):text("get(",value,",",i,")");
+				if(!a) x=fieldValue(x,ty,env);
 				return bindPattern(pieces[i],x,ty,changes,inner,(Env after)=>project(i+1,after));
 			}
 			auto result=project(0,env);

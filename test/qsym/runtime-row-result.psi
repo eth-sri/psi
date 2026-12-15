@@ -1,0 +1,9 @@
+// The dimensions are inferred from arguments and are only known at run time.
+def both[n:ℕ,m:ℕ](a:ℕ^n,b:ℕ^m) ⇒ (a,b);
+def f(k:ℕ) {
+    x:=vector(k,1:ℕ);
+    y:=vector(k,7:ℕ);
+    t:=both(x,y);
+    return (t[0].length,t[0][0]+t[1][1]);
+}
+def main() ⇒ f(if flip(1/2) then 2 else 3); // expected: 1/2·δ(3)[r₁]·δ(8)[r₂]+1/2·δ(2)[r₁]·δ(8)[r₂]

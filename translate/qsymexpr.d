@@ -158,7 +158,7 @@ mixin template QExpressions(){
 			return k(v);
 		}
 		auto d=expr(e,env);
-		return sequence(d,typeName(e.type,env),answerType,k);
+		return sequence(d,typeName(projectedType(e,env),env),answerType,k);
 	}
 
 	// At an application boundary the expected domain can forget a vector's
@@ -175,15 +175,17 @@ mixin template QExpressions(){
 		}
 		if(auto t=cast(TupleExp)e) if(!isEqual(e.type,wanted,null)){
 			auto fields=tupleFields(wanted,env);
-			if(fields && fields.length==t.e.length){
-				string collect(size_t i,string[] values){
-					if(i==fields.length) return k("("~tupleValue(values)~":"~typeName(wanted,env)~")");
-					return bindAs(t.e[i],fields[i],env,(v)=>collect(i+1,values~v));
-				}
-				return collect(0,[]);
-			}
+			if(fields && fields.length==t.e.length) return bindProduct(t.e,wanted,fields,env,k);
 		}
 		return bindValue(e,env,(v)=>k(coerceValue(v,e.type,wanted,env)));
+	}
+
+	private string bindProduct(Expression[] items,Expression wanted,ITupleTy fields,Env env,string delegate(string) k){
+		string collect(size_t i,string[] values){
+			if(i==items.length) return k("("~tupleValue(values)~":"~typeName(wanted,env)~")");
+			return bindAs(items[i],fieldStorage(fields[i],env),env,(v)=>collect(i+1,values~v));
+		}
+		return collect(0,[]);
 	}
 
 	private string sliceKernel(SliceExp slice, Expression wanted, Env env, bool lengthOnly=false){
@@ -261,7 +263,7 @@ mixin template QExpressions(){
 
 	string expr(Expression e, Env env){
 		auto saved=answerType;
-		answerType=typeName(e.type,env);
+		answerType=typeName(projectedType(e,env),env);
 		scope(exit) answerType=saved;
 		if(auto opening=cast(OpenExp)e) return bindOpening(opening,env,(v)=>point(v));
 		if(auto record=recordExpression(e,env)) return record;
@@ -352,6 +354,9 @@ mixin template QExpressions(){
 		// retain narrower literal types, e.g. 𝔹 for the first 1 in [1,2].
 		// Both literal forms must convert to the checked element type.
 		string literalProduct(Expression[] fields){
+			if(auto t=tupleFields(e.type,env))
+				foreach(i;0..t.length) if(fieldStorage(t[i],env) !is t[i])
+					return bindProduct(fields,e.type,t,env,(v)=>point(v));
 			return bindValues(fields,env,[],(vs){
 				if(auto vt=cast(VectorTy)e.type)
 					foreach(i,ref v;vs) v=coerceValue(v,fields[i].type,vt.next,env);
@@ -380,12 +385,12 @@ mixin template QExpressions(){
 				auto fields=tupleFields(i.e.type,env);
 				if(fields){
 					if(auto idx=i.a.asIntegerConstant(true)){
-						if(idx.get()<0 || idx.get()>=fields.length) return boundsFailure(typeName(i.type,env));
+						if(idx.get()<0 || idx.get()>=fields.length) return boundsFailure(answerType);
 						auto j=idx.get().to!size_t;
 						return point(coerceValue(text("get(",v,",",j,")"),fields[j],i.type,env));
 					}
 					if(cast(TupleTy)i.e.type){
-						auto value=boundsFailure(typeName(i.type,env));
+						auto value=boundsFailure(answerType);
 						foreach_reverse(j;0..fields.length){
 							auto field=coerceValue(text("get(",v,",",j,")"),fields[j],i.type,env);
 							auto key=natural?index:n;
@@ -401,7 +406,7 @@ mixin template QExpressions(){
 				enforce(size.length,text("cannot determine vector length at ",i.loc));
 				auto ok=index~"<"~size;
 				if(!natural) ok="0≤"~n~"∧inZ("~n~")∧"~ok;
-				return guardBounds(ok,value,typeName(i.type,env));
+				return guardBounds(ok,value,answerType);
 			}));
 		}
 		if(auto field=cast(FieldExp)e) if(field.f.name=="length" && !field.f.meaning){

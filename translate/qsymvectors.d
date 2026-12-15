@@ -30,6 +30,7 @@ mixin template QVectors() {
         auto call = cast(CallExp)e;
         auto vec = cast(VectorTy)e.type;
         if (!vec || tupleFields(vec, env)) return null;
+        if (projectedType(e,env) !is e.type) return stateValue(e,env,use);
         if (auto comp = cast(VectorForExp)e) return arrayComprehension(comp, env, use);
         if (auto branch = cast(IteExp)e) {
             auto storage = arrayTy(vec.next);
@@ -95,6 +96,28 @@ mixin template QVectors() {
     private Expression vectorStorage(Expression type) {
         if (auto vector = cast(VectorTy)type) return arrayTy(vector.next);
         return type;
+    }
+
+    // Unlike native vectors, a row read from a product can escape the
+    // scope of its dimension. Preserve each dynamic field as a row, without
+    // changing the representation of fixed fields next to it.
+    private bool runtimeRow(Expression type, Env env) {
+        return cast(VectorTy)type && !tupleFields(type,env);
+    }
+
+    private Expression fieldStorage(Expression type, Env env) {
+        return runtimeRow(type,env) ? vectorStorage(type) : type;
+    }
+
+    private string fieldValue(string value, Expression type, Env env) {
+        return runtimeRow(type,env) && !openedVector(type) ? rememberVector(value) : value;
+    }
+
+    private Expression projectedType(Expression e, Env env) {
+        import ast.expression : IndexExp;
+        if (cast(VectorTy)e.type) if (auto i = cast(IndexExp)e)
+            if (tupleFields(i.e.type,env)) return fieldStorage(e.type,env);
+        return e.type;
     }
 
     private string rememberVector(string array) {
@@ -205,17 +228,15 @@ mixin template QVectors() {
         Expression[] carriers;
         auto projected = arrayResult ? vectorStorage(fd.ret) : fd.ret;
         // Preserve the same row representation when a function returns a
-        // tuple of vectors indexed by an implicit witness. A separate,
+        // tuple of vectors indexed by a runtime length. A separate,
         // fixed dimension in the same tuple keeps its native vector type.
         if (dimensioned && !arrayResult && projected.hasAnyFreeVar(outer.ftype.names)) {
             import ast.expression : Id;
-            import ast.type : isUnionWitness;
             Id[] hidden;
-            foreach (j, dim; dimensions) foreach (id; dim.freeIdentifiers)
-                if (id.meaning && isUnionWitness(id.meaning)) {
-                    hidden ~= outer.ftype.names[j];
-                    break;
-                }
+            foreach (j, dim; dimensions) {
+                size_t n;
+                if (!staticNatural(dim,env,n)) hidden ~= outer.ftype.names[j];
+            }
             if (hidden.length) projected = unionStorage(projected, hidden);
         }
         bool varies = !projected.hasAnyFreeVar(outer.ftype.names);
