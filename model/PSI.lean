@@ -357,14 +357,16 @@ def normalizedLaw (d : Program α) : Option (D α) :=
 def marginal (d : Program α) : Program (D α) :=
   sample d fun _ => ret (normalizedLaw d)
 
-/-- A marginal normalizes the joint over visits, including any failures.
-    The continuation still evaluates the argument for its effects on the
-    current path. The result type of the prefix is polymorphic because
-    the argument and the surrounding function may have different types. -/
-def marginalAtChecked {α β : Type} (scope : ∀ σ : Type,
-    (Checked α → (Option (Law α) → Checked β) → Checked σ) → Checked σ) : Checked β :=
+/-- A local query summarizes the joint distribution over every visit.
+    Expectations average successful values, while marginals include
+    failures when normalizing. The continuation evaluates the argument
+    for its effects on the current path. The prefix is polymorphic in the
+    result so earlier queries can feed each later joint and continuation. -/
+def queryAtChecked {α β γ : Type} (summarize : Checked α → Option γ)
+    (scope : ∀ σ : Type, (Checked α → (Option γ → Checked β) → Checked σ) → Checked σ) :
+    Checked β :=
   let joint := scope α fun argument _ => argument
-  scope β fun _ continueWith => continueWith (normalizedLaw joint)
+  scope β fun _ continueWith => continueWith (summarize joint)
 
 def mean (d : Program ℝ) : Option ℝ :=
   d.run.bind fun m =>
@@ -394,9 +396,9 @@ def expectationCheckedReal (d : Checked ℝ) : Checked ℝ :=
 First take the distribution of the argument over all visits. Then return
 its mean on each actual visit, retaining the effects of evaluating the
 argument. Both interpretations execute the same source prefix. -/
-def expectationAt (scope : (Program ℝ → (Program ℝ → Program ℝ) → Program ℝ) → Program ℝ) : Program ℝ :=
+def expectationAt (scope : (Program ℝ → (Option ℝ → Program ℝ) → Program ℝ) → Program ℝ) : Program ℝ :=
   let joint := scope fun argument _ => argument
-  scope fun _ evaluate => evaluate (ret (mean joint))
+  scope fun _ evaluate => evaluate (mean joint)
 
 def expectationAtChecked (scope : (Checked ℝ → (Checked ℝ → Checked ℝ) → Checked ℝ) → Checked ℝ) : Checked ℝ :=
   let joint := scope fun argument _ => argument

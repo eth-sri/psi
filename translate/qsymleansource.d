@@ -360,9 +360,11 @@ private final class SourceWriter {
     }
 
     string value(Expression e,Locals env) {
-        if(auto c=cast(CallExp)e) if(isBuiltInCall(c)==BuiltIn.Marginal && atomic(c.arg,env)) {
-            if(auto summary=c in marginals) return *summary;
-            if(!checked && !env.length) return "normalizedLaw " ~ paren(program(c.arg,env,c.arg.type));
+        if(auto c=cast(CallExp)e) {
+            if(auto summary=c in summaries) {
+                if(atomic(c.arg,env)) return *summary;
+            } else if(!checked && !env.length && isBuiltInCall(c)==BuiltIn.Marginal && atomic(c.arg,env))
+                return "normalizedLaw " ~ paren(program(c.arg,env,c.arg.type));
         }
         auto vector=cast(VectorExp)e;
         auto tuple=cast(TupleExp)e;
@@ -811,9 +813,9 @@ private final class SourceWriter {
                 foreach(d,_;env) if(!current.params.canFind(d)) return false;
                 return true;
             }
+            if(auto summary=c in summaries)
+                return read(c.arg,env,resultType,(unused)=>point(*summary));
             if(kind==BuiltIn.Marginal) {
-                if(auto summary=c in marginals)
-                    return read(c.arg,env,resultType,(unused)=>point(*summary));
                 if(!checked && onlyParameters()) {
                     auto law="normalizedLaw " ~ paren(program(c.arg,env,c.arg.type));
                     return read(c.arg,env,resultType,(unused)=>point(law));
@@ -1261,10 +1263,13 @@ private final class SourceWriter {
     // Each query denotes the law of its argument over every path reaching
     // that point. Bind the prefix once in Lean so the argument and its
     // continuation share exactly the same PSI declarations and guards.
-    string[CallExp] marginals;
+    string[CallExp] summaries;
 
-    string marginalScope(Expression[] seq, Locals initial, Expression resultType, Finish finish) {
-        foreach(i,s;seq) {
+    string queryScope(Expression[] seq, Locals initial, Expression resultType, Finish finish) {
+        // A later query may depend on results of earlier queries. Interpret
+        // the whole prefix in the earlier query's continuation so the same
+        // lexical binders are used when computing the joint and body.
+        foreach_reverse(i,s;seq) {
             while(auto block=cast(CompoundExp)s) {
                 if(!block.s.length) break;
                 s=block.s[0];
@@ -1281,24 +1286,32 @@ private final class SourceWriter {
                 if(auto a=cast(TypeAnnotationExp)e) { e=a.e; continue; }
                 auto c=cast(CallExp)e;
                 if(!c) break;
-                if(isBuiltInCall(c)==BuiltIn.Marginal) { query=c; break; }
+                if(isBuiltInCall(c)==BuiltIn.Marginal || isBuiltInCall(c)==BuiltIn.Expectation) { query=c; break; }
                 import ast.semantic_ : isPreludeSymbol;
                 auto inst=cast(CallExp)c.e;
                 if(!isPreludeCall(c) && !(inst && inst.isSquare && isPreludeSymbol(cast(Identifier)inst.e))) break;
                 e=c.arg;
             }
             if(!query) continue;
-            auto visit=statements(seq[0..i],initial,query.arg.type,(Locals env) {
-                auto joint=program(query.arg,env,query.arg.type);
-                auto v=fresh();
-                marginals[query]=v;
-                scope(exit) marginals.remove(query);
+            auto mean=isBuiltInCall(query)==BuiltIn.Expectation;
+            // The unchecked real kernel has a specialized continuous bind.
+            // Its expectation can feed any continuation returning a real.
+            if(!checked && (!mean || resultType !is ℝ())) continue;
+            auto ty=mean ? ℝ() : query.arg.type;
+            auto callback=text("query",++serial);
+            auto visit=queryScope(seq[0..i],initial,ty,(Locals env) {
+                auto joint=program(query.arg,env,ty);
+                auto v=text("summary",++serial);
+                summaries[query]=v;
+                scope(exit) summaries.remove(query);
                 auto rest=statements(seq[i..$],env,resultType,finish);
-                return "query " ~ paren(joint) ~ " fun " ~ v ~ " =>\n" ~ rest;
+                return callback ~ " " ~ paren(joint) ~ " fun " ~ v ~ " =>\n" ~ rest;
             });
-            return "marginalAtChecked (α := " ~ carrier(query.arg.type) ~ ") fun _ query =>\n  " ~ indent(visit);
+            if(!checked) return "expectationAt fun " ~ callback ~ " =>\n  " ~ indent(visit);
+            auto op=mean ? "checkedMean" : "(α := " ~ carrier(ty) ~ ") normalizedLaw";
+            return "queryAtChecked " ~ op ~ " fun _ " ~ callback ~ " =>\n  " ~ indent(visit);
         }
-        return null;
+        return statements(seq,initial,resultType,finish);
     }
 
     string functionBody(FunctionDef fd, Locals captures=null, bool localDefinition=false) {
@@ -1323,9 +1336,9 @@ private final class SourceWriter {
         auto seq=fd.body_.s;
         if(seq.length && fd.ret is ℝ()) if(auto r=cast(ReturnExp)seq[$-1])
             if(auto q=cast(CallExp)r.e) if(isBuiltInCall(q)==BuiltIn.Expectation && (seq.length>1 || q.arg.type is ℝ())) {
-                auto visit=statements(seq[0..$-1],initial,fd.ret,(Locals env) {
+                auto visit=queryScope(seq[0..$-1],initial,fd.ret,(Locals env) {
                     auto joint=program(q.arg,env,ℝ());
-                    auto effect=read(q.arg,env,fd.ret,(unused)=>"result");
+                    auto effect=read(q.arg,env,fd.ret,(unused)=>checked?"result":"ret result");
                     return "query " ~ paren(joint) ~ " " ~ paren("fun result => " ~ effect);
                 });
                 body=(checked?"expectationAtChecked":"expectationAt") ~ " fun query =>\n  " ~ indent(visit);
@@ -1334,8 +1347,7 @@ private final class SourceWriter {
             if(fd.ret is unit) return point("some ()");
             throw unsupported(fd);
         }
-        if(!body && checked) body=marginalScope(seq,initial,fd.ret,&finish);
-        if(!body) body=statements(seq,initial,fd.ret,&finish);
+        if(!body) body=queryScope(seq,initial,fd.ret,&finish);
         bool rec=callsSelf.get(fd,false);
         recursive|=rec;
         if(!names.length) return rec?"recursive fun self =>\n  " ~ indent(body):body;
