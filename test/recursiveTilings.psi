@@ -1,0 +1,3 @@
+// Tile a strip with unit tiles and length-five tiles.
+def ways(n:ℕ) ⇒ if n≤4 then 1 else ways(n-1)+ways(n-5);
+def main() ⇒ ways(100); // expected: δ(823322219501)[r]
