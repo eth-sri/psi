@@ -670,8 +670,10 @@ private final class SourceWriter {
             auto fields=i.e.type.isTupleTy;
             if(!fields && checked && (cast(VectorTy)i.e.type || cast(ArrayTy)i.e.type)) {
                 unions=true;
+                auto signed=i.a.type is ℤt();
+                auto op=signed?"rowIndexZ ":"rowIndex ";
                 return read(i.e,env,resultType,(row)=>read(i.a,env,resultType,(index)=>
-                    "rowIndex " ~ paren(row) ~ " " ~ paren(castValue(index,i.a.type,ℕt()))));
+                    op ~ paren(row) ~ " " ~ paren(castValue(index,i.a.type,signed?ℤt():ℕt()))));
             }
             if(fields && checked && cast(VectorTy)i.e.type && !cast(LiteralExp)i.a &&
                isNumericTy(i.a.type)<=NumericType.ℤt) {
@@ -699,6 +701,17 @@ private final class SourceWriter {
             if(auto v=cast(VectorTy)resultType) if(!v.isTupleTy)
                 if(auto row=rowConstructor(e,v.next,env,resultType,(x)=>point(x))) return row;
             if(auto term=lawOperation(c,env,resultType)) return term;
+            if(checked && cast(ArrayTy)resultType) if(auto inst=cast(CallExp)c.e)
+                if(inst.isSquare && isPreludeCall(inst)=="array") {
+                    unions=true;
+                    auto params=cast(FunTy)inst.type;
+                    if(!params) throw unsupported(c);
+                    auto fields=params.dom.isTupleTy;
+                    if(!fields || fields.length!=2) throw unsupported(c);
+                    return argument(c.arg,params.dom,env,resultType,(args)=>
+                        "assign " ~ paren(args) ~ " fun pair =>\ncheckedArray " ~
+                        paren(projection(fields,"some pair",0)) ~ " " ~ paren(projection(fields,"some pair",1)));
+                }
             if(auto term=typeApplication(c,env,resultType)) return term;
             if(auto term=indexedApplication(c,env,resultType)) return term;
             auto name=isPreludeCall(c);
@@ -984,6 +997,27 @@ private final class SourceWriter {
         if(auto w=cast(WhileExp)e) return loop(w,env,resultType,&next);
         if(auto r=cast(RepeatExp)e) return counted(r,env,resultType,&next);
         if(auto f=cast(ForExp)e) return ranged(f,env,resultType,&next);
+        if(auto set=cast(AssignExp)e) if(auto index=cast(IndexExp)set.e1)
+            if(checked && !set.witnesses.length) {
+                auto id=cast(Identifier)index.e;
+                auto row=cast(ArrayTy)index.e.type;
+                if(!id || !row) throw unsupported(index);
+                auto old=lookup(id.meaning,env);
+                auto dest=id.meaning;
+                foreach(change;set.replacements)
+                    if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
+                if(!old || !isEqual(typeForDecl(dest),row,null)) throw unsupported(index);
+                unions=true;
+                auto inner=env.dup;
+                auto name=local(id.name);
+                inner[dest]=name;
+                // An ordinary assignment evaluates the RHS before the subscript.
+                auto signed=index.a.type is ℤt();
+                auto op=signed?"writeRowZ ":"writeRow ";
+                return read(set.e2,env,resultType,(v)=>read(index.a,env,resultType,(i)=>
+                    op ~ old ~ " " ~ paren(castValue(i,index.a.type,signed?ℤt():ℕt())) ~ " " ~
+                    paren(widenValue(v,set.e2.type,row.next)) ~ " fun " ~ name ~ " =>\n" ~ next(inner)));
+            }
         auto def=cast(DefineExp)e;
         auto a=cast(AAssignExp)e;
         if(def || a) {

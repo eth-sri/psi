@@ -23,6 +23,18 @@ def rowIndex (x : Option (Row α)) (i : Option ℕ) : Checked α :=
   check (Functions.ltN.apply i (rowLength x)) <|
     ok (x.bind fun row => i.bind (rowEntry row))
 
+/-- Check the signed index before converting it to a natural for the
+    partial lookup. A negative value must never alias position zero. -/
+private def withRowIndexZ (i : Option ℤ) (length : Option ℕ) (use : Option ℕ → Checked α) : Checked α :=
+  let real := toReal (toRat i)
+  let index := Functions.floorN.apply real
+  let valid := Value.and (Functions.leZ.apply (some 0) i) (Functions.isIntR.apply real)
+  check (Value.and valid (Functions.ltN.apply index length)) (use index)
+
+def rowIndexZ (x : Option (Row α)) (i : Option ℤ) : Checked α :=
+  withRowIndexZ i (rowLength x) fun index =>
+    ok (x.bind fun row => index.bind (rowEntry row))
+
 /-- The range guard and the choice of an element both denote a conditional.
 The two encodings below keep the checks by definitional equality, including
 when a numeric branch is masked by zero or a Boolean test short-circuits. -/
@@ -68,6 +80,32 @@ instance (priority := low) : RowChoice α where
 
 def repeatRow [RowChoice α] (n : Option ℕ) (x : Option α) : Option (Row α) :=
   packMember n (some fun i => RowChoice.restrict (Functions.ltN.apply (some i) n) x)
+
+/-- The checked array prelude tests the length before returning a constant
+    lookup. Evaluation of the initializer is shared by all the entries. -/
+def checkedArray [RowChoice α] (length : Option ℕ) (initial : Option α) : Checked (Row α) :=
+  let integral := assign (realOfNat length) fun x =>
+    sampleChecked (draw (ret (Functions.floorR.apply (some x)))) fun n =>
+      ok (eqR (some x) (toReal (toRat (some n))))
+  let valid := assign (Functions.leN.apply (bit (some false)) length) fun nonnegative =>
+    sampleChecked integral fun exactLength => ok (Value.and (some nonnegative) (some exactLength))
+  sampleChecked valid fun accepted => check (some accepted) (ok (repeatRow length initial))
+
+/-- A write preserves the length and uses the old row at every other
+    position. The address is checked before installing the new lookup. -/
+private def replaceEntry [RowChoice α] (row : Row α) (index : Option ℕ) (value : Option α) :
+    Option (Row α) :=
+  packMember (some row.1) (some fun i =>
+    RowChoice.restrict (Functions.ltN.apply (some i) (some row.1))
+      (RowChoice.select (eqZ (toInt (some i)) (toInt index)) value (rowEntry row i)))
+
+def writeRow [RowChoice α] (row : Row α) (index : Option ℕ) (value : Option α)
+    (rest : Row α → Checked β) : Checked β :=
+  check (Functions.ltN.apply index (some row.1)) (assign (replaceEntry row index value) rest)
+
+def writeRowZ [RowChoice α] (row : Row α) (index : Option ℤ) (value : Option α)
+    (rest : Row α → Checked β) : Checked β :=
+  withRowIndexZ index (some row.1) fun i => assign (replaceEntry row i value) rest
 
 private def element [RowChoice α] (i j : ℕ) : List (Option α) → Option α
   | [] => none

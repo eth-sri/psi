@@ -48,6 +48,14 @@ private theorem rangeCast (x : ℕ) :
     Functions.castNZ.apply (some x) = some (x : ℤ) := by
   simp [Function1.apply, Functions.castNZ]
 
+-- A lower endpoint is rounded up by negating the floor of its
+-- negative. Cancel both signs when the endpoint is already natural.
+private theorem integralEndpoint (n : ℕ) :
+    Functions.mulZ.apply (some (-1)) (Functions.mulZ.apply (some (-1))
+      (Functions.castNZ.apply (some n))) = some (n : ℤ) := by
+  rw [rangeCast, rangeMul, rangeMul]
+  simp
+
 open scoped QSym.Readable in
 private theorem evalNatAdd {Γ} (ξ : Env) (ρ : Binding.Env Γ)
     (x y : Binding.Expr Γ (.scalar .natural)) :
@@ -94,9 +102,19 @@ macro "psi_range_translation" : tactic => `(tactic| (
   conv_rhs => simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,
     Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd, evalNatAdd,
     repeatInitial, repeatDecrement, rangeInitial, rangeIndex,
-    readCounter, Option.map, Value.mask, rangeAdvance, rangeMul, rangeCast]
+    readCounter, Option.map, Value.mask, rangeAdvance, rangeMul, integralEndpoint]
+  -- A nested integer product can hide another use of the loop index,
+  -- e.g. in the equality test inside a persistent array write. Keep
+  -- unrelated casts in the body in their original partial form first.
   first | rfl
         | conv_rhs =>
+            simp only [evalIntMul, Expr.eval, Binding.Expr.eval, Binding.Env.cons, rangeIndex, Option.map]
+          rfl
+        | conv_rhs =>
+            simp only [rangeCast, rangeAdvance, rangeMul]
+          rfl
+        | conv_rhs =>
+            try simp only [rangeCast, rangeAdvance, rangeMul]
             try rw [bindIndex]
             simp only [evalIntMul, evalRatMul, Expr.eval, Binding.Expr.eval, Binding.Env.cons, rangeCast,
               rangeAdvance, rangeMul, rangeNonzero, Option.map, Value.not]
