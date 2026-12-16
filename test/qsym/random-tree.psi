@@ -1,0 +1,4 @@
+// A random tree either stops or samples both smaller subtrees independently.
+// Its mean satisfies 2·Eₙ = 1+Eₙ₋₁+Eₙ₋₂, E₀=0 and E₁=1.
+def leaves(n:ℕ) ⇒ if n≤1 then n else if flip(1/2) then leaves(n-1)+leaves(n-2) else 1;
+def main(n:ℕ) ⇒ Expectation(leaves(n)); // expected: δ(-4/9·(-1/2)^n+1/3·n+4/9)[r]
