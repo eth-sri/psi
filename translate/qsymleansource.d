@@ -788,7 +788,7 @@ private final class SourceWriter {
 
     // Read each natural witness once, left to right, before evaluating
     // the ordinary arguments. Several rows can share a witness.
-    string dependentTupleCall(CallExp c, Locals env, Expression answer) {
+    string dependentTupleCall(CallExp c, Locals env, Expression answer, bool strictLet) {
         auto inst=cast(CallExp)c.e;
         if(!inst || !inst.isSquare || c.isSquare) return null;
         auto id=cast(Identifier)inst.e;
@@ -805,7 +805,41 @@ private final class SourceWriter {
         auto ret=cast(ReturnExp)outer.body_.s[0];
         auto lambda=ret?cast(LambdaExp)ret.e:null;
         auto fd=lambda?lambda.fd:null;
-        if(!fd || !fd.body_ || !fd.isTuple || !fd.params.length) return null;
+        if(!fd || !fd.body_ || !fd.params.length) return null;
+        if(cast(VectorTy)fd.ret && rowElement(c.type)) {
+            // A dynamic producer can recurse with another length. Its
+            // argument includes all length witnesses, including the ones
+            // used only to construct the result.
+            auto values=[c.arg];
+            if(fd.isTuple) {
+                auto tuple=cast(TupleExp)c.arg;
+                if(!tuple || tuple.e.length!=fd.params.length) return null;
+                values=tuple.e;
+            }
+            auto actual=indices ~ values;
+            Expression[] types;
+            foreach(p;outer.params) types~=p.vtype;
+            foreach(p;fd.params) types~=p.vtype;
+            auto state=tupleTy(types);
+            string fn;
+            if(fd in functions) fn=functionName(fd,c);
+            else {
+                auto body=functionBody(fd,null,true,outer,state);
+                fn=local(outer.getName,"row");
+                functions[fd]=fn;
+                helpers~=fn ~ " : " ~ carrier(state) ~ " → " ~ (checked?"Checked ":"Program ") ~
+                    carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
+            }
+            string applyRow(size_t i,string[] args) {
+                if(i<actual.length) return argument(actual[i],types[i],env,answer,(x)=>applyRow(i+1,args~x));
+                auto call="assign " ~ paren(product(state.isTupleTy,args)) ~ " " ~ fn;
+                if(strictLet) return call;
+                auto row=fresh();
+                return sequence(call,row,point("some " ~ row),answer);
+            }
+            return applyRow(0,null);
+        }
+        if(!fd.isTuple) return null;
         // The same consumer can be called with a mix of literal and
         // runtime indices. Keep the fixed fields at the checked widths.
         auto previous=dimensions;
@@ -1085,7 +1119,7 @@ private final class SourceWriter {
                 }
             if(auto term=typeApplication(c,env,resultType)) return term;
             if(auto term=indexedApplication(c,env,resultType)) return term;
-            if(auto term=dependentTupleCall(c,env,resultType)) return term;
+            if(auto term=dependentTupleCall(c,env,resultType,strictLet)) return term;
             auto name=isPreludeCall(c);
             if (name=="floor" || name=="ceil") {
                 return argument(c.arg,ℝ(),env,resultType,(v){
@@ -1622,6 +1656,8 @@ private final class SourceWriter {
                 auto item=withoutIdentityAnnotations(withoutForwarding(rhs));
                 if(auto row=rowConstructor(item,vec.next,env,resultType,(v)=>
                     "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest)) return row;
+                if(auto c=cast(CallExp)item)
+                    if(auto call=dependentTupleCall(c,env,rhs.type,true)) return sequence(call,name,rest,resultType);
             }
             return bindLocal(rhs,env,resultType,name,rest);
         }
@@ -1936,7 +1972,8 @@ private final class SourceWriter {
         return statements(seq,initial,resultType,finish);
     }
 
-    string functionBody(FunctionDef fd, Locals captures=null, bool localDefinition=false) {
+    string functionBody(FunctionDef fd, Locals captures=null, bool localDefinition=false,
+                        FunctionDef indices=null, Expression state=null) {
         if(!fd.body_ || fd.isSquare) throw unsupported(fd);
         // A nested value lambda can close over its type parameters.
         if(fd.context && !localDefinition && (!typeBinders.length || fd.context.vtype !is contextTy(true))) throw unsupported(fd);
@@ -1948,6 +1985,10 @@ private final class SourceWriter {
         functions[fd]="self";
         Locals initial=captures.dup;
         string[] names;
+        if(indices) foreach(p;indices.params) {
+            initial[p]=local(p.getName);
+            names~=initial[p];
+        }
         foreach(p;fd.params) {
             auto v=local(p.getName);
             initial[p]=v;
@@ -1978,10 +2019,11 @@ private final class SourceWriter {
         backEdges.remove(fd);
         callsSelf.remove(fd);
         if(!names.length) return rec?"recursive fun self =>\n  " ~ indent(body):body;
-        auto name=fd.isTuple?fresh():names[0];
-        if(fd.isTuple) body=unpackFields(fd.ftype.dom,name,names) ~ body;
+        if(!state) state=fd.ftype.dom;
+        auto name=indices || fd.isTuple?fresh():names[0];
+        if(indices || fd.isTuple) body=unpackFields(state,name,names) ~ body;
         auto prefix=rec?"recursiveAt fun self ":"fun ";
-        return prefix ~ paren(name ~ " : " ~ carrier(fd.ftype.dom)) ~ " =>\n  " ~ indent(body);
+        return prefix ~ paren(name ~ " : " ~ carrier(state)) ~ " =>\n  " ~ indent(body);
     }
 
     string unpackFields(Expression state,string name,string[] names) {
