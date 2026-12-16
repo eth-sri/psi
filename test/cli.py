@@ -202,7 +202,7 @@ def check():
         case.write_text("def main(x:ℝ){ observe(x>0); return x; }", encoding="utf-8")
         assert run(case) == "p[x'|x] = ([0<x])·δ(x)[x']\nPr[error|x] = [x≤0]"
         case.write_text("def main(p:ℝ){ return flip(p); }", encoding="utf-8")
-        assert run(case) == ("p[r|p] = ([0≤p∧p≤1]·(-p+1))·δ(0)[r]+([0≤p∧p≤1]·p)·δ(1)[r]"
+        assert run(case) == ("p[r|p] = if 0≤p∧p≤1 then (-p+1)·δ(0)[r]+p·δ(1)[r] else 0"
                              "\nPr[error|p] = [p<0∨1<p]")
         case.write_text("def main(x:ℝ){ return uniform(0,x); }", encoding="utf-8")
         assert run(case) == ("p[r|x] = if 0≤x then if x=0 then δ(0)[r] else "
