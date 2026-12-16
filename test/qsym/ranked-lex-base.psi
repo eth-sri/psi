@@ -1,0 +1,11 @@
+def inspect(i:ℕ,j:ℕ):ℝ {
+    if i==0 && j==0 { return 1; }
+    d := infer(() {
+        if j==0 { return inspect(i sub 1,1); }
+        return inspect(i,j sub 1);
+    });
+    return errorPr(d);
+}
+def main():ℝ {
+    return inspect(0,0); // expected: δ(1)[r]
+}
