@@ -1,0 +1,3 @@
+// At each step the cost is an affine square, with a uniformly chosen lag.
+def f(n:ℕ) ⇒ if n≤1 then n else if flip(1/2) then f(n-1)+(2·n+1)^2 else f(n-2)+(2·n+1)^2;
+def main(n:ℕ) ⇒ Expectation(f(n)); // expected: δ(106/27·n+32/9·n^2+8/9·n^3+398/81·(-1/2)^n-398/81)[r]
