@@ -1,0 +1,11 @@
+// A row is produced only on a successful trial. Recursive calls
+// preserve the runtime length and both numerical inputs.
+def fill[n:ℕ](x: ℝ,y: ℝ): ℝ^n {
+    if flip(1/3) { return vector(n,x+y); }
+    return fill[n](x,y);
+}
+def main(): ℝ {
+    n := if flip(1/2) { 1:ℕ } else { 2:ℕ };
+    xs := fill[n](7,2);
+    return xs[0]; // expected: δ(9)[xs₀]
+}

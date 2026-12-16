@@ -837,10 +837,12 @@ private final class SourceWriter {
         auto lambda=ret?cast(LambdaExp)ret.e:null;
         auto fd=lambda?lambda.fd:null;
         if(!fd || !fd.body_ || !fd.params.length) return null;
-        if(cast(VectorTy)fd.ret && rowElement(c.type)) {
-            // A dynamic producer can recurse with another length. Its
-            // argument includes all length witnesses, including the ones
-            // used only to construct the result.
+        bool producesRow=cast(VectorTy)fd.ret && rowElement(c.type);
+        bool consumesRow=!fd.isTuple && cast(VectorTy)fd.params[0].vtype && rowElement(c.arg.type);
+        if(producesRow || consumesRow) {
+            // A producer or consumer of a dynamic row can recurse with
+            // another length. Carry its natural witnesses in the state,
+            // including those used only to construct the result.
             auto values=[c.arg];
             if(fd.isTuple) {
                 auto tuple=cast(TupleExp)c.arg;
@@ -864,7 +866,7 @@ private final class SourceWriter {
             string applyRow(size_t i,string[] args) {
                 if(i<actual.length) return argument(actual[i],types[i],env,answer,(x)=>applyRow(i+1,args~x));
                 auto call="assign " ~ paren(product(state.isTupleTy,args)) ~ " " ~ fn;
-                if(strictLet) return call;
+                if(!producesRow || strictLet) return call;
                 auto row=fresh();
                 return sequence(call,row,point("some " ~ row),answer);
             }
