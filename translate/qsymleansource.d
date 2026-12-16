@@ -1990,6 +1990,60 @@ private final class SourceWriter {
         return definitions ~ statements(seq,initial,resultType,finish);
     }
 
+    // A query inside a strict expression sees the effects of earlier
+    // operands. Short-circuit operators reach the right operand on just
+    // one branch. Replay that path for its law, and keep the ordinary
+    // evaluation of every operand in the continuation.
+    string operandQueries(Expression e, Expression[] seq, size_t pos, Locals initial,
+                          Expression resultType, Finish finish) {
+        alias Prefix=string delegate(Expression,Finish);
+        CallExp[] sites;
+        scope(exit) foreach(q;sites) summaries.remove(q);
+        string definitions;
+        void scan(Expression x, Prefix enter) {
+            if(auto q=cast(CallExp)x) {
+                auto kind=isBuiltInCall(q);
+                if(kind!=BuiltIn.Expectation && kind!=BuiltIn.Marginal || q in summaries) return;
+                auto mean=kind==BuiltIn.Expectation;
+                auto ty=mean?ℝ():q.arg.type;
+                auto joint=enter(ty,(Locals env)=>program(q.arg,env,ty));
+                auto name=text("summary",++serial);
+                auto op=mean?(checked?"checkedMean":"mean"):"normalizedLaw";
+                definitions~="let " ~ name ~ " := " ~ op ~ " <|\n  " ~ indent(joint) ~ "\n";
+                summaries[q]=name;
+                sites~=q;
+                return;
+            }
+            if(auto a=cast(TypeAnnotationExp)x) return scan(a.e,enter);
+            if(auto u=cast(AUnaryExp)x) return scan(u.e,enter);
+            Expression[] operands;
+            if(auto b=cast(ABinaryExp)x) operands=[b.e1,b.e2];
+            else if(auto t=cast(TupleExp)x) operands=t.e;
+            else if(auto v=cast(VectorExp)x) operands=v.e;
+            else if(auto i=cast(IndexExp)x) operands=[i.e,i.a];
+            foreach(i,operand;operands) {
+                string prefix(Expression ty,Finish reached) {
+                    return enter(ty,(Locals env){
+                        string step(size_t j) {
+                            if(j==i) return reached(env);
+                            return read(operands[j],env,ty,(value){
+                                auto rest=step(j+1);
+                                if(cast(AndThenExp)x) return branch(value,rest,"reject");
+                                if(cast(OrElseExp)x) return branch(value,"reject",rest);
+                                return rest;
+                            });
+                        }
+                        return step(0);
+                    });
+                }
+                scan(operand,&prefix);
+            }
+        }
+        scan(e,(Expression ty,Finish reached)=>queryScope(seq[0..pos],initial,ty,reached));
+        if(!sites.length) return null;
+        return definitions ~ queryScope(seq,initial,resultType,finish);
+    }
+
     string queryScope(Expression[] seq, Locals initial, Expression resultType, Finish finish) {
         if(!checked && resultType !is ℝ())
             if(auto term=localMeans(seq,initial,resultType,finish)) return term;
@@ -2019,7 +2073,11 @@ private final class SourceWriter {
                 if(!isPreludeCall(c) && !(inst && inst.isSquare && isPreludeSymbol(cast(Identifier)inst.e))) break;
                 e=c.arg;
             }
-            if(!query) continue;
+            if(!query) {
+                if(s is seq[i])
+                    if(auto body=operandQueries(e,seq,i,initial,resultType,finish)) return body;
+                continue;
+            }
             auto mean=isBuiltInCall(query)==BuiltIn.Expectation;
             // The unchecked real kernel has a specialized continuous bind.
             // Its expectation can feed any continuation returning a real.
