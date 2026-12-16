@@ -14,6 +14,7 @@ import std.exception : enforce;
 struct Source {
     string declarations;
     string run;
+    string[] rankProofs;
     bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices;
 }
 
@@ -73,7 +74,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -90,6 +91,8 @@ private final class SourceWriter {
     bool checked, continuous, recursive, countedLoop, ranges, wideInteger;
     bool slices;
     string[] helpers;
+    string[] rankProofs;
+    bool[FunctionDef] callbacks;
     string[string] holes, externalReals;
     string[FunctionDef] functions;
     string[Declaration] globals;
@@ -907,6 +910,7 @@ private final class SourceWriter {
                 return paren("\n  " ~ indent("let " ~ definition ~ "\n" ~ callee));
             }
             functions[fd]=callee;
+            if(callbacks.remove(fd) && fd.params.length) rankHints(fd,callee);
             helpers~=definition ~ "\n\n";
         }
         return callee;
@@ -2015,7 +2019,10 @@ private final class SourceWriter {
         if(!body) body=queryScope(seq,initial,fd.ret,&finish);
         bool rec=callsSelf.get(fd,false);
         recursive|=rec;
-        if(auto back=fd in backEdges) body="let " ~ *back ~ " := self\n" ~ body;
+        if(auto back=fd in backEdges) {
+            callbacks[fd]=true;
+            body="let " ~ *back ~ " := self\n" ~ body;
+        }
         backEdges.remove(fd);
         callsSelf.remove(fd);
         if(!names.length) return rec?"recursive fun self =>\n  " ~ indent(body):body;
@@ -2024,6 +2031,34 @@ private final class SourceWriter {
         if(indices || fd.isTuple) body=unpackFields(state,name,names) ~ body;
         auto prefix=rec?"recursiveAt fun self ":"fun ";
         return prefix ~ paren(name ~ " : " ~ carrier(state)) ~ " =>\n  " ~ indent(body);
+    }
+
+    // When a callback captures its enclosing recursive function the target
+    // may use finite stages. Offer each natural projection to the Lean proof.
+    // The body still denotes recursiveAt. Lean checks both the descent claim
+    // and that the chosen projection gives exactly the emitted kernel.
+    void rankHints(FunctionDef fd,string name) {
+        string[] choices;
+        bool rows;
+        auto domain=fd.ftype.dom;
+        auto first=fd.isTuple?suffixStart(domain.isTupleTy):0;
+        string field="arg";
+        foreach(i,p;fd.params) {
+            auto component=!fd.isTuple ? field : i<first ? field ~ ".1" :
+                text(field," ⟨",i-first,", by decide⟩");
+            if(i<first) field~=".2";
+            auto array=cast(ArrayTy)p.vtype;
+            if(array) {
+                rows=true;
+                component=paren(component) ~ ".1";
+            } else if(p.vtype !is ℕt()) continue;
+            auto rank=fd.isTuple || array ? paren("fun arg : " ~ carrier(domain) ~ " => " ~ component) : "id";
+            choices~="    | psi_ranked_translation " ~ rank;
+        }
+        if(!choices.length) return;
+        auto openRow=rows && slices ?
+            "    simp only [rowLength, checkedSlice, PSI.halfOpen, naturalPosition, packMember]\n" : "";
+        rankProofs~="  | unfold source " ~ name ~ "\n" ~ openRow ~ "    first\n" ~ choices.join("\n");
     }
 
     string unpackFields(Expression state,string name,string[] names) {
