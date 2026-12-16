@@ -142,10 +142,12 @@ def check():
     assert run("--raw-error", "--noboundscheck", bounds) == "0"
     assert run("--raw-error", "--noboundscheck", mixed) == "2/3"
     assert run("--raw", "--expectation", "test/zeroweightobs.psi") == "⊥"
-    assert run("--raw", "--expectation", "--nocheck", "test/zeroweightobs.psi") == "0"
+    # Disabling assertions cannot give an observation positive evidence.
+    assert run("--raw", "--expectation", "--nocheck", "test/zeroweightobs.psi") == "⊥"
     assert run("--raw", "--expectation", "test/qsym/finite-empty-interval.psi") == "⊥"
     assert run("--raw", "--expectation", mixed) == "5"
-    assert run("--raw", "--expectation", "--nonormalize", mixed) == "5/2"
+    # Half the runs fail, a quarter are discarded, and a quarter return 5.
+    assert run("--raw", "--expectation", "--nonormalize", mixed) == "5/4"
     assert run("--expectation", "test/typeAnnotation.psi") == "𝔼[x] = y+z"
     assert run("--kill", mean) == run(mean)
     assert "statement: " in run("--trace", posterior)
