@@ -1521,7 +1521,7 @@ private final class SourceWriter {
     // enclosing scope remain captures, so repeated reads share a single draw.
     bool insideStep;
     string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
-                     Expression condition,string count,Declaration index=null,string rowRange=null) {
+                     Expression condition,string count,Declaration index=null,string rowRange=null,bool longRepeat=false) {
         if(!block.blscope_) throw unsupported(block);
         recursive=true;
         auto before=loopEntry(block,env), after=before.dup;
@@ -1547,9 +1547,9 @@ private final class SourceWriter {
                     initial~=widenValue("some " ~ seed,typeForDecl(d.splitFrom),ty);
                     break;
                 }
-        // A repeat nested in a loop step retains a recursive counter.
+        // A long repeat or one nested in a loop step retains a recursive counter.
         // The exit resumes the outer continuation with all updated values.
-        bool nested=insideStep && count && !index;
+        bool nested=(insideStep || longRepeat) && count && !index;
         string remaining, resume;
         if(nested) {
             remaining=fresh();
@@ -1620,9 +1620,9 @@ private final class SourceWriter {
         }
         if(!bound) throw unsupported(r);
         auto count=bound.asIntegerConstant();
-        if(!count || count.get()<0 || count.get()>10) throw unsupported(r);
+        if(!count || count.get()<0) throw unsupported(r);
         countedLoop |= count.get()>1;
-        return iteration(r.bdy,env,resultType,next,null,name?name:text(count.get()));
+        return iteration(r.bdy,env,resultType,next,null,name?name:text(count.get()),null,null,count.get()>10);
     }
 
     string ranged(ForExp f,Locals env,Expression resultType,Finish next) {
