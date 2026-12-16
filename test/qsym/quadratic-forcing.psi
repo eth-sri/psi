@@ -1,0 +1,2 @@
+def f(n:ℕ) ⇒ if n≤1 then n else f(n-1)+f(n-2)+n^2;
+def main(n:ℕ) ⇒ f(n); // expected: δ(floorN((-29/10·sqrt(5)+13/2)·(-1/2·sqrt(5)+1/2)^n+(29/10·sqrt(5)+13/2)·(1/2·sqrt(5)+1/2)^n-13-6·n-n^2))[r]
