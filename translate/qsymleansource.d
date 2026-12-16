@@ -1471,7 +1471,22 @@ private final class SourceWriter {
             // Both arms return the same product of live locals. Use a
             // stable name order and bind the continuation just once.
             import std.algorithm : canFind, sort;
+            // A write through a subscript retains the original receiver
+            // at a control join, even when the checker also exposes the
+            // replacement as a separate declaration.
             Declaration[] merged;
+            void writes(Expression e) {
+                if(!e || cast(FunctionDef)e || cast(LambdaExp)e) return;
+                if(auto a=cast(AAssignExp)e) if(auto i=cast(IndexExp)a.e1)
+                    if(auto id=cast(Identifier)i.e) {
+                        auto d=id.meaning;
+                        while(d && d !in env) d=d.splitFrom;
+                        if(d && !merged.canFind(d)) merged~=d;
+                    }
+                foreach(x;e.components) writes(x);
+            }
+            writes(i);
+            auto receivers=merged.dup;
             bool join=i.then && i.othw && !definitelyReturns(i.then) && !definitelyReturns(i.othw);
             foreach(arm;[i.then,i.othw]) if(arm && arm.blscope_) foreach(d;arm.blscope_.mergedVars) {
                 if(!cast(VarDecl)d.mergedInto) join=false;
@@ -1499,11 +1514,19 @@ private final class SourceWriter {
                 types~=ty;
             }
             auto state=join ? (types.length==1 ? types[0] : tupleTy(types)) : resultType;
+            auto before=env.dup;
+            string snapshots;
+            if(join) foreach(d;receivers) {
+                auto name=fresh();
+                snapshots~="let " ~ name ~ " := " ~ env[d] ~ "\n";
+                before[d]=name;
+            }
             string arm(CompoundExp b) {
                 if(!b) return next(env);
-                return statements(b.s,env,state,(Locals live){
+                return statements(b.s,before,state,(Locals live){
                     auto after=live.dup;
                     Expression[Declaration] from;
+                    if(join) foreach(d;receivers) from[d]=typeForDecl(d);
                     if(b.blscope_) foreach(d;b.blscope_.mergedVars) {
                         auto v=lookup(d,live);
                         if(!v) continue;
@@ -1540,13 +1563,13 @@ private final class SourceWriter {
             auto after=env.dup;
             string[] names;
             foreach(d;merged) {
-                auto v=local(d.getName);
+                auto v=receivers.canFind(d)?fresh():local(d.getName);
                 after[d]=v;
                 names~=v;
             }
             auto name=names.length==1 ? names[0] : fresh();
             auto unpack=names.length>1 ? unpackFields(state,name,names) : null;
-            return sequence(block,name,unpack ~ next(after),resultType);
+            return snapshots ~ sequence(block,name,unpack ~ next(after),resultType);
         }
         if(auto w=cast(WhileExp)e) return loop(w,env,resultType,&next);
         if(auto r=cast(RepeatExp)e) return counted(r,env,resultType,&next);

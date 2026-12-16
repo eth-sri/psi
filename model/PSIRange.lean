@@ -117,9 +117,13 @@ macro "psi_range_translation" : tactic => `(tactic| (
   conv_rhs => simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,
     Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd, evalNatAdd, evalIntMul,
     repeatInitial, repeatDecrement, rangeInitial, readRangeIndex,
-    readCounter, Option.map, Value.mask, counterAdvance, rangeMul, integralEndpoint]
+    readCounter, Option.map, Value.mask, counterAdvance, integralEndpoint]
   -- Keep casts in the loop body and prelude checks intact whenever possible.
+  -- Negative offsets in vector slot comparisons are part of the body.
+  -- Try the definitional translation before reducing their products.
   first | rfl
+        | conv_rhs => simp only [rangeMul]
+          rfl
         | conv_rhs => simp only [rangeAdvance, rangeMul]
           rfl
         | conv_rhs =>
