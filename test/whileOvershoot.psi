@@ -2,5 +2,5 @@
 def main(){
     x := 0;
     while x < 7 { x += uniformInt(1,3); }
-    return x; // expected: 376/2187·δ(9)[x]+739/2187·δ(8)[x]+1072/2187·δ(7)[x]
+    return x; // expected: 1072/2187·δ(7)[x]+739/2187·δ(8)[x]+376/2187·δ(9)[x]
 }
