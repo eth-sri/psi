@@ -449,6 +449,22 @@ private final class SourceWriter {
         unions=true;
         return "repeatRow " ~ paren(n) ~ " (some (literalReal 0))";
     }
+    string csvInput(CallExp c) {
+        import qsymdata : csvCells;
+        import std.algorithm : any;
+        unions=true;
+        auto matrix=c.type==arrayTy(arrayTy(ℝ()));
+        string[] rows;
+        foreach(cells;csvCells(c,matrix)) {
+            foreach(_;cells) visit();
+            rows~="[" ~ cells.join(", ") ~ "]";
+        }
+        auto path=c.arg.asStringConstant().get();
+        if(path.any!(ch=>ch<' ')) throw unsupported(c);
+        auto label="\"" ~ path.replace("\\","\\\\").replace("\"","\\\"") ~ "\" ";
+        return matrix?"readCSVMatrix " ~ label ~ "[" ~ rows.join(", ") ~ "]":"readCSV " ~ label ~ rows[0];
+    }
+
     string value(Expression e,Locals env) {
         if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning && rowElement(f.e.type))
             if(auto v=atomic(f.e,env)) {
@@ -469,6 +485,7 @@ private final class SourceWriter {
             }
         }
         if(auto c=cast(CallExp)e) {
+            if(isBuiltInCall(c)==BuiltIn.readCSV) return csvInput(c);
             if(zeroArray(c)) if(auto n=atomic(c.arg,env))
                 return zeroRow(castValue(n,c.arg.type,ℕt()));
             if(isBuiltInCall(c)==BuiltIn.sampleFrom) return literalKernel(c,env,c.type,true);
@@ -1005,6 +1022,7 @@ private final class SourceWriter {
             if(auto v=cast(VectorTy)resultType) if(!v.isTupleTy)
                 if(auto row=rowConstructor(e,v.next,env,resultType,(x)=>point(x))) return row;
             if(auto term=lawOperation(c,env,resultType)) return term;
+            if(isBuiltInCall(c)==BuiltIn.readCSV) return point(csvInput(c));
             if(zeroArray(c)) return argument(c.arg,ℕt(),env,resultType,(n)=>point(zeroRow(n)));
             if(checked && cast(ArrayTy)resultType) if(auto inst=cast(CallExp)c.e)
                 if(inst.isSquare && isPreludeCall(inst)=="array") {

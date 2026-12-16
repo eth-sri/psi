@@ -1,5 +1,6 @@
 module qsymdata;
 
+import ast.expression : CallExp;
 import std.array : replicate;
 import std.ascii : isDigit;
 import std.conv : text, to;
@@ -7,7 +8,7 @@ import std.exception : enforce;
 import std.string : strip;
 
 // Encode decimal data without passing through a machine floating-point value.
-string csvNumber(string cell){
+private string csvDecimal(string cell){
 	cell=cell.strip;
 	size_t pos;
 	bool take(char c){
@@ -40,7 +41,7 @@ string csvNumber(string cell){
 		"decimal exceeds the qsym literal limit");
 	auto coefficient=integer~fraction;
 	while(coefficient.length && coefficient[0]=='0') coefficient=coefficient[1..$];
-	if(!coefficient.length) return "(0:ℝ)";
+	if(!coefficient.length) return "0";
 	exponent-=cast(long)fraction.length;
 	enforce(exponent>=-4096,"decimal exceeds the qsym literal limit");
 	while(exponent<0 && coefficient[$-1]=='0'){
@@ -50,7 +51,36 @@ string csvNumber(string cell){
 	auto value=(negative?"-":"")~coefficient;
 	if(exponent>0) value~="0".replicate(cast(size_t)exponent);
 	if(exponent<0) value~="/1"~"0".replicate(cast(size_t)-exponent);
-	return "("~value~":ℝ)";
+	return value;
+}
+
+string csvNumber(string cell){
+	return "("~csvDecimal(cell)~":ℝ)";
+}
+
+// CSV input is part of a closed program. Both exporters use the same
+// validated decimal cells, never a binary floating point approximation.
+string[][] csvCells(CallExp call,bool matrix){
+	import std.array : split;
+	import std.path : buildPath,dirName;
+	import std.stdio : File;
+	auto literal=call.arg.asStringConstant();
+	enforce(!!literal,text("readCSV requires a literal filename at ",call.arg.loc));
+	auto path=buildPath(dirName(call.loc.source.name),literal.get());
+	string[][] rows;
+	auto input=File(path,"r");
+	foreach(row;input.byLine()){
+		string[] values;
+		foreach(column,cell;row.idup.split(",")){
+			try values~=csvDecimal(cell);
+			catch(Exception e) throw new Exception(text(path,"(",rows.length+1,",",column+1,"): ",e.msg));
+		}
+		enforce(values.length>0,text("empty numeric CSV row at ",path,"(",rows.length+1,")"));
+		rows~=values;
+		if(!matrix) break; // PSI's flat readCSV reads the first row.
+	}
+	enforce(rows.length>0,text("empty CSV file: ",path));
+	return rows;
 }
 
 // The lookup's depth is logarithmic in the number of entries, including for
@@ -58,12 +88,8 @@ string csvNumber(string cell){
 mixin template QData(){
 	import ast.expression : CallExp;
 	import ast.type : arrayTy, ℝ;
-	import std.array : split;
 	import std.conv : text;
-	import std.exception : enforce;
-	import std.path : buildPath, dirName;
-	import std.stdio : File;
-	import qsymdata : csvNumber;
+	import qsymdata : csvCells;
 
 	private string literalArray(string[] values,string elementType){
 		if(!values.length) return arrayInit("0","undefined("~elementType~")",elementType);
@@ -85,26 +111,12 @@ mixin template QData(){
 	}
 
 	private string csvKernel(CallExp call){
-		auto literal=call.arg.asStringConstant();
-		enforce(!!literal,text("readCSV requires a literal filename at ",call.arg.loc));
-		auto path=buildPath(dirName(call.loc.source.name),literal.get());
 		auto matrix=call.type==arrayTy(arrayTy(ℝ()));
 		string[] rows;
-		auto input=File(path,"r");
-		size_t line;
-		foreach(row;input.byLine()){
-			++line;
-			string[] values;
-			foreach(column,cell;row.idup.split(",")){
-				try values~=csvNumber(cell);
-				catch(Exception e) throw new Exception(text(path,"(",line,",",column+1,"): ",e.msg));
-			}
-			enforce(values.length>0,text("empty numeric CSV row at ",path,"(",line,")"));
-			auto value=literalArray(values,"ℝ");
-			if(!matrix) return point(value); // PSI's flat readCSV reads the first row.
-			rows~=value;
+		foreach(values;csvCells(call,matrix)){
+			foreach(ref cell;values) cell="("~cell~":ℝ)";
+			rows~=literalArray(values,"ℝ");
 		}
-		enforce(rows.length>0,text("empty CSV file: ",path));
-		return point(literalArray(rows,arrayType("ℝ")));
+		return matrix?point(literalArray(rows,arrayType("ℝ"))):point(rows[0]);
 	}
 }
