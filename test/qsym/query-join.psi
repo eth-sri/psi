@@ -1,0 +1,7 @@
+// The expectation at a common program point averages both incoming paths.
+def main(){
+    n := 2;
+    if flip(1/4){ n = 5; }
+    else { n = 3; }
+    return Expectation(n); // expected: δ(7/2)[r]
+}

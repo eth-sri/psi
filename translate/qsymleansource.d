@@ -1521,7 +1521,7 @@ private final class SourceWriter {
                 return false;
             }
             bool known=cast(LiteralExp)i.cond && (isTrue(i.cond) || isFalse(i.cond));
-            join=join && !known && !hasReturn(i);
+            join=join && !known && !replaysPaths && !hasReturn(i);
             // Empty state still sequences the chosen branch before the
             // common continuation. A rejection cannot reach the join.
             Expression[] types;
@@ -2107,6 +2107,21 @@ private final class SourceWriter {
         return statements(seq,initial,resultType,finish);
     }
 
+    // Evaluating a query replays the paths that reach it. In that scope
+    // keep the continuation on each path instead of joining through a
+    // separate draw of the live locals. Nested functions have their own
+    // query scopes.
+    bool replaysPaths;
+    bool needsReplay(Expression e) {
+        if(!e || cast(FunctionDef)e || cast(LambdaExp)e) return false;
+        if(auto c=cast(CallExp)e) {
+            auto kind=isBuiltInCall(c);
+            if(kind==BuiltIn.Expectation || kind==BuiltIn.Marginal) return true;
+        }
+        foreach(x;e.components) if(needsReplay(x)) return true;
+        return false;
+    }
+
     string functionBody(FunctionDef fd, Locals captures=null, bool localDefinition=false,
                         FunctionDef indices=null, Expression state=null) {
         if(!fd.body_ || fd.isSquare) throw unsupported(fd);
@@ -2115,6 +2130,9 @@ private final class SourceWriter {
         auto previous=current;
         current=fd;
         scope(exit) current=previous;
+        auto prior=replaysPaths;
+        replaysPaths=needsReplay(fd.body_);
+        scope(exit) replaysPaths=prior;
         active~=fd;
         scope(exit) active=active[0..$-1];
         functions[fd]="self";
