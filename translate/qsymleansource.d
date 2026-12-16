@@ -131,6 +131,10 @@ private final class SourceWriter {
         return j;
     }
     string product(ITupleTy t, string[] values) {
+        // An empty vector can be discarded, leaving neither an element
+        // nor a consumer from which Lean could infer its carrier.
+        if(!values.length) if(auto vector=cast(VectorTy)t)
+            return "fields (α := " ~ carrier(vector.next) ~ ") 0 []";
         auto j=suffixStart(t);
         auto xs=text("fields ",values.length-j," [",values[j..$].join(", "),"]");
         foreach_reverse(v;values[0..j]) xs="consField " ~ paren(v) ~ " " ~ paren(xs);
