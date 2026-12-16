@@ -1,0 +1,3 @@
+// M₀ = 0, M₁ = 1 and Mₙ = (Mₙ₋₁ + Mₙ₋₂) / 2 + n².
+def f(n:ℕ) ⇒ if n≤1 then n else if flip(1/2) then f(n-1)+n^2 else f(n-2)+n^2;
+def main(n:ℕ) ⇒ Expectation(f(n)); // expected: δ(7/27·n+5/9·n^2+2/9·n^3+2/81·(-1/2)^n-2/81)[r]
