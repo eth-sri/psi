@@ -67,6 +67,13 @@ private theorem sampleCheckedIf {p : Prop} [Decidable p] (u v : Checked α) (k :
     sampleChecked (if p then u else v) k = if p then sampleChecked u k else sampleChecked v k := by
   split <;> rfl
 
+private theorem floorDivSmaller (n : ℕ) (d : ℝ) (hn : 0 < n) (hd : 1 < d) :
+    ⌊(n : ℝ) * d⁻¹⌋₊ < n := by
+  have pos : 0 < d := lt_trans zero_lt_one hd
+  apply (Nat.floor_lt (by positivity)).2
+  rw [← div_eq_mul_inv]
+  exact div_lt_self (by positivity) hd
+
 -- Normalize deterministic tests and checked arguments, keeping inspections
 -- opaque. Every use of the recursive hypothesis must justify a strict loss
 -- of rank in its own branch, including calls beneath a sampled continuation.
@@ -78,10 +85,11 @@ macro "psi_ranked_translation " rank:term : tactic => `(tactic| (
       Functions.nonzeroZ, Functions.addZ, Functions.mulZ, Functions.leN, Functions.ltN,
       Functions.subN, Function2.apply, Function1.apply, Value.not, andSome, branchSome,
       assignSome, fields, PSI.fieldValues, consField, evaluatedChecked, bindCheckedOk, bindCheckedFault,
-      sampleCheckedIf, realOfNat, toRat, toReal, Functions.castZQ, Functions.castQR, addR, Value.add, mulQ, Functions.mulQ, Functions.invQ, Functions.floorN,
-      Functions.leZ, Value.mask]
+      sampleCheckedIf, realOfNat, toRat, toReal, Functions.castZQ, Functions.castQR, addR, Value.add,
+      mulQ, Functions.mulQ, Functions.invQ, Functions.floorN, Functions.leZ, Value.mask]
     try split_ifs
-    all_goals simp (disch := first | omega | simp; omega)
+    all_goals simp (disch := first | omega | (simp; omega) |
+      (simp; apply floorDivSmaller <;> first | omega | norm_num))
       [*, bindCheckedOk, bindCheckedFault, branchSome, assignSome]
 ))
 
