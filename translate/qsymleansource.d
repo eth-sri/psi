@@ -1070,7 +1070,11 @@ private final class SourceWriter {
             }
             return program(f,env,resultType);
         }
-        if(auto a=cast(AssertExp)e) if(checked && isFalse(a.e)) return "check (some false) reject";
+        if(auto a=cast(AssertExp)e) if(checked) {
+            if(isFalse(a.e)) return "check (some false) reject";
+            if(resultType is unit)
+                return read(a.e,env,resultType,(p)=>"check " ~ paren(p) ~ " (ok (some ()))");
+        }
         if(auto u=cast(UnionTy)resultType) if(!cast(UnionTy)e.type)
             return packedArgument(e,u,env,resultType,(v)=>point(v));
         if(auto a=cast(ArrayTy)resultType) if(cast(VectorTy)e.type)
