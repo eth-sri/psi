@@ -2101,7 +2101,7 @@ private final class SourceWriter {
     // The body still denotes recursiveAt. Lean checks both the descent claim
     // and that the chosen projection gives exactly the emitted kernel.
     void rankHints(FunctionDef fd,string name) {
-        string[] choices;
+        string[] choices, ranks;
         bool rows;
         auto domain=fd.ftype.dom;
         auto first=fd.isTuple?suffixStart(domain.isTupleTy):0;
@@ -2116,9 +2116,12 @@ private final class SourceWriter {
                 component=paren(component) ~ ".1";
             } else if(p.vtype !is ℕt()) continue;
             auto rank=fd.isTuple || array ? paren("fun arg : " ~ carrier(domain) ~ " => " ~ component) : "id";
+            ranks~=rank;
             choices~="    | psi_ranked_translation " ~ rank;
         }
         if(!choices.length) return;
+        foreach(i,major;ranks) foreach(j,minor;ranks) if(i!=j)
+            choices~="    | psi_lex_translation " ~ major ~ ", " ~ minor;
         auto openRow=rows && slices ?
             "    simp only [rowLength, checkedSlice, PSI.halfOpen, naturalPosition, packMember]\n" : "";
         rankProofs~="  | unfold source " ~ name ~ "\n" ~ openRow ~ "    first\n" ~ choices.join("\n");
