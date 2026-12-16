@@ -819,7 +819,8 @@ private final class SourceWriter {
 
     // Read each natural witness once, left to right, before evaluating
     // the ordinary arguments. Several rows can share a witness.
-    string dependentTupleCall(CallExp c, Locals env, Expression answer, bool strictLet) {
+    string dependentTupleCall(CallExp c, Locals env, Expression answer, bool strictLet,
+                              string binder=null,string continuation=null) {
         auto inst=cast(CallExp)c.e;
         if(!inst || !inst.isSquare || c.isSquare) return null;
         auto id=cast(Identifier)inst.e;
@@ -866,13 +867,14 @@ private final class SourceWriter {
             string applyRow(size_t i,string[] args) {
                 if(i<actual.length) return argument(actual[i],types[i],env,answer,(x)=>applyRow(i+1,args~x));
                 auto call="assign " ~ paren(product(state.isTupleTy,args)) ~ " " ~ fn;
+                if(binder) return sequence(call,binder,continuation,answer);
                 if(!producesRow || strictLet) return call;
                 auto row=fresh();
                 return sequence(call,row,point("some " ~ row),answer);
             }
             return applyRow(0,null);
         }
-        if(!fd.isTuple) return null;
+        if(binder || !fd.isTuple) return null;
         // The same consumer can be called with a mix of literal and
         // runtime indices. Keep the fixed fields at the checked widths.
         auto previous=dimensions;
@@ -1691,7 +1693,7 @@ private final class SourceWriter {
                 if(auto row=rowConstructor(item,vec.next,env,resultType,(v)=>
                     "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest)) return row;
                 if(auto c=cast(CallExp)item)
-                    if(auto call=dependentTupleCall(c,env,rhs.type,true)) return sequence(call,name,rest,resultType);
+                    if(auto call=dependentTupleCall(c,env,resultType,true,name,rest)) return call;
             }
             return bindLocal(rhs,env,resultType,name,rest);
         }
