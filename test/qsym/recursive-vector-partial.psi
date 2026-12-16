@@ -1,0 +1,11 @@
+// Recursive retries preserve the row length. Reading index one fails
+// exactly on the length-one branch, even after arbitrarily many trials.
+def fill[n:ℕ](x: ℝ): ℝ^n {
+    if flip(1/3) { return vector(n,x); }
+    return fill[n](x);
+}
+def main(): ℝ {
+    n := if flip(1/2) { 1:ℕ } else { 2:ℕ };
+    xs := fill[n](7);
+    return xs[1]; // expected: 1/2·δ(7)[xs₁]
+}
