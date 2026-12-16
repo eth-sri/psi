@@ -1,0 +1,9 @@
+// Leaving 2 leads to 3 or 4 with equal probabilities. From 3,
+// leaving the state leads to 4, 5 and 6 with equal probabilities.
+def main(){
+    x := 1;
+    while x < 4 {
+        x += uniformInt(0,x);
+    }
+    return x; // expected: 2/3·δ(4)[x]+1/6·δ(6)[x]+1/6·δ(5)[x]
+}

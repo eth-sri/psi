@@ -330,9 +330,8 @@ def categorical (probabilities : Option (Row ℝ)) : Checked ℕ :=
   let negatives := total fun x => bitReal (Value.lt x (some ((0 : ℤ) : ℝ)))
   let valid := Value.and (Value.not (nonzeroR negatives)) (eqR (total id) (some ((1 : ℤ) : ℝ)))
   assign valid fun accepted => check (some accepted) <|
-    draw ⟨sumNatValue (some fun i =>
-      Binding.conditionalValue (Functions.ltN.apply (some i) (some p.1))
-        (scaleValue (weight i) (diracValue (some i))) zeroValue)⟩
+    draw ⟨rangeValue (some p.1) (some fun i =>
+      scaleValue (weight i) (diracValue (some i)))⟩
 
 end
 end QSym.PSI

@@ -5,5 +5,5 @@ def main() {
     while x < 3 {
         x += binomial(2,1/2);
     }
-    return x; // expected: 62/81·δ(3)[x]+19/81·δ(4)[x]
+    return x; // expected: 19/81·δ(4)[x]+62/81·δ(3)[x]
 }

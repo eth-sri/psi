@@ -640,7 +640,8 @@ mixin template QExpressions(){
 				auto i=fresh(),a=arg(0),b=arg(1);
 				auto size="max(0,floor("~b~")-ceil("~a~")+1)";
 				if(kind==Token.uniformIntPrecondition) return raw(ret(size));
-				return raw("scaleD(1/"~size~",sumD(λ("~i~":ℤ).if "~a~"≤"~i~"∧"~i~"≤"~b~" then "~ret(i)~" else zeroD("~typeName(c.type,env)~")))");
+				auto pointIndex="ceil("~a~")+("~i~":ℤ)";
+				return raw("rangeD(floorN("~size~"),λ("~i~":ℕ).scaleD(1/"~size~","~ret(pointIndex)~"))");
 			}
 			case Token.geometric,Token.poisson,Token.binomial,Token.negBinomial:{
 				auto i=fresh();
@@ -656,7 +657,7 @@ mixin template QExpressions(){
 					}else weight="tgamma("~n~"+"~i~")/(tgamma("~n~")*tgamma(1+"~i~"))*"~p~"^"~n~"*(1-"~p~")^"~i;
 				}
 				auto atom="scaleD("~weight~","~ret(i)~")";
-				if(size) atom="(if "~i~"≤"~size~" then "~atom~" else zeroD("~typeName(c.type,env)~"))";
+				if(size) return raw("rangeD(floorN("~size~")+1,λ("~i~":ℕ)."~atom~")");
 				return raw("sumD(λ("~i~":ℕ)."~atom~")");
 			}
 			case Token.categoricalPrecondition,Token.categorical:{
@@ -670,7 +671,7 @@ mixin template QExpressions(){
 					return point(c.type is Bool()?"("~test~")":"(["~test~"]:"~typeName(c.type,env)~")");
 				}
 				auto atom="scaleD("~p~","~ret(i)~")";
-				return raw("sumD(λ("~i~":ℕ).(if "~valid~" then "~atom~" else zeroD("~typeName(c.type,env)~")))");
+				return raw("rangeD("~arrayLength(a)~",λ("~i~":ℕ)."~atom~")");
 			}
 			default:
 				// A literal whose body already uses qsym distribution syntax

@@ -1,0 +1,9 @@
+// The integer interval is {0,1,2}. Conditioning on a nonzero step
+// gives equal probabilities of advancing by one or two.
+def main(){
+    x := 0;
+    while x < 2 {
+        x += uniformInt(-1/2,5/2);
+    }
+    return x; // expected: 3/4·δ(2)[x]+1/4·δ(3)[x]
+}

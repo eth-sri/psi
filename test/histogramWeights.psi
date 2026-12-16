@@ -14,5 +14,5 @@ def main(){
     if z==1 { b+=1; }
     if z==2 { b+=1; }
     observe(a>0 && b>0);
-    return a; // expected: 11/36·δ(1)[a]+17/36·δ(2)[a]
+    return a; // expected: 17/36·δ(2)[a]+11/36·δ(1)[a]
 }

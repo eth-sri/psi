@@ -290,7 +290,7 @@ def binomial (size probability : Option ℝ) : Checked ℕ :=
   let valid := sampleChecked nonnegative fun bounds =>
     sampleChecked integral fun whole => ok (Value.and (some bounds) (some whole))
   sampleChecked valid fun accepted => check (some accepted) <|
-    draw ⟨sumNatValue (some fun i =>
+    draw ⟨rangeValue (addN (Functions.floorN.apply n) (some 1)) (some fun i =>
       let one := some ((1 : ℤ) : ℝ)
       let gamma := Functions.gammaR.apply
       let remaining := Functions.subN.apply (Functions.floorN.apply n) (some i)
@@ -299,8 +299,7 @@ def binomial (size probability : Option ℝ) : Checked ℕ :=
       let choose := divR (gamma (addR one n)) (mulR factorial tail)
       let weight := mulR (mulR choose (Functions.powRN.apply p (some i)))
         (Functions.powRN.apply (subR one p) remaining)
-      Binding.conditionalValue (Value.le (realOfNat (some i)) n)
-        (scaleValue weight (diracValue (some i))) zeroValue)⟩
+      scaleValue weight (diracValue (some i)))⟩
 
 /-- Number of failures before r successes, extended to positive real r
     via the ratio of gamma functions in the prelude. -/
@@ -327,7 +326,7 @@ def negBinomial (shape probability : Option ℝ) : Checked ℕ :=
 
 /-- The discrete uniform prelude evaluates the size of the interval, checks
     it is nonempty, then samples a counting measure restricted to that same
-    interval. The endpoints and every comparison remain in the model. -/
+    interval. Index zero denotes the first integer at or above the lower endpoint. -/
 def uniformInt (lo hi : Option ℝ) : Checked ℤ :=
   assign (fields 2 [lo,hi]) fun endpoints =>
   let lo := fieldAt (some endpoints) 0
@@ -338,10 +337,9 @@ def uniformInt (lo hi : Option ℝ) : Checked ℤ :=
   let nonempty := sampleChecked (draw (ret size)) fun n =>
     ok (nonzeroR (subR (some n) (realOfNat (bit (some false)))))
   sampleChecked nonempty fun valid => check (some valid) <|
-    draw ⟨scaleValue (divR (some ((1 : ℤ) : ℝ)) size)
-      (sumValue (some fun i =>
-        let x := asReal (some i)
-        (branch (Value.and (Value.le lo x) (Value.le x hi)) (ret (some i)) reject).run))⟩
+    draw ⟨rangeValue (Functions.floorN.apply size) (some fun i =>
+      let x := addZ (Functions.ceilR.apply lo) (toInt (some i))
+      scaleValue (divR (some ((1 : ℤ) : ℝ)) size) (diracValue x))⟩
 
 -- Keep arithmetic recognizable even when the carrier changes at a cast.
 scoped infixl:65 " +ₙ " => addN
