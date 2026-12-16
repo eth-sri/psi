@@ -1,0 +1,4 @@
+// Random runtime with a toll that doubles twice per level.
+// E₀=0, E₁=1 and 2·Eₙ=Eₙ₋₁+Eₙ₋₂+4^(n+1) for n≥2.
+def cost(n:ℕ) ⇒ if n≤1 then n else if flip(1/2) then cost(n-1)+2^(2*n+1) else cost(n-2)+2^(2*n+1);
+def main(n:ℕ) ⇒ Expectation(cost(n)); // expected: δ(64/27·4^n+110/27·(-1/2)^n-58/9)[r]

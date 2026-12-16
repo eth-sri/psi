@@ -1,0 +1,2 @@
+def batches(n:ℕ) ⇒ if n=0 then 0 else 2*batches(n-1)+3^(2*n+1);
+def main(n:ℕ) ⇒ batches(n); // expected: δ(floorN(27/7·9^n-27/7·2^n))[r]
