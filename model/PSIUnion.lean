@@ -247,6 +247,44 @@ def modifyRow [RowChoice α] (row : Row α) (index : Option ℕ)
     update (index.bind (rowEntry row)) fun value =>
       assign (replaceEntry row index value) rest
 
+def modifyRowZ [RowChoice α] (row : Row α) (index : Option ℤ)
+    (update : Option α → (Option α → Checked β) → Checked β)
+    (rest : Row α → Checked β) : Checked β :=
+  withRowIndexZ index (some row.1) fun i =>
+    update (i.bind (rowEntry row)) fun value =>
+      assign (replaceEntry row i value) rest
+
+/-- A vector write evaluates each finite coordinate once and preserves the
+    length. The value assigned and the checked address are shared. -/
+private def replaceVector [RowChoice α] {n : ℕ} (xs : Fields n α)
+    (i : Option ℕ) (value : Option α) : Option (Fields n α) :=
+  fields n (List.ofFn fun j : Fin n =>
+    let test := if j.val = 0 then Value.not (nonzeroZ (toInt i))
+                else eqZ (toInt i) (some j.val)
+    RowChoice.select test value (some (xs j))) (by simp)
+
+def modifyVector [RowChoice α] {n : ℕ} (xs : Fields n α) (i : Option ℕ)
+    (update : Option α → (Option α → Checked β) → Checked β)
+    (rest : Fields n α → Checked β) : Checked β :=
+  check (Functions.ltN.apply i (some n)) <|
+    update (Tensor.getValue (some xs) i) fun value =>
+      assign (replaceVector xs i value) rest
+
+def modifyVectorZ [RowChoice α] {n : ℕ} (xs : Fields n α) (i : Option ℤ)
+    (update : Option α → (Option α → Checked β) → Checked β)
+    (rest : Fields n α → Checked β) : Checked β :=
+  withRowIndexZ i (some n) fun j =>
+    update (Tensor.getValue (some xs) j) fun value =>
+      assign (replaceVector xs j value) rest
+
+def writeVector [RowChoice α] {n : ℕ} (xs : Fields n α) (i : Option ℕ)
+    (value : Option α) (rest : Fields n α → Checked β) : Checked β :=
+  modifyVector xs i (fun _ write => write value) rest
+
+def writeVectorZ [RowChoice α] {n : ℕ} (xs : Fields n α) (i : Option ℤ)
+    (value : Option α) (rest : Fields n α → Checked β) : Checked β :=
+  modifyVectorZ xs i (fun _ write => write value) rest
+
 /-- The input file is represented by its exact rational cells. The filename
     records the source of the data. Reading the filesystem is external to
     the semantics. Preserve each row's own length, including ragged input. -/

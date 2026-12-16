@@ -1481,40 +1481,76 @@ private final class SourceWriter {
         if(auto w=cast(WhileExp)e) return loop(w,env,resultType,&next);
         if(auto r=cast(RepeatExp)e) return counted(r,env,resultType,&next);
         if(auto f=cast(ForExp)e) return ranged(f,env,resultType,&next);
-        if(auto set=cast(AAssignExp)e) if(auto index=cast(IndexExp)set.e1) if(checked) {
+        if(auto set=cast(AAssignExp)e) if(auto index=cast(IndexExp)set.e1) {
             auto plain=cast(AssignExp)set;
             auto id=cast(Identifier)index.e;
-            auto element=id?rowElement(shape(index.e.type,id.meaning)):null;
-            if(!id || !element || plain && plain.witnesses.length) throw unsupported(index);
+            if(!id || plain && plain.witnesses.length) throw unsupported(index);
             auto old=lookup(id.meaning,env);
             auto dest=id.meaning;
             foreach(change;set.replacements)
                 if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
             if(openedArray(id.meaning)) openedArrays[dest]=true;
-            auto row=rowElement(shape(typeForDecl(dest),dest));
-            if(!old || !row || !isEqual(row,element,null)) throw unsupported(index);
-            unions=true;
+            auto source=shape(index.e.type,id.meaning), target=shape(typeForDecl(dest),dest);
+            auto from=source.isTupleTy, to=target.isTupleTy;
+            auto element=rowElement(source), row=rowElement(target);
+            bool vector=from && to && cast(VectorTy)source && cast(VectorTy)target && from.length==to.length;
+            auto position=fieldIndex(index);
+            if(!old) throw unsupported(index);
             auto inner=env.dup;
             auto name=local(id.name);
             inner[dest]=name;
-            auto signed=index.a.type is ℤt();
-            if(plain) {
-                // An ordinary assignment evaluates the RHS before the subscript.
-                auto op=signed?"writeRowZ ":"writeRow ";
-                return read(set.e2,env,resultType,(v)=>read(index.a,env,resultType,(i)=>
-                    op ~ old ~ " " ~ paren(castValue(i,index.a.type,signed?ℤt():ℕt())) ~ " " ~
-                    paren(widenValue(v,set.e2.type,element)) ~ " fun " ~ name ~ " =>\n" ~ next(inner)));
-            }
-            auto b=cast(ABinaryExp)assignmentValue(set);
-            if(!b || signed || !cast(AddExp)b && !cast(MulExp)b && !cast(SubExp)b) throw unsupported(set);
-            return read(index.a,env,resultType,(i) {
+            auto operation=plain?null:cast(ABinaryExp)assignmentValue(set);
+            if(!plain && !cast(AddExp)operation && !cast(MulExp)operation && !cast(SubExp)operation)
+                throw unsupported(set);
+            string update(string cell,Expression type,Then store) {
                 auto item=fresh();
-                auto update=read(b.e2,env,resultType,(rhs)=>
-                    "assign " ~ paren(binary(b,"cell",rhs)) ~ " fun " ~ item ~ " =>\nwrite " ~
-                    paren(widenValue("some " ~ item,b.type,element)));
-                return "modifyRow " ~ old ~ " " ~ paren(castValue(i,index.a.type,ℕt())) ~
-                    " (fun cell write =>\n  " ~ indent(update) ~ ") fun " ~ name ~ " =>\n" ~ next(inner);
-            });
+                return read(operation.e2,env,resultType,(rhs)=>
+                    "assign " ~ paren(binary(operation,cell,rhs)) ~ " fun " ~ item ~ " =>\n" ~
+                    store(widenValue("some " ~ item,operation.type,type)));
+            }
+            // A literal slot can change the carrier of just that field.
+            // Preserve every other component, including mixed-type tuples.
+            if(position!=size_t.max && from && to && from.length==to.length) {
+                string store(string value) {
+                    string[] values;
+                    foreach(i;0..from.length) {
+                        visit();
+                        values~=i==position?value:widenValue(projection(from,"some " ~ old,i),from[i],to[i]);
+                    }
+                    return "assign " ~ paren(product(to,values)) ~ " fun " ~ name ~ " =>\n" ~ next(inner);
+                }
+                if(plain) return read(set.e2,env,resultType,(v)=>store(widenValue(v,set.e2.type,to[position])));
+                return update(projection(from,"some " ~ old,position),to[position],&store);
+            }
+            if(vector) {
+                element=(cast(VectorTy)source).next;
+                row=(cast(VectorTy)target).next;
+                if(!isEqual(row,element,null)) throw unsupported(index);
+            }
+            if(!checked || !row || !element) throw unsupported(index);
+            unions=true;
+            auto signed=index.a.type is ℤt();
+            string write(string i,string replacement) {
+                auto address=paren(castValue(i,index.a.type,signed?ℤt():ℕt()));
+                auto op=(plain?"write":"modify") ~ (vector?"Vector":"Row") ~ (signed?"Z ":" ");
+                string setup, storage=old;
+                auto cell="cell";
+                if(!isEqual(row,element,null)) {
+                    // Widen storage only. The previous value for a compound
+                    // assignment still has its original element type.
+                    storage=fresh();
+                    setup="assign " ~ paren(widenValue("some " ~ old,source,target)) ~ " fun " ~ storage ~ " =>\n";
+                    auto natural=signed?"naturalPosition " ~ address:address;
+                    cell="lookupRow (some " ~ old ~ ") " ~ paren(natural);
+                }
+                auto value=plain ? paren(widenValue(replacement,set.e2.type,row)) :
+                    "(fun cell write =>\n  " ~ indent(update(cell,row,(v)=>"write " ~ paren(v))) ~ ")";
+                return setup ~ op ~ storage ~ " " ~ address ~ " " ~ value ~ " fun " ~ name ~ " =>\n" ~ next(inner);
+            }
+            // Plain assignment evaluates the RHS before its subscript.
+            // Compound assignment evaluates the subscript before its RHS.
+            if(plain) return read(set.e2,env,resultType,(v)=>read(index.a,env,resultType,(i)=>write(i,v)));
+            return read(index.a,env,resultType,(i)=>write(i,null));
         }
         auto def=cast(DefineExp)e;
         auto a=cast(AAssignExp)e;
