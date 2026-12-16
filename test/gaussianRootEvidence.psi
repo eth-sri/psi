@@ -5,4 +5,4 @@ def main_(){
     return x; // expected: (sqrt(2·(9/7·sqrt(2)-6/7)·π)⁻¹·sqrt(6·(1/2·sqrt(2)+1/3)·sqrt(2)·π)⁻¹·exp(-(1/4·sqrt(2)+1/6)·(x-9/7·sqrt(2)-1/7)^2+9/14·sqrt(2)-27/14))·λ[x]
 }
 
-// qsym expectation: (1/2·sqrt(2)+4/3)·(9/7·sqrt(2)-6/7)·sqrt(6·(1/2·sqrt(2)+1/3)·sqrt(2)·π)⁻¹·exp(9/14·sqrt(2)-27/14)
+// qsym expectation: (9/7·sqrt(2)+1/7)·sqrt(6·π)⁻¹·sqrt(2·sqrt(2)·π)⁻¹·sqrt((18/7·sqrt(2)-12/7)·π)·exp(9/14·sqrt(2)-27/14)

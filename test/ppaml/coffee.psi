@@ -6,4 +6,4 @@ def main(){
     return Expectation(x); // expected: δ(272/11)[r]
 }
 
-// qsym expectation: 272/11
+// qsym expectation: (272/11:ℝ)
