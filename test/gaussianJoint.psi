@@ -6,4 +6,4 @@ def main(){
     return (x,y); // expected: (sqrt(3·π)⁻¹·sqrt(π)⁻¹·(3/2)·exp(-3/4·(x-1)^2-(-x·(1/2)+y-3/2)^2))·λ[x]·λ[y]
 }
 
-// qsym expectation: ((1:ℝ),(2:ℝ))
+// qsym expectation: (1,2)

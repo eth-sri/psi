@@ -7,4 +7,4 @@ def main(){
     observe(a[1]>3);
     return (5-3*a[0],a[1],a[1]); // expected: ([2<r∧(r≤11∧3<a₁₁)]·(sqrt(2·π)⁻¹·(1/9)·exp(-1/8·(a₁₁-3)^2)))·λ[r]·λ[a₁₁]·δ(a₁₁)[a₁₂]
 }
-// qsym expectation: ((13/2:ℝ),(3·sqrt(2·π)+4)·sqrt(2·π)⁻¹,(3·sqrt(2·π)+4)·sqrt(2·π)⁻¹)
+// qsym expectation: (13/2,(3·sqrt(2·π)+4)·sqrt(2·π)⁻¹,(3·sqrt(2·π)+4)·sqrt(2·π)⁻¹)

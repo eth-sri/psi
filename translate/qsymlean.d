@@ -49,7 +49,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         if(expectation && normalize && law.successMass=="0" && !path.length)
             shown=title("⊥");
         else if(projection) {
-            import qsym.formatquery : Query, project;
+            import qsym.formatquery : Query, project, formatProjection;
             import qsym.ir : Term, Sort;
             Term x;
             auto slot = cast(uint)syntax.scalar.variables.length;
@@ -62,7 +62,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             auto kind = expectation?Query.mean:errorOnly?Query.error:cdf?Query.cdf:Query.measure;
             auto query=project(arena,result,checked,kind,normalize,x);
             if(path.length) projected = new ProjectedObservation(query,kind,slot);
-            shown=title(syntax.format(arena,query));
+            shown=title(kind==Query.measure ? syntax.format(arena,query) : formatProjection(arena,syntax,query));
         } else {
             auto residual=syntax.format(arena,result);
             shown=presentation || success || raw ? residual : "unnormalized outcomes[" ~ axis ~ given ~ "] = " ~ residual;
