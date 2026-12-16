@@ -1165,10 +1165,12 @@ private final class SourceWriter {
             if(auto term=indexedApplication(c,env,resultType)) return term;
             if(auto term=dependentTupleCall(c,env,resultType,strictLet)) return term;
             auto name=isPreludeCall(c);
-            if (name=="floor" || name=="ceil") {
+            if (name=="floor" || name=="ceil" || name=="sin" || name=="cos" ||
+                name=="exp" || name=="abs") {
+                auto op=name=="abs" ? "Value.abs" : "Functions." ~ name ~ "R.apply";
                 return argument(c.arg,ℝ(),env,resultType,(v){
-                    auto rounded="ret (Functions." ~ name ~ "R.apply (some x))";
-                    return "assign " ~ paren(v) ~ " fun x => " ~ (checked?"draw " ~ paren(rounded):rounded);
+                    auto result="ret (" ~ op ~ " (some x))";
+                    return "assign " ~ paren(v) ~ " fun x => " ~ (checked?"draw " ~ paren(result):result);
                 });
             }
             if(checked && (name=="gauss" || name=="uniform" || name=="laplace" || name=="exponential")) {

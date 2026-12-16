@@ -1,0 +1,4 @@
+def main(){
+    x := if flip(1/2) then -1 else 1;
+    return (abs(x),exp(0),sin(0),cos(0)); // expected: δ(1)[r₁]·δ(1)[r₂]·δ(0)[r₃]·δ(1)[r₄]
+}
