@@ -575,7 +575,7 @@ private final class SourceWriter {
         if(auto u=cast(UMinusExp)e) if(auto v=atomic(u.e,env)) return negative(u,v);
         if(auto b=cast(ABinaryExp)e) {
             if(cast(AndThenExp)e || cast(OrElseExp)e) return null;
-            if(cast(NSubExp)e || (cast(DivExp)e || cast(IDivExp)e) && !isNonzero(b.e2,true)) return null;
+            if(cast(NSubExp)e || (cast(DivExp)e || cast(IDivExp)e || cast(ModExp)e) && !isNonzero(b.e2,true)) return null;
             if(cast(PowExp)e && isNumericTy(b.e2.type)>NumericType.ℕt && !isPositive(b.e1,true)) return null;
             auto x=atomic(b.e1,env), y=atomic(b.e2,env);
             if(x && y) return binary(b,x,y);
@@ -653,6 +653,10 @@ private final class SourceWriter {
             t=isNumericTy(b.e1.type)>isNumericTy(b.e2.type)?b.e1.type:b.e2.type;
             if(t is Bool()) t=ℕt();
             if(equal && t is ℕt()) t=ℤt();
+        }
+        if(cast(ModExp)b && (t is ℤt() || t is ℕt())) {
+            auto op=t is ℕt()?"modN ":"modZ ";
+            return op ~ paren(castValue(x,b.e1.type,ℤt())) ~ " " ~ paren(castValue(y,b.e2.type,ℤt()));
         }
         if(cast(IDivExp)b || cast(DivExp)b && t is ℝ() && b.e2.type !is ℝ()) {
             // Form the reciprocal in the divisor's own field. Promotion
@@ -1317,7 +1321,7 @@ private final class SourceWriter {
                         ~ ") (Functions.isIntR.apply " ~ paren(castValue(y,b.e2.type,ℝ())) ~ "))";
                     return "check " ~ paren(valid) ~ " <|\n" ~ ret;
                 }
-                if((cast(DivExp)b || cast(IDivExp)b) && !isNonzero(b.e2,true)) {
+                if((cast(DivExp)b || cast(IDivExp)b || cast(ModExp)b) && !isNonzero(b.e2,true)) {
                     if(!checked) throw unsupported(e);
                     auto d=isNumericTy(b.e2.type)<=NumericType.ℕt?ℤt():b.e2.type;
                     auto suffix=["","","N","Z","Q","R"][isNumericTy(d)];

@@ -136,6 +136,16 @@ def subZ (x y : Option ℤ) := addZ x (mulZ (some (-1)) y)
 def subQ (x y : Option ℚ) := addQ x (mulQ (some (-1)) y)
 def subR (x y : Option ℝ) := addR x (mulR (some ((-1 : ℤ) : ℝ)) y)
 def divQ (x y : Option ℚ) := mulQ x (Functions.invQ.apply y)
+
+/-- PSI uses floor division for integer remainders, including for negative
+    operands. Keep the difference signed until the result type is known. -/
+def modZ (x y : Option ℤ) :=
+  let quotient := Functions.floorR.apply (toReal (divQ (toRat x) (toRat y)))
+  subZ x (mulZ quotient y)
+
+def modN (x y : Option ℤ) :=
+  Functions.floorN.apply (toReal (toRat (modZ x y)))
+
 def divR (x y : Option ℝ) := mulR x (Value.inv y)
 def nonzeroN := Functions.nonzeroN.apply
 def nonzeroZ := Functions.nonzeroZ.apply
