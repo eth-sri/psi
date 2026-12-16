@@ -1,0 +1,8 @@
+// Each completed return maps through a Boolean and back to the same real.
+def turn(): ℝ {
+    if flip(1/3) { return 2; }
+    positive := turn() > 0;
+    if positive { return 2; }
+    return -1;
+}
+def main() ⇒ turn(); // expected: δ(2)[r]
