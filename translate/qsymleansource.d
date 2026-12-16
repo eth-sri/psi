@@ -26,8 +26,8 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     auto value = checked ? "Checked " : "Program ";
     auto run = "source.run";
     if (checked && success) run = fd.ret is ℝ() ? "(successesReal source).run" : "(successes source).run";
-    // Open scalar entries range over the same typed, indexed environment
-    // as the qsym input. Build the argument independently from PSI's domain.
+    // Scalar parameters and structured parameters have separate slot
+    // numbers. Derive both independently from the entry declaration.
     string binder;
     if (fd.params.length && presentation) {
         // Presentation shows the entire function before applying parameters.
@@ -35,22 +35,18 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
         run="(some (fun x => (source x).run))";
     } else if (fd.params.length) {
         string[] args;
-        foreach (i,param;fd.params) {
-            string field;
-            switch (isNumericTy(param.vtype)) {
-                case NumericType.Bool: field="bool"; break;
-                case NumericType.ℕt: field="natural"; break;
-                case NumericType.ℤt: field="integer"; break;
-                case NumericType.ℚt: field="rational"; break;
-                case NumericType.ℝ: field="real"; break;
-                default: throw p.unsupported(param);
-            }
-            args~=text("some (ξ.",field," ",p.holes.length+p.externalReals.length+i,")");
+        auto scalar=p.holes.length+p.externalReals.length;
+        size_t structured;
+        foreach (param;fd.params) {
+            if(auto field=p.scalarField(param.vtype))
+                args~=text("some (ξ.",field," ",scalar++,")");
+            else
+                args~=text("some (γ ",p.parameterType(param.vtype)," ",structured++,")");
         }
         auto arg=fd.isTuple ? p.product(fd.ftype.dom.isTupleTy,args) : args[0];
         body="assign " ~ paren(arg) ~ " " ~ paren(body);
-        binder=" (ξ : Env)";
-        run="(source ξ).run";
+        binder=structured?" (γ : Binding.Globals) (ξ : Env)":" (ξ : Env)";
+        run=structured?"(source γ ξ).run":"(source ξ).run";
     }
     string helpers;
     if (p.holes.length || p.externalReals.length) {
@@ -156,6 +152,38 @@ private final class SourceWriter {
         }
         return product(target,items);
     }
+    string scalarField(Expression t) {
+        switch(isNumericTy(t)) {
+            case NumericType.Bool: return "bool";
+            case NumericType.ℕt: return "natural";
+            case NumericType.ℤt: return "integer";
+            case NumericType.ℚt: return "rational";
+            case NumericType.ℝ: return "real";
+            default: return null;
+        }
+    }
+
+    // Read an open product from the typed Lean environment. A runtime
+    // array has a length and a single partial lookup. Its contents need
+    // not be sampled or materialized to state the source theorem.
+    string parameterType(Expression t) {
+        t=shape(t);
+        if(auto field=scalarField(t)) return "(.scalar ." ~ field ~ ")";
+        if(t is unit) return ".unit";
+        if(auto array=cast(ArrayTy)t)
+            return "(.pair (.scalar .natural) (.vector (.arrow (.scalar .natural) " ~
+                parameterType(array.next) ~ ") 1))";
+        if(auto fields=t.isTupleTy) {
+            auto v=cast(VectorTy)t;
+            if(!v && !fields.length) return ".unit";
+            auto start=suffixStart(fields);
+            auto result=text("(.vector ",parameterType(v?v.next:fields[start])," ",fields.length-start,")");
+            foreach_reverse(i;0..start) result="(.pair " ~ parameterType(fields[i]) ~ " " ~ result ~ ")";
+            return result;
+        }
+        throw unsupported(t);
+    }
+
     string carrier(Expression t) {
         t=shape(t);
         if(auto id=cast(Identifier)t) if(auto name=lookup(id.meaning,typeBinders)) return name;
