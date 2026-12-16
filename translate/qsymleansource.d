@@ -145,6 +145,14 @@ private final class SourceWriter {
         }
         return text(indexed ? "readField " : "fieldAt ",paren(v)," ",i-j);
     }
+    string part(ITupleTy fields,string value,size_t start,ITupleTy target) {
+        string[] items;
+        foreach(j;0..target.length) {
+            visit();
+            items~=widenValue(projection(fields,value,start+j),fields[start+j],target[j]);
+        }
+        return product(target,items);
+    }
     string carrier(Expression t) {
         t=shape(t);
         if(auto id=cast(Identifier)t) if(auto name=lookup(id.meaning,typeBinders)) return name;
@@ -466,6 +474,19 @@ private final class SourceWriter {
     }
 
     string value(Expression e,Locals env) {
+        if(auto a=cast(TypeAnnotationExp)e) if(cast(ArrayTy)a.type)
+            if(auto v=cast(VectorExp)a.e) if(!v.e.length) {
+                unions=true;
+                return paren("rowLiteral [] : Option " ~ carrier(a.type));
+            }
+        if(auto s=cast(SliceExp)e) if(auto fixed=e.type.isTupleTy) {
+            import std.conv : to;
+            auto fields=shape(s.e.type).isTupleTy;
+            auto lo=s.l.asIntegerConstant(true), hi=s.r.asIntegerConstant(true);
+            if(fields && fixed.length && !aliasesRow(s.e) && lo && hi && lo.get()>=0 &&
+               hi.get()<=fields.length && hi.get()-lo.get()==fixed.length && atomic(s.l,env) && atomic(s.r,env))
+                if(auto xs=atomic(s.e,env)) return part(fields,xs,lo.get().to!size_t,fixed);
+        }
         if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning && rowElement(f.e.type))
             if(auto v=atomic(f.e,env)) {
                 unions=true;
@@ -549,6 +570,32 @@ private final class SourceWriter {
     }
 
     string binary(ABinaryExp b,string x,string y) {
+        if(cast(CatExp)b) {
+            if(auto element=rowElement(b.type)) {
+                unions=true;
+                string convert(Expression e,string v) {
+                    if(auto src=rowElement(e.type)) {
+                        auto castEntry=widenValue("entry",src,element);
+                        return "mapRow " ~ paren(v) ~ " (fun entry => " ~ castEntry ~ ")";
+                    }
+                    return widenValue(v,e.type,b.type);
+                }
+                return "concatRows " ~ paren(convert(b.e1,x)) ~ " " ~ paren(convert(b.e2,y));
+            }
+            auto left=b.e1.type.isTupleTy, right=b.e2.type.isTupleTy, outFields=b.type.isTupleTy;
+            if(!left || !right || !outFields || !outFields.length ||
+               outFields.length!=left.length+right.length) throw unsupported(b);
+            string[] items;
+            void append(ITupleTy fields,string value) {
+                foreach(i;0..fields.length) {
+                    visit();
+                    items~=widenValue(projection(fields,value,i),fields[i],outFields[items.length]);
+                }
+            }
+            append(left,x);
+            append(right,y);
+            return product(outFields,items);
+        }
         bool bits=b.e1.type is Bool() && b.e2.type is Bool();
         if(cast(AndExp)b || bits && cast(BitAndExp)b) return "Value.and " ~ paren(x) ~ " " ~ paren(y);
         if(cast(OrExp)b || bits && cast(BitOrExp)b) return "Value.or " ~ paren(x) ~ " " ~ paren(y);
@@ -984,6 +1031,7 @@ private final class SourceWriter {
                 return argument(e,resultType,env,resultType,(v)=>point(v));
             return read(e,env,resultType,(v)=>point(widenValue(v,e.type,resultType)));
         }
+        if(cast(SliceExp)e) if(auto xs=value(e,env)) return point(xs);
         if(auto v=cast(VectorForExp)e) return comprehension(v,env,resultType);
         if(auto t=cast(TupleExp)e) return literal(t,t.e,env);
         if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
@@ -1238,7 +1286,29 @@ private final class SourceWriter {
         auto tuple=cast(TupleExp)target;
         auto vector=cast(VectorExp)target;
         auto fields=ty.isTupleTy;
-        if(!fields || (!tuple && !vector)) throw unsupported(target);
+        if(auto split=cast(CatExp)target) if(fields) {
+            auto left=split.e1.type.isTupleTy, right=split.e2.type.isTupleTy;
+            if(!left || !right || !left.length || !right.length ||
+               left.length+right.length!=fields.length) throw unsupported(split);
+            auto a=part(fields,value,0,left);
+            auto b=part(fields,value,left.length,right);
+            return pattern(split.e1,split.e1.type,a,changes,env,(Locals inner)=>
+                pattern(split.e2,split.e2.type,b,changes,inner,next));
+        }
+        if(!tuple && !vector) throw unsupported(target);
+        if(!fields) {
+            auto elem=rowElement(ty), fixed=target.type.isTupleTy;
+            if(!checked || !elem || !fixed || !fixed.length) throw unsupported(target);
+            unions=true;
+            string[] values;
+            foreach(i;0..fixed.length) {
+                visit();
+                values~=widenValue(text("lookupRow ",paren(value)," (some ",i,")"),elem,fixed[i]);
+            }
+            auto guard=text("eqZ (toInt (rowLength ",paren(value),")) (some ",fixed.length,")");
+            return "check " ~ paren(guard) ~ " <|\n" ~
+                pattern(target,target.type,product(fixed,values),changes,env,next);
+        }
         auto items=tuple?tuple.e:vector.e;
         if(items.length!=fields.length) throw unsupported(target);
         string bind(size_t i,Locals inner) {

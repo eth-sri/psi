@@ -272,6 +272,16 @@ def readCSV (_path : String) (cells : List ℚ) : Option (Row ℝ) :=
 def readCSVMatrix (path : String) (rows : List (List ℚ)) : Option (Row (Row ℝ)) :=
   csvRow (rows.map (readCSV path))
 
+/-- Concatenation keeps the first lookup up to the split, then indexes
+    the second one by its offset from the end of the first. -/
+def concatRows [RowChoice α] (left right : Option (Row α)) : Option (Row α) :=
+  let split := rowLength left
+  let total := addN split (rowLength right)
+  packMember total (some fun i =>
+    RowChoice.restrict (Functions.ltN.apply (some i) total)
+      (RowChoice.select (Functions.ltN.apply (some i) split)
+        (readEntry left (some i)) (readEntry right (Functions.subN.apply (some i) split))))
+
 /-- The prelude checks the number of negative entries and the total mass.
     It returns the index of a draw, including the zero-weight alternatives. -/
 def categorical (probabilities : Option (Row ℝ)) : Checked ℕ :=
