@@ -505,10 +505,18 @@ private final class SourceWriter {
     }
 
     string value(Expression e,Locals env) {
-        if(auto a=cast(TypeAnnotationExp)e) if(cast(ArrayTy)a.type)
-            if(auto v=cast(VectorExp)a.e) if(!v.e.length) {
+        // A row of values is constructed directly. A computed component
+        // must first execute its potentially effectful program.
+        if(auto a=cast(TypeAnnotationExp)e) if(auto row=cast(ArrayTy)a.type)
+            if(auto v=cast(VectorExp)a.e) {
+                string[] items;
+                foreach(item;v.e) {
+                    auto x=atomic(item,env);
+                    if(!x) return null;
+                    items~=widenValue(x,item.type,row.next);
+                }
                 unions=true;
-                return paren("rowLiteral [] : Option " ~ carrier(a.type));
+                return paren("rowLiteral [" ~ items.join(", ") ~ "] : Option " ~ carrier(a.type));
             }
         if(auto s=cast(SliceExp)e) if(auto fixed=e.type.isTupleTy) {
             import std.conv : to;
