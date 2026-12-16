@@ -1,0 +1,3 @@
+// The third moment satisfies Mₙ = 4·(Mₙ₋₁ + Mₙ₋₂), M₀ = 0, M₁ = 1.
+def fib(n:ℕ) ⇒ if n≤1 then n else if flip(1/2) then 2·fib(n-1) else 2·fib(n-2);
+def main(n:ℕ) ⇒ Expectation(fib(n)^3); // expected: δ(-1/8·(-2·sqrt(2)+2)^n·sqrt(2)+1/8·(2·sqrt(2)+2)^n·sqrt(2))[r]
