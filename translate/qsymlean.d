@@ -37,6 +37,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         auto label=(expectation?"𝔼[":"p[") ~ axis ~ condition ~ "] = ";
         return label ~ value;
     }
+    import qsym.observationproof : ProjectedObservation;
+    ProjectedObservation* projected;
     string shown;
     if(!available || expectation && !law.mean.length ||
        cdf && !law.coordinates.length && !report.pointView(axis,true).length) {
@@ -46,20 +48,22 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         bool projection = expectation || errorOnly || cdf || raw && (checked || normalize);
         if(expectation && normalize && law.successMass=="0" && !path.length)
             shown=title("⊥");
-        else if(projection && !path.length) {
+        else if(projection) {
             import qsym.formatquery : Query, project;
             import qsym.ir : Term, Sort;
             Term x;
+            auto slot = cast(uint)syntax.scalar.variables.length;
             if(cdf) {
                 enforce(fd.retNames.length==1, "--cdf needs a scalar result");
                 x=arena.variable(Sort.real_,cast(uint)syntax.scalar.variables.length);
                 import qsym.spec : Parameter;
                 syntax.scalar.variables~=Parameter(axis,Sort.real_);
             }
-            auto query=project(arena,result,checked,expectation?Query.mean:errorOnly?Query.error:cdf?Query.cdf:Query.measure,normalize,x);
+            auto kind = expectation?Query.mean:errorOnly?Query.error:cdf?Query.cdf:Query.measure;
+            auto query=project(arena,result,checked,kind,normalize,x);
+            if(path.length) projected = new ProjectedObservation(query,kind,slot);
             shown=title(syntax.format(arena,query));
         } else {
-            enforce(!projection, "no certified terminal report for this --lean query");
             auto residual=syntax.format(arena,result);
             shown=presentation || success || raw ? residual : "unnormalized outcomes[" ~ axis ~ given ~ "] = " ~ residual;
         }
@@ -125,7 +129,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         source.translationProof="by\n  change _ = (original γ).evalDirect ξ ρ\n" ~
             "  unfold original\n  " ~ prove;
     }
-    auto code=observationCertificate(arena,syntax,result,report,expectation,source,checked && !success,success || !normalize,errorOnly);
+    auto code=observationCertificate(arena,syntax,result,projected ? Report.init : report,
+        !projected && expectation,source,checked && !success,success || !normalize,errorOnly,projected);
     checkAndWrite(path,code);
     return shown;
 }

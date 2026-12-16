@@ -1,0 +1,5 @@
+// args: --cdf
+def main(){
+    x := uniform(0,1);
+    return x; // expected: [x<1∧0≤x]·x+[1≤x]
+}

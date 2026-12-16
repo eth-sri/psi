@@ -227,8 +227,8 @@ int main(string[] args){
 			enforce(!cmd.dexpr&&!cmd.summarize.length&&!cmd.errorOnly&&!cmd.outcomes&&!cmd.stages&&!cmd.emitSource&&
 				(!cmd.leanPath.length||cmd.sourceProof)&&!cmd.successOnly&&!cmd.presentation,
 				"choose a PSI result query or a qsym translation view");
-		if(cmd.sourceProof) enforce(!cmd.cdf&&!cmd.samples,
-			"--lean supports the distribution, --success, --error-mass, --presentation or --expectation");
+		if(cmd.sourceProof) enforce(!cmd.samples,
+			"--lean requires a symbolic result");
 		if(cmd.outcomes)
 			enforce(!cmd.presentation&&!cmd.emitSource&&!cmd.dexpr&&!cmd.formats.active()&&!cmd.summarize.length,
 				"--outcomes requires the collected qsym view");
