@@ -15,7 +15,7 @@ struct Source {
     string declarations;
     string run;
     string[] rankProofs;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
@@ -70,7 +70,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -84,7 +84,7 @@ private final class SourceWriter {
     import qsymleanliteral : LeanLiterals;
     mixin LeanLiterals!();
 
-    bool checked, continuous, recursive, countedLoop, ranges, wideInteger;
+    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise;
     bool slices;
     string[] helpers;
     string[] rankProofs;
@@ -452,6 +452,11 @@ private final class SourceWriter {
     }
     // Do not introduce a draw for a pure partial operation. In particular a
     // test on an earlier continuous draw is a strict let, not a new measure.
+    string complement(UBitNotExp u, string v) {
+        if(u.type !is ℤt()) throw unsupported(u);
+        bitwise=true;
+        return "complementZ " ~ paren(castValue(v,u.e.type,ℤt()));
+    }
     string negative(UMinusExp u, string v) {
         auto op=u.type is ℤt()?"negZ":u.type is ℚt()?"negQ":u.type is ℝ()?"negR":null;
         if(!op) throw unsupported(u);
@@ -573,6 +578,7 @@ private final class SourceWriter {
             if(isNumericTy(a.e.type) && isNumericTy(a.e.type)<=isNumericTy(a.type))
                 if(auto v=atomic(a.e,env)) return widenValue(v,a.e.type,a.type);
         if(auto u=cast(UMinusExp)e) if(auto v=atomic(u.e,env)) return negative(u,v);
+        if(auto u=cast(UBitNotExp)e) if(auto v=atomic(u.e,env)) return complement(u,v);
         if(auto b=cast(ABinaryExp)e) {
             if(cast(AndThenExp)e || cast(OrElseExp)e) return null;
             if(cast(NSubExp)e || (cast(DivExp)e || cast(IDivExp)e || cast(ModExp)e) && !isNonzero(b.e2,true)) return null;
@@ -638,6 +644,17 @@ private final class SourceWriter {
         bool bits=b.e1.type is Bool() && b.e2.type is Bool();
         if(cast(AndExp)b || bits && cast(BitAndExp)b) return "Value.and " ~ paren(x) ~ " " ~ paren(y);
         if(cast(OrExp)b || bits && cast(BitOrExp)b) return "Value.or " ~ paren(x) ~ " " ~ paren(y);
+        if(cast(XorExp)b || bits && cast(BitXorExp)b)
+            return "Value.not (Functions.eqB.apply " ~ paren(x) ~ " " ~ paren(y) ~ ")";
+        if(cast(BitAndExp)b || cast(BitOrExp)b || cast(BitXorExp)b) {
+            bitwise=true;
+            auto op=cast(BitAndExp)b?"bitAndZ ":cast(BitOrExp)b?"bitOrZ ":"bitXorZ ";
+            auto value=op ~ paren(castValue(x,b.e1.type,ℤt())) ~ " " ~ paren(castValue(y,b.e2.type,ℤt()));
+            if(b.type is ℤt()) return value;
+            if(b.type is ℕt()) return "Functions.floorN.apply (toReal (toRat " ~ paren(value) ~ "))";
+            if(b.type is Bool()) return "nonzeroZ " ~ paren(value);
+            throw unsupported(b);
+        }
         if(b.e1.type is Bool() && b.e2.type is Bool() && (cast(EqExp)b || cast(NeqExp)b)) {
             auto eq="Functions.eqB.apply " ~ paren(x) ~ " " ~ paren(y);
             return cast(EqExp)b?eq:"Value.not " ~ paren(eq);
@@ -1334,6 +1351,7 @@ private final class SourceWriter {
                 return ret;
             }));
         if(auto u=cast(UMinusExp)e) return read(u.e,env,resultType,(x)=>point(negative(u,x)));
+        if(auto u=cast(UBitNotExp)e) return read(u.e,env,resultType,(x)=>point(complement(u,x)));
         if(auto u=cast(UNotExp)e) return read(u.e,env,resultType,(x)=>point("Value.not " ~ paren(x)));
         if(auto i=cast(IteExp)e) {
             if(!i.then || !i.othw || i.then.s.length!=1 || i.othw.s.length!=1) throw unsupported(i);
@@ -1440,6 +1458,7 @@ private final class SourceWriter {
         auto e=seq[0];
         visit();
         string next(Locals inner) { return statements(seq[1..$],inner,resultType,finish); }
+        if(auto c=cast(CommaExp)e) return statements([c.e1,c.e2],env,resultType,&next);
         if(auto b=cast(CompoundExp)e) return statements(b.s,env,resultType,&next);
         if(auto f=cast(ForgetExp)e) if(!f.val) return next(env);
         if(auto fd=cast(FunctionDef)e) {

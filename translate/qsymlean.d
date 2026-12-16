@@ -111,6 +111,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.literals) model~="\n" ~ import("model/PSILiteral.lean");
     if(input.recursive) model~="\n" ~ import("model/PSIRecursion.lean");
     if(input.rankProofs.length) model~="\n" ~ import("model/PSIRanked.lean");
+    if(input.bitwise) model~="\n" ~ import("model/PSIBits.lean");
     if(input.ranges) model~="\n" ~ import("model/PSIRange.lean");
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
     if(input.rankProofs.length) source.translationProof="by\n  first\n  | rfl\n" ~ input.rankProofs.join("\n");
