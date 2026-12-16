@@ -1,3 +1,4 @@
 // An out-of-range probability gives a checked failure.
 def main(p:ℝ) ⇒ if flip(p) then 7 else 5; // expected: if 0≤p∧p≤1 then (-p+1)·δ(5)[r]+p·δ(7)[r] else 0
 // qsym raw-error: [p<0∨1<p]
+// qsym expectation: if 0≤p∧p≤1 then 2·p+5 else 0
