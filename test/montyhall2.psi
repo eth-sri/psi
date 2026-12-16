@@ -1,5 +1,3 @@
-// skipped
-
 def main(){
 	doors := [0,0,0];
 	prize := uniformInt(0,2);

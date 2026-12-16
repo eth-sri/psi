@@ -1,4 +1,3 @@
-// skipped
 // TODO: make this fast for arbitrary number of doors
 
 num_doors := 3;
