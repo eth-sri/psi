@@ -86,6 +86,14 @@ probability one by convention. The empty law is checked separately.
 A marginal returned as a value retains the outer Dirac. Only the outer
 distribution is normalized.
 
+A source-level `Expectation` in a checked program evaluates its argument
+on each visit. The checked summary fails if the joint distribution of
+successful visits has mass zero. This check matters even on paths with
+weight zero, where a strict continuation could otherwise attempt to use
+a missing value. The check preserves undefined joints and undefined masses.
+It also preserves the weight of every visit, so a zero-weight failure
+adds no error mass. For an example see `test/qsym/query-zero-visit.psi`.
+
 ## Natural recursion and dependent results
 
 The two Fibonacci examples below have the same distribution. In

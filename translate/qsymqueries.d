@@ -280,15 +280,22 @@ mixin template QQueries(){
         }else{
             auto d=successPart(jointName,elementName);
             auto x=fresh();
-            summary="(massD(weightD(λ("~x~":ℝ)."~x~","~d~"))/massD("~d~"))";
+            auto mass="massD("~d~")";
+            summary="(massD(weightD(λ("~x~":ℝ)."~x~","~d~"))/"~mass~")";
+            if(tagged)
+                summary="(if "~mass~"=0 then "~fault("ℝ")~" else "~point(summary)~")";
         }
         summary="(λ("~jointName~":"~kernelType(elementName)~")."~summary~")("~joint~")";
         // The actual evaluation of the query argument still affects the outer
         // distribution (failure, observations and nontermination all persist).
-        return stateValue(call.arg,current,(string _,Env after)=>next(summary,after));
+        return stateValue(call.arg,current,(string _,Env after){
+            if(tagged && kind==BuiltIn.Expectation)
+                return next?sequence(summary,"ℝ",answerType,(string x)=>next(x,after)):summary;
+            return next?next(summary,after):point(summary);
+        });
     }
 
     private string queryExpression(CallExp call,Env env){
-        return queryValue(call,env,(string v,Env _)=>point(v));
+        return queryValue(call,env,null);
     }
 }

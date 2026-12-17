@@ -398,17 +398,31 @@ def expectationReal (d : Program ℝ) : Program ℝ :=
 
 /-- A checked expectation averages only successful outcomes of the joint
     distribution. Executing the argument in the caller still propagates
-    its failures, rejections and nontermination. -/
-def checkedMean (joint : Checked ℝ) : Option ℝ :=
-  joint.run.bind fun markers =>
+    its failures, rejections and nontermination. A checked division by
+    zero fails on visits that reach the query. In particular it cannot
+    evaluate the continuation at a dummy value on a zero-weight row.
+    An undefined joint or mass remains undefined. -/
+def checkedMean (joint : Checked ℝ) : Checked ℝ :=
+  assign joint.run fun markers =>
     let d := (successesReal ⟨some markers⟩).run
-    divR (massValue (weightValue (some some) d)) (massValue d)
+    let mass := massValue d
+    branch (Value.not (nonzeroR mass)) fault
+      (ok (divR (massValue (weightValue (some some) d)) mass))
+
+/-- General checked expectations use a program as their summary, since
+    the precondition on successful mass can fail. Evaluate this after
+    evaluating the actual argument for its effects at the query site. -/
+def meanAtChecked {β : Type}
+    (scope : ∀ σ : Type, (Checked ℝ → (Checked ℝ → Checked β) → Checked σ) → Checked σ) :
+    Checked β :=
+  let joint := scope ℝ fun argument _ => argument
+  scope β fun _ continueWith => continueWith (checkedMean joint)
 
 def expectationChecked (d : Checked α) (convert : Option α → Option ℝ) : Checked ℝ :=
-  sampleChecked d fun _ => ok (checkedMean (sampleChecked d fun x => ok (convert (some x))))
+  sampleChecked d fun _ => checkedMean (sampleChecked d fun x => ok (convert (some x)))
 
 def expectationCheckedReal (d : Checked ℝ) : Checked ℝ :=
-  sampleChecked d fun _ => ok (checkedMean d)
+  sampleChecked d fun _ => checkedMean d
 
 /-- A scope reaching a terminal expectation has two interpretations.
 First take the distribution of the argument over all visits. Then return
@@ -420,7 +434,7 @@ def expectationAt (scope : (Program ℝ → (Option ℝ → Program ℝ) → Pro
 
 def expectationAtChecked (scope : (Checked ℝ → (Checked ℝ → Checked ℝ) → Checked ℝ) → Checked ℝ) : Checked ℝ :=
   let joint := scope fun argument _ => argument
-  scope fun _ evaluate => evaluate (ok (checkedMean joint))
+  scope fun _ evaluate => evaluate (checkedMean joint)
 
 end
 end QSym.PSI

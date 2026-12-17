@@ -599,6 +599,7 @@ private final class SourceWriter {
                 return zeroRow(castValue(n,c.arg.type,ℕt()));
             if(isBuiltInCall(c)==BuiltIn.sampleFrom) return literalKernel(c,env,c.type,true);
             if(auto summary=c in summaries) {
+                if(checked && isBuiltInCall(c)==BuiltIn.Expectation) return null;
                 if(atomic(c.arg,env)) return *summary;
             } else if(!checked && !env.length && isBuiltInCall(c)==BuiltIn.Marginal && atomic(c.arg,env))
                 return "normalizedLaw " ~ paren(program(c.arg,env,c.arg.type));
@@ -1390,7 +1391,8 @@ private final class SourceWriter {
                 return true;
             }
             if(auto summary=c in summaries)
-                return read(c.arg,env,resultType,(unused)=>point(*summary));
+                return read(c.arg,env,resultType,(unused)=>
+                    checked && kind==BuiltIn.Expectation ? *summary : point(*summary));
             if(kind==BuiltIn.Marginal) {
                 if(!checked && onlyParameters()) {
                     auto law="normalizedLaw " ~ paren(program(c.arg,env,c.arg.type));
@@ -2345,8 +2347,8 @@ private final class SourceWriter {
                 return callback ~ " " ~ paren(joint) ~ " fun " ~ v ~ " =>\n" ~ rest;
             });
             if(!checked) return "expectationAt fun " ~ callback ~ " =>\n  " ~ indent(visit);
-            auto op=mean ? "checkedMean" : "(α := " ~ carrier(ty) ~ ") normalizedLaw";
-            return "queryAtChecked " ~ op ~ " fun _ " ~ callback ~ " =>\n  " ~ indent(visit);
+            auto op=mean ? "meanAtChecked" : "queryAtChecked (α := " ~ carrier(ty) ~ ") normalizedLaw";
+            return op ~ " fun _ " ~ callback ~ " =>\n  " ~ indent(visit);
         }
         return statements(seq,initial,resultType,finish);
     }

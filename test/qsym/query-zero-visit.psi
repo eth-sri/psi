@@ -1,0 +1,8 @@
+// The only visit has weight zero. Failure of the checked expectation
+// must bypass the continuation, which divides by its input.
+def main() {
+    observe(flip(0));
+    x := Expectation(2);
+    return 1/x; // expected: 0
+}
+// qsym raw-error: 1
