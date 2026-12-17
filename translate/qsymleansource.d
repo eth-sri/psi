@@ -83,6 +83,8 @@ private final class SourceWriter {
     mixin LeanObservations!();
     import qsymleanliteral : LeanLiterals;
     mixin LeanLiterals!();
+    import qsymleanrecords : LeanRecords;
+    mixin LeanRecords!();
 
     bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions;
     bool slices;
@@ -188,6 +190,7 @@ private final class SourceWriter {
     // array has a length and a single partial lookup. Its contents need
     // not be sampled or materialized to state the source theorem.
     string parameterType(Expression t) {
+        if(recordOf(t)) return recordCarrier(t,true);
         t=shape(t);
         if(auto field=scalarField(t)) return "(.scalar ." ~ field ~ ")";
         if(t is unit) return ".unit";
@@ -206,6 +209,7 @@ private final class SourceWriter {
     }
 
     string carrier(Expression t) {
+        if(recordOf(t)) return recordCarrier(t);
         t=shape(t);
         if(auto id=cast(Identifier)t) if(auto name=lookup(id.meaning,typeBinders)) return name;
         if(cast(UnionTy)t || cast(ArrayTy)t || cast(VectorTy)t && !t.isTupleTy) return unionCarrier(t);
@@ -434,6 +438,7 @@ private final class SourceWriter {
     }
 
     string atomic(Expression e, Locals env) {
+        if(current && current.isConstructor && isReceiver(e,current.thisVar)) return initialized(env);
         if(auto o=cast(OpenExp)e) if(o.scalar && o.witnesses.length==1)
             if(auto v=lookup(o.witnesses[0],env)) return "some " ~ v;
         if(cast(FunTy)e.type) if(auto f=functionValue(e,env))
@@ -538,6 +543,7 @@ private final class SourceWriter {
     }
 
     string value(Expression e,Locals env) {
+        if(auto f=cast(FieldExp)e) if(auto v=memberValue(f,env)) return v;
         // A row of values is constructed directly. A computed component
         // must first execute its potentially effectful program.
         if(auto a=cast(TypeAnnotationExp)e) if(auto row=cast(ArrayTy)a.type)
@@ -1269,6 +1275,7 @@ private final class SourceWriter {
             if(j==size_t.max) throw unsupported(i);
             return read(i.e,env,resultType,(v)=>point(castValue(projection(fields,v,j),fields[j],resultType)));
         }
+        if(auto f=cast(FieldExp)e) if(auto body=memberProgram(f,env,resultType)) return body;
         if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning) {
             if(auto t=shape(f.e.type).isTupleTy)
                 return read(f.e,env,resultType,(v)=>point(text("some (",t.length," : ℕ)")));
@@ -1282,6 +1289,7 @@ private final class SourceWriter {
                 if(auto init=fixedVector(c,v,t,env,resultType)) return init;
             if(auto v=cast(VectorTy)resultType) if(!v.isTupleTy)
                 if(auto row=rowConstructor(e,v.next,env,resultType,(x)=>point(x))) return row;
+            if(auto term=memberCall(c,env,resultType)) return term;
             if(auto term=lawOperation(c,env,resultType)) return term;
             if(isBuiltInCall(c)==BuiltIn.readCSV) return point(csvInput(c));
             if(zeroArray(c)) return argument(c.arg,ℕt(),env,resultType,(n)=>point(zeroRow(n)));
@@ -1572,6 +1580,7 @@ private final class SourceWriter {
             return pattern(ann.e,ann.type,widenValue(value,ty,ann.type),binding,env,resultType,next);
         }
         auto changes=update?update.replacements:(cast(DefineExp)binding).replacements;
+        if(auto f=cast(FieldExp)target) return storeMember(f,ty,value,changes,env,resultType,next);
         if(auto index=cast(IndexExp)target)
             return writeIndex(index,changes,env,resultType,next,value,ty);
         if(auto id=cast(Identifier)target) {
@@ -1658,6 +1667,11 @@ private final class SourceWriter {
         if(auto c=cast(CommaExp)e) return statements([c.e1,c.e2],env,resultType,&next);
         if(auto b=cast(CompoundExp)e) return statements(b.s,env,resultType,&next);
         if(auto f=cast(ForgetExp)e) if(!f.val) return next(env);
+        if(auto decl=cast(DatDecl)e) return declareRecord(decl,env,&next);
+        if(auto c=cast(CallExp)e) if(auto method=receiverMethod(c)) {
+            auto call=memberCall(c,env,c.type);
+            return sequence(call,fresh(),next(env),resultType);
+        }
         if(auto fd=cast(FunctionDef)e) {
             // A local function closes over the values at its declaration.
             // A later assignment introduces a new binder for the same name.
@@ -1847,6 +1861,10 @@ private final class SourceWriter {
                 inner[witness]=name;
                 return read(o.e,env,resultType,(v)=>
                     "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ statements(seq,inner,resultType,finish));
+            }
+            if(a && cast(FieldExp)target) {
+                rhs=assignmentValue(a);
+                return read(rhs,env,resultType,(v)=>pattern(target,rhs.type,v,a,env.dup,resultType,&next));
             }
             if(!lhs) {
                 auto set=cast(AssignExp)a;
@@ -2360,6 +2378,7 @@ private final class SourceWriter {
                 body=(checked?"expectationAtChecked":"expectationAt") ~ " fun query =>\n  " ~ indent(visit);
             }
         string finish(Locals env) {
+            if(fd.isConstructor) return point(initialized(env));
             if(fd.ret is unit) return point("some ()");
             throw unsupported(fd);
         }
