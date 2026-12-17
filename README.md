@@ -180,7 +180,12 @@ Additional checks can use `// qsym success:`, `// qsym error-mass:`,
 `// qsym raw-error:` or `// qsym expectation:`. A moment alone cannot
 establish the entire law. The D runner accepts explicit sums of Diracs
 on a lattice and rejects residual integrals, unresolved sums, recursion,
-missing values, diagnostics and timeouts. Run `./test/runtests --todo`
+missing values, diagnostics and timeouts. A test of mathematical
+undefinedness can require a missing scalar law explicitly, for example
+`return x; // expected undefined: Distribution(ℝ)`. This checks the exact
+typed result and requests the same distribution proof under `--lean`.
+A missing atom or residual expression still fails an ordinary expectation.
+Run `./test/runtests --todo`
 to list the remaining programs after building `make test/runtests`.
 
 ## PSI source language

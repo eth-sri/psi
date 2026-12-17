@@ -1,0 +1,11 @@
+// Failed draws contribute zero. The derivative of the unnormalized
+// first moment includes the successful mass of 3/4.
+def slope(g: ℝ → ℝ)(a:ℝ) ⇒
+    sampleFrom("(r;g,a)=>δ(d/dx[∫dy g(x)[y]·(case(y){ val(z) ⇒ z; ⊥ ⇒ 0 })](a))[r]",g,a):ℝ;
+def uncertain(t:ℝ):ℝ {
+    assert(flip(3/4));
+    return 2*t;
+}
+def main():ℝ {
+    return slope(uncertain)(2); // expected: δ(3/2)[r]
+}

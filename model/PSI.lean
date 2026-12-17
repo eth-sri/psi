@@ -376,6 +376,16 @@ def queryAtChecked {α β γ : Type} (summarize : Checked α → Option γ)
   let joint := scope α fun argument _ => argument
   scope β fun _ continueWith => continueWith (summarize joint)
 
+/-- The sym moment is unnormalized. An error contributes zero, as in
+    the two arms of its written outcome projection. -/
+def momentDerivativeAt (f : Option (Closure ℝ ℝ)) (x : Option ℝ) : Option ℝ :=
+  x.bind (Derivative.atPoint fun t =>
+    massValue (weightValue (some some) (applyClosure f (some t)).run))
+
+def checkedMomentDerivative (f : Option (CheckedClosure ℝ ℝ)) (x : Option ℝ) : Option ℝ :=
+  x.bind (Derivative.atPoint fun t =>
+    massValue (weightValue (some some) (successesReal (applyClosure f (some t))).run))
+
 def mean (d : Program ℝ) : Option ℝ :=
   d.run.bind fun m =>
     Value.mul (massValue (weightValue (some some) (some m))) (Value.inv (massValue (some m)))

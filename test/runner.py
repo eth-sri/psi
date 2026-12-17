@@ -97,6 +97,13 @@ if path.stem in {"exact", "overflow"}:
 if path.stem in {"series", "nested", "constant", "partial", "guarded", "axis", "fixed", "closure", "openbody"}:
     print(path.read_text(encoding="utf-8").split("expected: ")[1])
     sys.exit(0)
+if path.stem.startswith("undefined"):
+    assert args == ("--raw",)
+    print("undefined(Distribution(ℝ))")
+    sys.exit(0)
+if path.stem == "slope":
+    print("δ(derivR(f)(0))[r]")
+    sys.exit(0)
 if path.stem == "residual":
     print("sumD(d)")
     sys.exit(0)
@@ -242,6 +249,19 @@ return x; // expected: different legacy spelling
                     "unexpected error on line 3", "missing errors on lines", "expected different",
                     "unexpected diagnostic"):
         assert message in report, report
+
+    # A missing law needs its own typed annotation and the same checked
+    # projection as a defined law, even with --lean-primary.
+    case("undefined.psi", "return x; // expected undefined: Distribution(ℝ)")
+    report = run("--lean", root / "missing", "--lean-primary", "undefined.psi")
+    assert "Lean: 1 certified, 0 failed" in report, report
+    case("undefinedRaw.psi", "// expected: undefined(Distribution(ℝ))")
+    case("undefinedType.psi", "// expected undefined: Distribution(ℕ)")
+    case("undefinedNested.psi", "// expected undefined: Distribution(massD(d))")
+    case("slope.psi", "// expected: δ(derivR(f)(0))[r]")
+    report = run("undefinedRaw.psi", "undefinedType.psi", "undefinedNested.psi", "slope.psi", status=1)
+    assert "regressions: 4" in report and report.count("residual operation") == 2, report
+    assert "expected a scalar distribution type" in report and "expected undefined(Distribution(ℕ))" in report, report
 
     # Both limits land inside multibyte characters. Decoding the runner's
     # output as strict UTF-8 must work, and an extra character after an

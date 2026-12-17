@@ -1,0 +1,7 @@
+// Both branches pass through 0 with slope 2. The inner variable,
+// sample and returned value have their own names in the sym kernel.
+def rate(g: ℝ → ℝ)(x:ℝ) ⇒
+    sampleFrom("(r;a,h)=>δ(d/dt[(∫dz h(t)[z]·(case(z){ val(w) ⇒ w; ⊥ ⇒ 0 }))](a))[r]",x,g):ℝ;
+def main(): ℝ {
+    return rate((t:ℝ) => if t<0 { t*t + 2*t } else { 2*t - t*t })(0); // expected: δ(2)[r]
+}

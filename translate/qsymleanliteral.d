@@ -17,6 +17,20 @@ mixin template LeanLiterals() {
         auto source = args[0].asStringConstant();
         if (!source) return null;
         auto spec = parseSampleLiteral(source.get());
+        import qsymtensorliteral : momentDerivative;
+        if (auto m = momentDerivative(spec)) {
+            if (asValue) return null;
+            string[] values;
+            string collectArgument(size_t i) {
+                if (i < args.length) return read(args[i],env,result,(v) {
+                    values ~= v;
+                    return collectArgument(i+1);
+                });
+                auto op = checked ? "checkedMomentDerivative" : "momentDerivativeAt";
+                return point(op ~ " " ~ paren(values[m.callback]) ~ " " ~ paren(values[m.point]));
+            }
+            return collectArgument(1);
+        }
         auto atom = pointLiteral(spec);
         if (!atom.point || spec.parameters.length + 1 != args.length) return null;
         literals = true;

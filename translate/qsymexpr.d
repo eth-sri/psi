@@ -580,6 +580,19 @@ mixin template QExpressions(){
 		enforce(spec.parameters.length==args.length-1,"sampleFrom argument count mismatch");
 
 		auto kind=getToken(source);
+		import qsymtensorliteral : momentDerivative;
+		if(kind==Token.none) if(auto m=momentDerivative(spec)){
+			auto arrow=cast(FunTy)args[1+m.callback].type;
+			enforce(c.type is ℝ() && arrow && arrow.dom is ℝ() && arrow.cod is ℝ() &&
+				args[1+m.point].type is ℝ(),"a moment derivative requires a real callback and evaluation point");
+			return bindValues(args[1..$],env,[],(vs){
+				auto x=fresh(), y=fresh();
+				auto draw="("~vs[m.callback]~")("~x~")";
+				enforce(m.checked || !tagged, "an unchecked moment cannot integrate error markers");
+				auto moment="massD(weightD(λ("~y~":ℝ)."~y~","~successPart(draw,"ℝ")~"))";
+				return point("(derivR(λ("~x~":ℝ)."~moment~"))("~vs[m.point]~")");
+			});
+		}
 		auto atom=kind==Token.none?pointLiteral(spec):PointLiteral.init;
 		if(atom.point) {
 			string lower(size_t i,Expression[] types,string[] values){

@@ -128,6 +128,9 @@ CASES = {
     "indexed-matrix": (EXAMPLES / "indexed-matrix.psi", {MASS: "1", atom(56): "1"}),
     "dependent-vector-return": (EXAMPLES / "dependent-vector-return.psi", {MASS: "1", atom(7): "1/2", atom(8): "1/2"}),
     "conditional-vector-return": (EXAMPLES / "conditional-vector-return.psi", {MASS: "3/4", atom(1): "3/8", atom(8): "1/8", atom(14): "1/4"}),
+    "checked-derivative": (EXAMPLES / "checked-derivative.psi", {MASS: "1", atom("3/2"): "1"}),
+    "piecewise-derivative": (EXAMPLES / "piecewise-derivative.psi", {MASS: "1", atom(2): "1"}),
+    "polynomial-derivative-corner": (EXAMPLES / "polynomial-derivative-corner.psi", {MASS: "undefined(ℝ)"}),
     "mixture-derivative": (EXAMPLES / "mixture-derivative.psi", {MASS: "1", atom(6): "1/2", atom(18): "1/2"}),
     "polynomial-derivative": (EXAMPLES / "polynomial-derivative.psi", {MASS: "1", atom(23): "1/2", atom(-1): "1/2"}),
     "translated-coordinate": (EXAMPLES / "translated-coordinate.psi", {MASS: "1", atom(17): "1"}),
@@ -300,7 +303,6 @@ REJECTIONS = {
     "sample-empty": (EXAMPLES / "sample-empty.psi", "expected a sampleFrom signature"),
     "sample-arity": (EXAMPLES / "sample-arity.psi", "expected 2 additional arguments to sampleFrom"),
     "sample-duplicate": (EXAMPLES / "sample-duplicate.psi", "duplicate sampleFrom variable 'x'"),
-    "polynomial-derivative-corner": (EXAMPLES / "polynomial-derivative-corner.psi", "certified smooth callback"),
     "cobserve-replaced-infer": (EXAMPLES / "cobserve-replaced-infer.psi", "fresh continuous coordinate"),
     "indexed-self-bound": (EXAMPLES / "indexed-self-bound.psi", "independent of its index"),
     "indexed-unbound": (EXAMPLES / "indexed-unbound.psi", "free variable in indexed sampleFrom literal"),
@@ -346,6 +348,7 @@ ERROR_MASS = {
     "mutable-runtime-vector-bounds": "1/2",
     "indexed-prefix": "1/4",
     "indexed-opaque-extension": "undefined(ℝ)",
+    "polynomial-derivative-corner": "undefined(ℝ)",
     "dependent-vector-bounds": "1/2",
     "cobserve-inverse-error": "1/2",
     "cobserve-index": "1/2",
@@ -405,6 +408,10 @@ def emit(psi, path, view):
 def check_case(psi, qsym, path, observations, check_lean):
     if check_lean and path.stem == "polynomial-derivative":
         checked(["lake", "env", "lean", ROOT / "model" / "DerivativeLimits.lean"], cwd=ROOT / "qsym" / "lean")
+    if check_lean and "derivative" in path.stem:
+        with tempfile.TemporaryDirectory() as directory:
+            proof = Path(directory) / "Derivative.lean"
+            checked([psi, "--raw", "--lean", proof, path], cwd=ROOT)
     if check_lean and path.stem == "recursive-record":
         checked(["lake", "env", "lean", ROOT / "model" / "RecursiveRecordPaths.lean"], cwd=ROOT / "qsym" / "lean")
     term = emit(psi, path, "--success")

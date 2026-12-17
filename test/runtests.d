@@ -19,6 +19,7 @@ struct Check {
 	string view;
 	string value;
 	size_t line;
+	bool undefinedResult;
 
 	string[] flags() const {
 		switch (view) {
@@ -86,9 +87,18 @@ Program parse(string code, bool legacy) {
 		header = false;
 		if (compilationError && (comment == "error" || comment.startsWith("error:"))) {
 			program.errors[i+1] = comment == "error" ? "" : comment["error:".length .. $].strip;
-		} else if (comment.startsWith("expected:")) {
+		} else if (comment.startsWith("expected:") || comment.startsWith("expected undefined:")) {
 			enforce(!inlineResult.line, text("line ", i+1, ": duplicate expected result"));
-			inlineResult = Check("expected", comment["expected:".length .. $].strip, i+1);
+			bool missing = comment.startsWith("expected undefined:");
+			auto value = comment[comment.indexOf(':')+1 .. $].strip;
+			if (missing) {
+				// Only a typed, top-level missing law can be requested. Never
+				// let a nested undefined or a residual term bypass the scan.
+				enforce(!value.matchFirst(regex(`^Distribution\((?:ℕ|ℤ|ℚ|ℝ|ℂ|𝔹|Unit)\)$`)).empty,
+					text("line ", i+1, ": expected a scalar distribution type"));
+				value = "undefined(" ~ value ~ ")";
+			}
+			inlineResult = Check("expected", value, i+1, missing);
 		} else if (standalone && comment.startsWith("qsym ")) {
 			auto colon = comment.indexOf(':');
 			enforce(colon >= 0, text("line ", i+1, ": malformed qsym expectation"));
@@ -132,7 +142,7 @@ bool residual(string output) {
 	// only directly inside an atom, scanning the entire body as usual.
 	if (output.startsWith("δ(λ(")) output = output["δ(λ".length..$];
 	// λ[x] denotes Lebesgue measure, which is valid in a closed density.
-	return !output.matchFirst(regex(`[∫∑∏⊥]|(?:λ|μ₀?|\b(?:fix|sumD|bindD|massD|maskedGraphD|defined|undefined|guard|seq|domain))\s*\(`)).empty;
+	return !output.matchFirst(regex(`[∫∑∏⊥]|(?:λ|μ₀?|\b(?:fix|sumD|bindD|massD|maskedGraphD|derivR|defined|undefined|guard|seq|domain))\s*\(`)).empty;
 }
 
 struct Result {
@@ -235,7 +245,7 @@ void checkResult(Result result, Check check) {
 		text("exit ", result.status, " ", result.diagnostic));
 	enforce(result.output == check.value ~ "\n",
 		text("expected ", check.value, "\\n, got ", result.output.replace("\n", "\\n")));
-	enforce(!residual(result.output), "result still contains a residual operation");
+	enforce(check.undefinedResult || !residual(result.output), "result still contains a residual operation");
 }
 
 // PSI runs Lean before installing the file. Also check which claim was

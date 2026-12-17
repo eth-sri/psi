@@ -248,6 +248,25 @@ and their addition. The terminal observer evaluates the integral of the
 Gaussian over the moving interval. The proof of the density uses
 `BoundedEq`, with a separate check of the total mass.
 
+### Derivatives of moments
+
+A `sampleFrom` kernel may place a Dirac at the derivative of an
+unnormalized first moment, as in `test/qsym/mixture-derivative.psi`.
+The checked kernel maps successful outcomes to their values and
+errors to zero. PSI sends qsym the function
+
+```text
+derivR(λ(t:ℝ). massD(weightD(λ(y:ℝ). y, successes(t))))
+```
+
+Here `successes(t)` is the success measure of the callback at `t`.
+qsym can differentiate this function repeatedly. At a rational query
+it can also compare the left and right polynomial pieces and the
+actual value at that point. A jump, an isolated discontinuity or a
+corner makes the Dirac undefined. The probability of a PSI runtime
+error is then undefined too. If qsym cannot establish either conclusion,
+the derivative remains in the result.
+
 ### Recursive data
 
 Mutually recursive record declarations whose recursive fields are child records

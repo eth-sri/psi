@@ -112,6 +112,60 @@ struct Reader {
     }
 }
 
+// A first moment inside d/dx uses its own coordinate, sample and case
+// binders. Only the external callback and point refer to kernel formals.
+// Resolve these references before generating fresh qsym or Lean names.
+struct MomentDerivative {
+    size_t callback, point;
+    bool checked;
+}
+
+MomentDerivative* momentDerivative(SampleLiteral spec) {
+    if (spec.results.length != 1 || !spec.body.startsWith("δ")) return null;
+    auto r = Reader(spec.body);
+    if (r.current.text != "δ") return null;
+    r.take("δ");
+    if (r.current.text != "(") return null;
+    r.take("(");
+    if (r.current.text != "d") return null;
+    r.take("d");
+    if (r.current.text != "/") return null;
+    r.take("/");
+    if (!r.current.text.startsWith("d")) return null;
+    auto variable() {
+        auto name = r.name();
+        enforce(name.startsWith("d"), "expected a differential");
+        return name.length == 1 ? r.name() : name[1..$];
+    }
+    auto x = variable();
+    if (r.current.text != "[") return null;
+    r.take("[");
+    bool parens = r.current.text == "(";
+    if (parens) r.take("(");
+    r.take("∫");
+    auto y = variable();
+    auto f = r.name();
+    enforce(y != x && f != x && f != y, "shadowed moment binder");
+    r.take("("); r.take(x); r.take(")"); r.take("["); r.take(y); r.take("]"); r.take("*");
+    bool grouped = r.current.text == "(";
+    if (grouped) r.take("(");
+    bool checked = r.current.text == "case";
+    if (checked) {
+        r.take("case"); r.take("("); r.take(y); r.take(")"); r.take("{");
+        r.take("val"); r.take("("); auto v = r.name(); r.take(")"); r.take("=>"); r.take(v);
+        r.take(";"); r.take("⊥"); r.take("=>"); r.take("0"); r.take("}");
+    } else r.take(y);
+    if (grouped) r.take(")");
+    if (parens) r.take(")");
+    r.take("]"); r.take("("); auto p = r.name(); r.take(")"); r.take(")");
+    r.take("["); r.take(spec.results[0]); r.take("]"); r.take("");
+    size_t formal(string name) {
+        foreach (i, parameter; spec.parameters) if (name == parameter) return i;
+        throw new Exception("unbound moment parameter " ~ name);
+    }
+    return new MomentDerivative(formal(f),formal(p),checked);
+}
+
 // A legacy Dirac coordinate may be a composition of translations and
 // reflections. These are changes of coordinates with unit absolute Jacobian.
 // Do not give arbitrary constraints or scaled axes the semantics of a draw.
