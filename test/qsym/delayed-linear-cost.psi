@@ -1,0 +1,3 @@
+// The checked n-1 is demanded both as a call argument and in the cost.
+def cost(n:ℕ):ℝ ⇒ if n==0 then 0 else 2·cost(n-1)+(n-1);
+def main(n:ℕ) ⇒ cost(n); // expected: δ(2^n-n-1)[r]
