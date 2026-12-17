@@ -278,14 +278,13 @@ private final class SourceWriter {
             return "closure fun " ~ paren(arg ~ " : " ~ carrier(b.dom)) ~ " =>\n  " ~
                 indent(sequence(call,result,output,b.cod));
         }
-        if(auto a=cast(ArrayTy)to) {
-            auto row=cast(ArrayTy)from;
-            auto vector=cast(VectorTy)from;
-            if(!row && !vector) throw unsupported(from);
+        // An opened array keeps its row representation when a loop or
+        // branch widens its elements. Only the element conversion changes.
+        if(auto target=rowElement(to)) {
+            auto source=rowElement(from);
+            if(!source) throw unsupported(from);
             unions=true;
-            auto f=widenValue("entry",row?row.next:vector.next,a.next);
-            auto op=from.isTupleTy?"vectorRow ":"mapRow ";
-            return op ~ paren(v) ~ " (fun entry => " ~ f ~ ")";
+            return "mapRow " ~ paren(v) ~ " (fun entry => " ~ widenValue("entry",source,target) ~ ")";
         }
         auto fields=from.isTupleTy, targets=to.isTupleTy;
         if(fields && targets && fields.length==targets.length && fields.length) {
