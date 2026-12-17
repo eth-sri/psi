@@ -1585,17 +1585,21 @@ private final class SourceWriter {
         }
         if(!tuple && !vector) throw unsupported(target);
         if(!fields) {
-            auto elem=rowElement(ty), fixed=target.type.isTupleTy;
-            if(!checked || !elem || !fixed || !fixed.length) throw unsupported(target);
+            auto elem=rowElement(ty);
+            auto count=tuple?tuple.e.length:vector.e.length;
+            if(!checked || !elem || !count) throw unsupported(target);
             unions=true;
+            auto fixed=vectorTy(elem,count);
+            auto row=fresh();
             string[] values;
-            foreach(i;0..fixed.length) {
+            foreach(i;0..count) {
                 visit();
-                values~=widenValue(text("lookupRow ",paren(value)," (some ",i,")"),elem,fixed[i]);
+                values~=text("lookupRow ",paren(value)," (some ",i,")");
             }
-            auto guard=text("eqZ (toInt (rowLength ",paren(value),")) (some ",fixed.length,")");
+            auto guard=text("eqZ (toInt (rowLength ",paren(value),")) (some ",count,")");
             return "check " ~ paren(guard) ~ " <|\n" ~
-                pattern(target,target.type,product(fixed,values),binding,env,resultType,next);
+                "assign " ~ paren(product(fixed.isTupleTy,values)) ~ " fun " ~ row ~ " =>\n" ~
+                pattern(target,fixed,"some " ~ row,binding,env,resultType,next);
         }
         auto items=tuple?tuple.e:vector.e;
         if(items.length!=fields.length) throw unsupported(target);

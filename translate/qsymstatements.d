@@ -367,6 +367,17 @@ mixin template QStatements(){
 			auto a=rowType(type), v=cast(VectorTy)type;
 			auto fields=type.isTupleTy;
 			enforce(a||v||fields,"qsym cannot unpack "~type.toString());
+			// A row stores a partial lookup. Read the entire product once,
+			// before any target is updated, including discarded components.
+			if(a && !fields && pieces.length){
+				auto fixed=vectorTy(a.next,pieces.length);
+				auto name=fresh(), carrier=typeName(fixed,env);
+				string[] entries;
+				foreach(i;0..pieces.length) entries~=arrayEntry(value,text(i));
+				auto body=bindPattern(lhs,name,fixed,binding,env,next);
+				auto run="(λ("~name~":"~carrier~")."~body~")("~tupleValue(entries)~":"~carrier~")";
+				return guardBounds(text(arrayLength(value),"=",pieces.length),run,answerType);
+			}
 			string project(size_t i,Env inner){
 				if(i==pieces.length) return next(inner);
 				auto ty=a?a.next:v?v.next:fields[i];
