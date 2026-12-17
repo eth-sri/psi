@@ -143,6 +143,17 @@ For a literal branch with unreachable code, `literalBranch` requires Lean
 to check the selected Boolean. Its companion theorem proves agreement with
 the ordinary branch for every choice of the unused arm.
 
+A `dat` value is a product of its fields in declaration order followed by
+its lexical captures. The source displays each constructor initializer.
+In `test/closureCaptureDat.psi` the local declaration saves the value of
+`x` before reassignment. In `test/qsym/record-pattern.psi` the two field
+writes share one evaluation of the right hand side. In
+`test/qsym/method-capture.psi` the saved method uses the receiver as it
+was when selected. Direct calls to a modifying method return a single
+draw of its result and updated receiver, which is written back to the
+selected variable. Records with recursive storage still require the
+separate path encoding and are outside this source fragment.
+
 A helper's ordinary parameters are values when its body runs. For example,
 `test/nestedExpectation.psi` passes a sampled coin through two calls. The
 inner expectation of the realized value returns that value. Averaging over

@@ -117,6 +117,15 @@ def check(tmp):
     assert body.count("flip") == 1 and body.count("observe") == 2, body
     assert re.search(r"qsym_normalize\s+\(?2\s*/\s*3", conditioned)
 
+    # Selecting a method freezes its receiver, including draws shared by
+    # the fields. Reading the other field is well typed but changes the law.
+    result, code = export(tmp / "Saved.lean", "test/qsym/method-capture.psi")
+    assert result == "p[r] = 1/2·δ(1)[r]+1/2·δ(2)[r]", result
+    body = definition(code, "source").group()
+    assert body.count("flip") == 1 and "closure" in body and "applyClosure" in body, body
+    tamper(tmp / "WrongField.lean", code, "source", r"(fieldAt \(some [^)]*\) )1",
+           r"\g<1>0", "translation")
+
     # A fresh continuous observation scores the sampled value once.
     # The evidence is not a unit mass and the displayed law is normalized.
     posterior = tmp / "posterior.psi"
@@ -136,6 +145,8 @@ def check(tmp):
     assert "#qsym_check_axioms expected" in code and "#qsym_check_axioms reported" in code
 
     cases = [
+        ("closureCaptureDat", (), ("capture", "consField"), "p[r₁,r₂] = δ(3)[r₁]·δ(3)[r₂]"),
+        ("qsym/record-pattern", (), ("fieldAt", "fields 2"), "p[r] = 1/2·δ(32)[r]+1/2·δ(33)[r]"),
         ("monotoneZeroScale", (), ("checkedLog", "uniform"), "p[r] = 0\nPr[error] = 1"),
         ("powerCancel", (), ("powerR", "isIntR", "check"), "p[r] = δ(4)[r]"),
         ("qsym/uniform-floor-zero", (), ("floorR", "nonzeroZ", "check"), "p[r] = 0\nPr[error] = 1"),
