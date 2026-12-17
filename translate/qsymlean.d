@@ -22,8 +22,14 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     Report report;
     if(!presentation && success)
         report=unnormalizedReport(arena,result);
-    else if(!presentation)
-        report=queryReport(arena,result,checked,axis,expectation,errorOnly,normalize,&syntax,checked);
+    else if(!presentation) {
+        import ast.type : ArrayTy;
+        import qsym.rowreport : rowReport;
+        if(!expectation && !errorOnly && cast(ArrayTy)fd.ret)
+            report=rowReport(arena,result,checked,normalize);
+        if(!report.available)
+            report=queryReport(arena,result,checked,axis,expectation,errorOnly,normalize,&syntax,checked);
+    }
     auto law=report.law;
     auto available=report.available;
     bool failure=law.error.length && law.error!="0";
