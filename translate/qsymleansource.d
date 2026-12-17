@@ -15,7 +15,7 @@ struct Source {
     string declarations;
     string run;
     string[] rankProofs;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
@@ -70,7 +70,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -84,7 +84,7 @@ private final class SourceWriter {
     import qsymleanliteral : LeanLiterals;
     mixin LeanLiterals!();
 
-    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower;
+    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection;
     bool slices;
     string[] helpers;
     string[] rankProofs;
@@ -152,7 +152,12 @@ private final class SourceWriter {
         string[] items;
         foreach(j;0..target.length) {
             visit();
-            items~=widenValue(projection(fields,value,start+j),fields[start+j],target[j]);
+            auto from=fields[start+j], to=target[j];
+            // A split or slice can widen a projected coordinate. The PSI
+            // binder shares the widened value, while qsym projects it at
+            // each use. Their conversion needs totality of the widening.
+            if(isNumericTy(from) && isNumericTy(from)<isNumericTy(to)) promotedProjection=true;
+            items~=widenValue(projection(fields,value,start+j),from,to);
         }
         return product(target,items);
     }

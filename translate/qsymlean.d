@@ -115,16 +115,20 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.ranges) model~="\n" ~ import("model/PSIRange.lean");
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
     if(input.rankProofs.length) source.translationProof="by\n  first\n  | rfl\n" ~ input.rankProofs.join("\n");
-    if(input.countedLoop || input.ranges || input.wideInteger || input.signedPower) {
+    if(input.countedLoop || input.ranges || input.wideInteger || input.signedPower || input.promotedProjection) {
         // Expose the original typed syntax to the translation proof. The change
         // below checks its identity with the certificate's input DAG.
         import qsym.readable : readableLean;
         auto detail=input.countedLoop || input.ranges ? "loop counters" :
-            input.wideInteger ? "integer literals" : "signed powers";
+            input.wideInteger ? "integer literals" : input.promotedProjection ? "widened projections" : "signed powers";
         source.declarations~="\n/- The unsimplified qsym term, including " ~ detail ~ ". -/\n" ~
             readableLean(arena,result,true).definition;
         auto prove=input.ranges ? "psi_range_translation" :
             input.countedLoop ? "psi_repeat_translation" :
+            input.promotedProjection ?
+            "unfold source\n  simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,\n" ~
+            "    realOfNat, toInt, toRat, toReal, Functions.castNZ, Functions.castZQ, Functions.castQR,\n" ~
+            "    Function1.apply, Option.some_bind, if_true]\n  rfl" :
             // Evaluate the syntax under binders once, keeping signed powers
             // and their guards intact for kernel conversion.
             !input.wideInteger ?
