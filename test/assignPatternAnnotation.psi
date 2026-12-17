@@ -1,0 +1,6 @@
+// An annotation on the assignment target leaves the new x with type ℚ.
+def main(){
+	x:=2; y:=2;
+	(x:ℝ,y) = (1/2,6);
+	return (x,y); // expected: δ(1/2)[x]·δ(6)[y]
+}

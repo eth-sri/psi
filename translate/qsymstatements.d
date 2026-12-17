@@ -300,11 +300,16 @@ mixin template QStatements(){
 		});
 	}
 
-	private string bindPattern(Expression lhs, string value, Expression type, AAssignExp.Replacement[] changes,
+	private string bindPattern(Expression lhs, string value, Expression type, ABinaryExp binding,
 		Env env, Fallthrough next){
 		import std.conv : text;
-		if(auto ann=cast(TypeAnnotationExp)lhs)
-			return bindPattern(ann.e,coerceValue(value,type,ann.type,env),ann.type,changes,env,next);
+		if(auto ann=cast(TypeAnnotationExp)lhs){
+			// A remaining annotation on an assignment describes the lvalue.
+			// The checker gives its replacement the type of the RHS component.
+			// In a definition the annotation instead types the new binding.
+			if(cast(AAssignExp)binding) return bindPattern(ann.e,value,type,binding,env,next);
+			return bindPattern(ann.e,coerceValue(value,type,ann.type,env),ann.type,binding,env,next);
+		}
 		if(auto cat=cast(CatExp)lhs){
 			auto a=rowType(type);
 			auto v=cast(VectorTy)type;
@@ -321,8 +326,8 @@ mixin template QStatements(){
 					auto row="("~tupleValue(items)~":"~typeName(source,env)~")";
 					return coerceValue(row,source,part.type,env);
 				}
-				return bindPattern(cat.e1,piece(cat.e1,0,mid),cat.e1.type,changes,env,(Env inner)=>
-					bindPattern(cat.e2,piece(cat.e2,mid,fields.length),cat.e2.type,changes,inner,next));
+				return bindPattern(cat.e1,piece(cat.e1,0,mid),cat.e1.type,binding,env,(Env inner)=>
+					bindPattern(cat.e2,piece(cat.e2,mid,fields.length),cat.e2.type,binding,inner,next));
 			}
 			enforce(a||v,"PSI split requires a sequence");
 			auto elem=a?a.next:v.next;
@@ -347,8 +352,8 @@ mixin template QStatements(){
 				return "("~tupleValue(values)~":"~typeName(part.type,env)~")";
 			}
 			auto fits=nl&&nr?"("~nl~"+"~nr~")="~n:(nl?nl:nr)~"≤"~n;
-			auto result=bindPattern(cat.e1,piece(cat.e1,"0",mid),cat.e1.type,changes,env,(Env inner)=>
-				bindPattern(cat.e2,piece(cat.e2,mid,n),cat.e2.type,changes,inner,next));
+			auto result=bindPattern(cat.e1,piece(cat.e1,"0",mid),cat.e1.type,binding,env,(Env inner)=>
+				bindPattern(cat.e2,piece(cat.e2,mid,n),cat.e2.type,binding,inner,next));
 			return guardBounds(fits,result,answerType);
 		}
 		auto tuple=cast(TupleExp)lhs;
@@ -367,7 +372,7 @@ mixin template QStatements(){
 				auto ty=a?a.next:v?v.next:fields[i];
 				auto x=a?arrayEntry(value,text(i)):text("get(",value,",",i,")");
 				if(!a) x=fieldValue(x,ty,env);
-				return bindPattern(pieces[i],x,ty,changes,inner,(Env after)=>project(i+1,after));
+				return bindPattern(pieces[i],x,ty,binding,inner,(Env after)=>project(i+1,after));
 			}
 			auto result=project(0,env);
 			if(fields) return result;
@@ -382,6 +387,8 @@ mixin template QStatements(){
 			updated[member]=coerceValue(value,type,member.vtype,env);
 			return next(updated);
 		}
+		auto update=cast(AAssignExp)binding;
+		auto changes=update?update.replacements:(cast(DefineExp)binding).replacements;
 		if(cast(FieldExp)lhs || cast(IndexExp)lhs)
 			return withAddress(lhs,changes,env,next,(string _,Expression from,Expression to,WriteBack store)=>
 				store(coerceValue(value,type,to,env)));
@@ -392,18 +399,16 @@ mixin template QStatements(){
 		return next(updated);
 	}
 
-	private string assignment(Expression lhs, Expression rhs, AAssignExp.Replacement[] changes,
+	private string assignment(ABinaryExp binding, Expression rhs,
 		Env env, Fallthrough next){
+		auto lhs=binding.e1;
 		string assign(string v,Env updated){
-			if(cast(IndexExp)lhs || cast(FieldExp)lhs) return withAddress(lhs,changes,updated,next,
-				(string _,Expression from,Expression to,WriteBack store)=>store(coerceValue(v,rhs.type,to,env)));
 			ArraySizes length;
 			bool remember=cast(ArrayTy)rhs.type && v !in arraySizes && !hasReceiverCall(rhs) &&
 				arraySizeRange(rhs,env,length);
 			if(remember) arraySizes[v]=length;
 			scope(exit) if(remember) arraySizes.remove(v);
-			return bindPattern(lhs,v,rhs.type,changes,updated,
-				next);
+			return bindPattern(lhs,v,rhs.type,binding,updated,next);
 		}
 		if(cast(Identifier)lhs){
 			// Bind a type in the lexical environment, without constructing
@@ -450,9 +455,9 @@ mixin template QStatements(){
 						arraySizeRange(d.e2,env,size);
 					if(known) arraySizes[v]=size;
 					scope(exit) if(known) arraySizes.remove(v);
-					return bindPattern(d.e1,member,d.opened[$-1],d.replacements,inner,next);
+					return bindPattern(d.e1,member,d.opened[$-1],d,inner,next);
 				});
-			return assignment(d.e1,d.e2,d.replacements,env,next);
+			return assignment(d,d.e2,env,next);
 		}
 		if(auto a=isOpAssignExp(e)){
 			// Use the resolved binary operation, including all semantic coercions.
@@ -474,7 +479,7 @@ mixin template QStatements(){
 									(string v)=>store(coerceValue(v,b.type,to,env))));
 							});
 						}
-						return assignment(a.e1,update.operation,a.replacements,env,next);
+						return assignment(a,update.operation,env,next);
 					}
 				}
 			}

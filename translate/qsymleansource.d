@@ -1388,14 +1388,19 @@ private final class SourceWriter {
 
     // Each component is projected from one evaluation of the right-hand
     // side. This also preserves simultaneous assignments such as a swap.
-    string pattern(Expression target, Expression ty, string value, AAssignExp.Replacement[] changes,
+    string pattern(Expression target, Expression ty, string value, ABinaryExp binding,
                    Locals env, Finish next) {
         visit();
         if(cast(WildcardExp)target) return next(env);
-        if(auto ann=cast(TypeAnnotationExp)target)
-            return pattern(ann.e,ann.type,widenValue(value,ty,ann.type),changes,env,next);
+        auto update=cast(AAssignExp)binding;
+        if(auto ann=cast(TypeAnnotationExp)target) {
+            // Strong updates take their type from the assigned component.
+            if(update) return pattern(ann.e,ty,value,binding,env,next);
+            return pattern(ann.e,ann.type,widenValue(value,ty,ann.type),binding,env,next);
+        }
         if(auto id=cast(Identifier)target) {
             auto d=id.meaning;
+            auto changes=update?update.replacements:(cast(DefineExp)binding).replacements;
             foreach(change;changes)
                 if(d is change.previous || d.isSplitFrom(change.previous)) d=change.new_;
             auto name=local(id.name);
@@ -1411,8 +1416,8 @@ private final class SourceWriter {
                left.length+right.length!=fields.length) throw unsupported(split);
             auto a=part(fields,value,0,left);
             auto b=part(fields,value,left.length,right);
-            return pattern(split.e1,split.e1.type,a,changes,env,(Locals inner)=>
-                pattern(split.e2,split.e2.type,b,changes,inner,next));
+            return pattern(split.e1,split.e1.type,a,binding,env,(Locals inner)=>
+                pattern(split.e2,split.e2.type,b,binding,inner,next));
         }
         if(!tuple && !vector) throw unsupported(target);
         if(!fields) {
@@ -1426,13 +1431,13 @@ private final class SourceWriter {
             }
             auto guard=text("eqZ (toInt (rowLength ",paren(value),")) (some ",fixed.length,")");
             return "check " ~ paren(guard) ~ " <|\n" ~
-                pattern(target,target.type,product(fixed,values),changes,env,next);
+                pattern(target,target.type,product(fixed,values),binding,env,next);
         }
         auto items=tuple?tuple.e:vector.e;
         if(items.length!=fields.length) throw unsupported(target);
         string bind(size_t i,Locals inner) {
             if(i==items.length) return next(inner);
-            return pattern(items[i],fields[i],projection(fields,value,i),changes,inner,
+            return pattern(items[i],fields[i],projection(fields,value,i),binding,inner,
                 (Locals after)=>bind(i+1,after));
         }
         return bind(0,env);
@@ -1712,9 +1717,8 @@ private final class SourceWriter {
             if(!lhs) {
                 auto set=cast(AssignExp)a;
                 if(def?def.witnesses.length:!set || set.witnesses.length) throw unsupported(e);
-                auto changes=def?def.replacements:set.replacements;
                 auto pair=fresh();
-                auto rest=pattern(target,rhs.type,"some " ~ pair,changes,env.dup,&next);
+                auto rest=pattern(target,rhs.type,"some " ~ pair,cast(ABinaryExp)e,env.dup,&next);
                 return bindLocal(rhs,env,resultType,pair,rest);
             }
             if(a) rhs=assignmentValue(a);

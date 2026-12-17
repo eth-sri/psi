@@ -515,7 +515,7 @@ mixin template QRecords(){
 			}
 			if(auto a=cast(AssignExp)s) if(writesReceiver(a.e1,fd.thisVar))
 				return stateValue(a.e2,current,(string value,Env after)=>
-					bindPattern(a.e1,value,a.e2.type,a.replacements,after,rest));
+					bindPattern(a.e1,value,a.e2.type,a,after,rest));
 			if(auto a=cast(AAssignExp)s)
 				enforce(!writesReceiver(a.e1,fd.thisVar),"qsym constructor requires direct field initialization");
 			if(auto r=cast(ReturnExp)s){

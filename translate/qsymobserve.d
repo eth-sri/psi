@@ -190,7 +190,7 @@ mixin template QObserve(){
 			operand=o.val;
 			target=o.var;
 		}
-		string resume(string z){ return bindPattern(def.e1,z,ℝ(),def.replacements,env,next); }
+		string resume(string z){ return bindPattern(def.e1,z,ℝ(),def,env,next); }
 		auto x=fresh();
 		auto local=env.dup;
 		local[dest]=x;
@@ -227,7 +227,7 @@ mixin template QObserve(){
 			auto target=reverse?o.var:o.val;
 			if(refersTo(target,dest)) return null;
 			return observedAssignment(binding,new CObserveExp(mapping.e2,target),env,(Env after)=>
-				bindPattern(mapping.e1,observedScalar(mapping.e2,after).term,ℝ(),mapping.replacements,after,next));
+				bindPattern(mapping.e1,observedScalar(mapping.e2,after).term,ℝ(),mapping,after,next));
 		}
 		return null;
 	}
