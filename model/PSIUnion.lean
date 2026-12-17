@@ -285,26 +285,37 @@ def modifyRowZ [RowChoice α] (row : Row α) (index : Option ℤ)
 
 /-- A vector write evaluates each finite coordinate once and preserves the
     length. The value assigned and the checked address are shared. -/
-private def replaceVector [RowChoice α] {n : ℕ} (xs : Fields n α)
+private def replaceVector [RowChoice α] {n : ℕ} (xs : Option (Fields n α))
     (i : Option ℕ) (value : Option α) : Option (Fields n α) :=
   fields n (List.ofFn fun j : Fin n =>
     let test := if j.val = 0 then Value.not (nonzeroZ (toInt i))
                 else eqZ (toInt i) (some j.val)
-    RowChoice.select test value (some (xs j))) (by simp)
+    RowChoice.select test value (Tensor.getValue xs (some j.val))) (by simp)
+
+/-- At each subscript, check the address before entering the child. The
+    continuation rebuilds the enclosing vector from its original coordinates.
+    An intermediate lookup stays partial until the outer write is complete. -/
+def editVector [RowChoice α] {n : ℕ} (xs : Option (Fields n α)) (i : Option ℕ)
+    (update : Option α → (Option α → Checked β) → Checked β)
+    (store : Option (Fields n α) → Checked β) : Checked β :=
+  check (Functions.ltN.apply i (some n)) <|
+    update (Tensor.getValue xs i) (fun v => store (replaceVector xs i v))
+
+def editVectorZ [RowChoice α] {n : ℕ} (xs : Option (Fields n α)) (i : Option ℤ)
+    (update : Option α → (Option α → Checked β) → Checked β)
+    (store : Option (Fields n α) → Checked β) : Checked β :=
+  withRowIndexZ i (some n) fun j =>
+    update (Tensor.getValue xs j) (fun v => store (replaceVector xs j v))
 
 def modifyVector [RowChoice α] {n : ℕ} (xs : Fields n α) (i : Option ℕ)
     (update : Option α → (Option α → Checked β) → Checked β)
     (rest : Fields n α → Checked β) : Checked β :=
-  check (Functions.ltN.apply i (some n)) <|
-    update (Tensor.getValue (some xs) i) fun value =>
-      assign (replaceVector xs i value) rest
+  editVector (some xs) i update (fun v => assign v rest)
 
 def modifyVectorZ [RowChoice α] {n : ℕ} (xs : Fields n α) (i : Option ℤ)
     (update : Option α → (Option α → Checked β) → Checked β)
     (rest : Fields n α → Checked β) : Checked β :=
-  withRowIndexZ i (some n) fun j =>
-    update (Tensor.getValue (some xs) j) fun value =>
-      assign (replaceVector xs j value) rest
+  editVectorZ (some xs) i update (fun v => assign v rest)
 
 def writeVector [RowChoice α] {n : ℕ} (xs : Fields n α) (i : Option ℕ)
     (value : Option α) (rest : Fields n α → Checked β) : Checked β :=
