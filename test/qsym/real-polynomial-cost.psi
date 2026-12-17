@@ -1,0 +1,3 @@
+// A difference of squares, with a real cast inside each factor.
+def cost(n:ℕ):ℝ ⇒ if n==0 then 0 else 2·cost(n-1)+((n:ℝ)+1)·((n:ℝ)-1);
+def main(n:ℕ) ⇒ cost(n); // expected: δ(5·2^n-n^2-4·n-5)[r]
