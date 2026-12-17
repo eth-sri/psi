@@ -1,0 +1,9 @@
+def generate(n:ℕ){
+    r:=[];
+    for i in 0..n{
+        r~=[flip(1/2)];
+    }
+    return r coerce _^n;
+}
+def main():𝔹^5 ⇒ generate(5); // expected: (∏(i<5). (1/2·δ(0)+1/2·δ(1)))[r₁,r₂,r₃,r₄,r₅]
+// qsym pmf: (1/2)^5

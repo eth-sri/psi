@@ -1,0 +1,9 @@
+n:=10;
+def generate(){
+    r:=[];
+    for i in 0..n{
+        r~=[flip(1/2)];
+    }
+    return r coerce _^n; // expected: (∏(i<10). (1/2·δ(0)+1/2·δ(1)))[r₁,r₂,r₃,r₄,r₅,r₆,r₇,r₈,r₉,r₁₀]
+}
+// qsym pmf: (1/2)^10

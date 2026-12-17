@@ -1,0 +1,3 @@
+def generate(n:ℕ):𝔹^n ⇒ if n=0 then [] coerce _^n else generate(n-1)~[flip(1/3)];
+def main(n:ℕ):𝔹^n ⇒ generate(n); // expected: ∏(i<n). (2/3·δ(0)[r[i]]+1/3·δ(1)[r[i]])
+// qsym pmf: [r.length=n]·∏(i<n). (2/3·[r[i]=0]+1/3·[r[i]=1])

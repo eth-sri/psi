@@ -153,8 +153,33 @@ bool atomSeries(string output, bool pmf) {
 	return !lattice.empty && lattice[1] == index;
 }
 
+// An explicit finite product of atomic factors is already a law.
+// Keep the residual check on every factor and require the pointwise
+// form to use the index actually bound by the product.
+bool atomProduct(string output, bool pmf) {
+	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
+	auto header = output.matchFirst(regex(`^(?:\(|\[[^\[\]∏]+\]·)?∏\((` ~ name ~ `)<(` ~ name ~ `|[0-9]+)\)\. `));
+	if (header.empty || header[1] == header[2]) return false;
+	auto index = header[1];
+	auto weight = `(?:[0-9]+(?:/[1-9][0-9]*)?·)?`;
+	auto value = `-?[0-9]+(?:/[1-9][0-9]*)?`;
+	auto axes = name ~ `(?:,` ~ name ~ `)*`;
+	auto position = `\[` ~ index ~ `\]`;
+	auto atom = `δ\(` ~ value ~ `\)`;
+	auto tuple = output.startsWith("(");
+	if (pmf) atom = `\[(?:` ~ name ~ `|\(` ~ axes ~ `\))` ~ position ~ "=" ~ value ~ `\]`;
+	else if (!tuple) atom ~= `\[` ~ name ~ position ~ `\]`;
+	auto factor = weight ~ atom;
+	auto end = tuple ? `\)\[` ~ axes ~ `\]` : "";
+	return !header.post.matchFirst(regex(`^\(` ~ factor ~ `(?:\+` ~ factor ~ `)*\)` ~ end ~ "$")).empty;
+}
+
 bool residual(string output, string view) {
 	output = output.strip;
+	auto product = output.indexOf("∏");
+	if (product >= 0 && (view == "expected" || view == "qsym pmf") &&
+		atomProduct(output,view == "qsym pmf"))
+		output = output[0 .. product] ~ output[product + "∏".length .. $];
 	auto sum = output.indexOf("∑");
 	if (sum >= 0 && (view == "expected" || view == "qsym expected" ||
 		view == "qsym success" || view == "qsym pmf") && atomSeries(output, view == "qsym pmf"))

@@ -276,6 +276,9 @@ return x; // expected: different legacy spelling
     atom = "5·3^n+4·radix(3,n,k)"
     mean = "if n=0∨(0≤p∧p≤1) then p·n else ⊥"
     closed = [
+        ("expected", "(∏(i<2). (1/2·δ(0)+1/2·δ(1)))[x,y]"),
+        ("expected", "∏(i<n). (1/2·δ(0)[r[i]]+1/2·δ(1)[r[i]])"),
+        ("qsym pmf", "[r.length=n]·∏(i<n). (1/3·[r[i]=0]+2/3·[r[i]=1])"),
         ("expected", "∑(i:ℕ). (1/2)^(i+1)·δ(7+i)[r]"),
         ("expected", "∑(i:ℕ). 1/3·(2/3)^i·δ(-3/2+1/2·i)[r]"),
         ("expected", "∑(i:ℕ). (1/2)^(i+1)·δ(2-3·i)[r]"),
@@ -287,6 +290,10 @@ return x; // expected: different legacy spelling
         ("qsym expectation", mean),
     ]
     rejected = [
+        ("expected", "∏(i<n). (1/2·δ(0)[r[i]]+1/2·δ(1)[r[j]])"),
+        ("expected", "∏(i<i). (δ(0)[r[i]])"),
+        ("expected", "(∏(i<2). (δ(0)+bindD(d,f)))[x,y]"),
+        ("expected", "∏(i<n). f(i)"),
         ("expected", "∑(i:ℕ). f(i)·δ(2-0·i)[r]"),
         ("expected", "∑(i:ℕ). f(i)·δ(1/0+2·i)[r]"),
         ("expected", "∑(i:ℕ). f(i)·δ(-3/2+1/2·j)[r]"),
