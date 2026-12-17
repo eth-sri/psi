@@ -570,6 +570,15 @@ private final class SourceWriter {
             if(checked && withoutIdentityAnnotations(a) !is a) return value(a.e,env);
         }
         if(auto i=cast(IndexExp)e) {
+            // A half-open traversal reads the same row whose length bounded
+            // the counter. A new declaration after a write does not match.
+            // This is a partial scalar lookup, so bind it as a value.
+            if(!checked && rowElement(i.e.type))
+                if(auto xs=cast(Identifier)i.e) if(auto pos=cast(Identifier)i.a)
+                    if(xs.meaning && rowBounds.get(pos.meaning,null) is xs.meaning && pos.type is ℕt()) {
+                        unions=true;
+                        return "lookupRow " ~ paren(atomic(xs,env)) ~ " " ~ paren(atomic(pos,env));
+                    }
             auto j=fieldIndex(i);
             if(j!=size_t.max) if(auto v=atomic(i.e,env)) {
                 auto fields=shape(i.e.type).isTupleTy;
@@ -1230,15 +1239,6 @@ private final class SourceWriter {
         if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
         if(auto i=cast(IndexExp)e) {
             auto fields=aliasesRow(i.e)?null:shape(i.e.type).isTupleTy;
-            // A half-open traversal reads the same row whose length bounded
-            // the counter. A new declaration after a write does not match.
-            if(!fields && !checked && rowElement(i.e.type))
-                if(auto xs=cast(Identifier)i.e) if(auto pos=cast(Identifier)i.a)
-                    if(xs.meaning && rowBounds.get(pos.meaning,null) is xs.meaning && pos.type is ℕt()) {
-                        unions=true;
-                        return read(i.e,env,resultType,(row)=>read(i.a,env,resultType,(index)=>
-                            point("lookupRow " ~ paren(row) ~ " " ~ paren(index))));
-                    }
             if(!fields && checked && (cast(VectorTy)i.e.type || cast(ArrayTy)i.e.type)) {
                 unions=true;
                 auto signed=i.a.type is ℤt();
@@ -1815,6 +1815,20 @@ private final class SourceWriter {
             Expression target=def ? def.e1 : a.e1;
             auto lhs=cast(Identifier)target;
             auto rhs=def?def.e2:a.e2;
+            // A copy of the loop counter aliases an already bound value.
+            // Project the natural coordinate where the alias is read, so
+            // an unused binder does not introduce a partial computation.
+            if(def && lhs && !def.witnesses.length && lhs.type is ℕt())
+                if(auto id=cast(Identifier)rhs) if(id.meaning in rowIndices) {
+                    auto inner=env.dup;
+                    auto name=local(lhs.name);
+                    inner[lhs.meaning]=name;
+                    rowIndices[lhs.meaning]=false;
+                    scope(exit) rowIndices.remove(lhs.meaning);
+                    auto body=next(inner);
+                    if(rowIndices[lhs.meaning]) rowIndices[id.meaning]=true;
+                    return "let " ~ name ~ " := " ~ lookup(id.meaning,env) ~ "\n" ~ body;
+                }
             if(auto call=cast(CallExp)withoutForwarding(rhs)) if(auto o=leadingWitness(call.arg,env)) {
                 auto inner=env.dup;
                 auto witness=o.witnesses[0];
