@@ -1,0 +1,8 @@
+// An update decays the type of a vector into a union whose witness keeps its length.
+def main(){
+	n:=3;
+	x:=vector(n,1:ℕ);
+	n+=1;
+	y:=x:ℕ^3;
+	return (y.length,n); // expected: δ(3)[r₁]·δ(4)[r₂]
+}

@@ -1,0 +1,9 @@
+// Assignments destructure the patterns of definitions (see definePatterns.psi).
+def main(){
+	a:=2; b:=2; c:=[2]; d:=[2]; e:=2; f:=2; g:=2; h:=2; i:=2;
+	(a,b)~c = (1,2,3,4);
+	d~(e,f) = [1,2,3,4];
+	[g,h] = [5,6];
+	(_,i) = (7,8);
+	return (a,b,c,d,e,f,g,h,i); // expected: δ(1)[a]·δ(2)[b]·δ(3,4)[c]·δ(1,2)[d]·δ(3)[r]·δ(4)[f]·δ(5)[g]·δ(6)[h]·δ(8)[i]
+}

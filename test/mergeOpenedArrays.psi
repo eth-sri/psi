@@ -1,0 +1,8 @@
+// The witnesses of arrays opened in a branch become merge witnesses.
+def g(k:ℕ):ℕ[]⇒array(k,1:ℕ);
+def f(c:𝔹){
+	if c { x:=g(3); y:=x; } else { x:=vector(2,5:ℕ); y:=vector(2,6:ℕ); }
+	z:=x:ℕ^y.length;
+	return z.length;
+}
+def main()⇒f(flip(1/2)); // expected: 1/2·δ(2)[r]+1/2·δ(3)[r]

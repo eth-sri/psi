@@ -1,0 +1,7 @@
+// An array whose length the exit facts of a while loop mention is opened after the loop.
+def f(x:ℕ[]){
+	while x.length<3 { x=x~[2]; }
+	y:=x:ℕ^x.length;
+	return y[2];
+}
+def main()⇒f([1]); // expected: δ(2)[r]

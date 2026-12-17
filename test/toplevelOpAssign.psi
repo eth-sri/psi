@@ -1,0 +1,11 @@
+// compilation errors
+
+// A function that updates a top-level variable whose definition calls it; the analysis goes on after the error.
+d:=e(1);
+def e(y:ℕ){
+	d += y; // error
+	return y;
+}
+def g(){
+	return y; // error
+}

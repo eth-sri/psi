@@ -1,0 +1,8 @@
+// compilation errors
+
+def main(){
+	x:=[1]; y:=[2];
+	x~y = [1,2,3]; // error
+	(x:ℕ^1)~y = [1,2,3];
+	return (x,y);
+}

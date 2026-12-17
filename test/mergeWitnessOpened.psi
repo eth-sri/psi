@@ -1,0 +1,13 @@
+// A merge keeps the lengths that the witnesses of the branches give, as merge witnesses.
+def lens(k:ℕ):⋃[n:ℕ]. ℕ^n⇒vector(k,k);
+def add[n:ℕ](v:ℕ^n,w:ℕ^n):ℕ^n{
+	r:=vector(n,0:ℕ);
+	for i in 0..n { r[i]=v[i]+w[i]; }
+	return r;
+}
+def f(c:𝔹){
+	if c { x:=lens(3); y:=(x,x); } else { y:=(vector(2,5:ℕ),vector(2,6:ℕ)); }
+	(a,b):=y;
+	return add(a,b)[0];
+}
+def main()⇒(f(true),f(false)); // expected: δ(6)[r₁]·δ(11)[r₂]

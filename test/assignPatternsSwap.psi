@@ -1,0 +1,6 @@
+// The value is split before any target changes.
+def main(){
+	a:=1; b:=2; c:=[3,4];
+	[a,b]~c = [b,a]~c~[5];
+	return (a,b,c); // expected: δ(2)[a]·δ(1)[b]·δ(3,4,5)[c]
+}

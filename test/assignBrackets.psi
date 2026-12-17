@@ -1,0 +1,7 @@
+// A bracketed pattern assigns as a tuple.
+def main(){
+	x:=2; y:=2; z:=(2,2);
+	[x,y] = [1,2];
+	(x,[y,z[0]]) = (3,[4,5]);
+	return (x,y,z); // expected: δ(3)[x]·δ(4)[y]·δ(5,2)[z]
+}
