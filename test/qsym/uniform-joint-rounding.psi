@@ -1,0 +1,7 @@
+// Both rounded coordinates use the same draw. At x = 0 their values
+// coincide, but that point has zero probability.
+def main(){
+    x := uniform(-1,1);
+    return (x<=0, floor(x), ceil(x)); // expected: 1/2·δ(1)[r₁]·δ(-1)[r₂]·δ(0)[r₃]+1/2·δ(0)[r₁]·δ(0)[r₂]·δ(1)[r₃]
+}
+// qsym expectation: (1/2,-1/2,1/2)
