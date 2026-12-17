@@ -1222,6 +1222,10 @@ private final class SourceWriter {
                 return program(a.e,env,resultType,strictLet);
             if(rowElement(a.type) && rowElement(a.e.type))
                 return read(a.e,env,resultType,(v)=>point(castValue(v,a.e.type,a.type)));
+            // A length can itself be a checked conversion, for example
+            // vector(n coerce ℕ, v).length. Widen only after the check.
+            if(checked && isNumericTy(a.type) && isNumericTy(resultType)>isNumericTy(a.type))
+                return read(a,env,resultType,(v)=>point(widenValue(v,a.type,resultType)));
             if(!isNumericTy(a.e.type) || isNumericTy(a.type)<isNumericTy(a.e.type)) throw unsupported(a);
             if(a.type is resultType) return program(a.e,env,resultType);
         }
