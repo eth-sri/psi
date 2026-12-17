@@ -114,7 +114,10 @@ mixin template QVectors() {
     }
 
     private Expression projectedType(Expression e, Env env) {
-        import ast.expression : IndexExp;
+        import ast.expression : CatExp, IndexExp;
+        // A concatenation with a runtime length uses the same representation
+        // as a vector read from a product. The size travels with its lookup.
+        if (cast(CatExp)e) return fieldStorage(e.type,env);
         if (cast(VectorTy)e.type) if (auto i = cast(IndexExp)e)
             if (tupleFields(i.e.type,env)) return fieldStorage(e.type,env);
         return e.type;

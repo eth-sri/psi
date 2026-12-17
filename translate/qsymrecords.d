@@ -377,6 +377,15 @@ mixin template QRecords(){
 		return at(selector.e,env,next);
 	}
 
+	// A concatenation can consume vectors stored as rows as well as
+	// native values. Respect the left-to-right evaluation of operands,
+	// including when a receiver update has already bound one of them.
+	private string operandValue(Expression parent,Expression e,Env env,ValueState next){
+		if(cast(CatExp)parent && e !in methodOperands && rowType(projectedType(parent,env)))
+			if(auto row=storeSizedVector(e,env,next)) return row;
+		return stateValue(e,env,next);
+	}
+
 	private string stateValue(Expression e,Env env,ValueState next){
 		if(auto cached=e in methodOperands) return next(*cached,env);
 		if(auto call=cast(CallExp)e) if(hasReceiverCall(call.arg)){
@@ -419,7 +428,7 @@ mixin template QRecords(){
 		string operands(size_t i,Env current){
 			if(i==inputs.length) return bindValue(e,current,(string v)=>next(v,current));
 			auto operand=inputs[i];
-			return stateValue(operand,current,(string v,Env after){
+			return operandValue(e,operand,current,(string v,Env after){
 				auto previous=methodOperands.get(operand,null);
 				methodOperands[operand]=v;
 				scope(exit){ if(previous) methodOperands[operand]=previous; else methodOperands.remove(operand); }

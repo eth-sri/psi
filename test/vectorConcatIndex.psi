@@ -1,0 +1,8 @@
+// The boundary follows the sampled length of the left operand.
+def main(){
+	k:=if flip(1/2) then 1 else 2;
+	x:=vector(k,0);
+	y:=vector(k,1);
+	z:=x~y;
+	return (z[1],z.length); // expected: 1/2·δ(0)[z₁]·δ(4)[r]+1/2·δ(1)[z₁]·δ(2)[r]
+}

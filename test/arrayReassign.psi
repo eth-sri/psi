@@ -1,0 +1,7 @@
+def main(){
+	x:=[1,2,3];
+	k:=uniformInt(1,2) coerce ℕ;
+	x=vector(k,0);
+	x=x~[5];
+	return x.length; // expected: 1/2·δ(2)[r]+1/2·δ(3)[r]
+}

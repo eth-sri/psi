@@ -226,6 +226,8 @@ mixin template QArrays() {
     }
 
     string arrayCoercion(string v, Expression from, ArrayTy to, Env env) {
+        if (auto row = v in sizedVectors)
+            return arrayCoercion(*row, vectorStorage(from), to, env);
         auto elem = typeName(to.next, env);
         if (auto a = rowType(from)) {
             return makeArray(arrayLength(v), elem, (i) => coerceValue(arrayEntry(v,i), a.next, to.next, env));

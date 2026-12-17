@@ -426,6 +426,8 @@ mixin template QExpressions(){
 		});
 		if(auto b=cast(ABinaryExp)e){
 			if(auto result=structuralComparison(b,env)) return result;
+			if(cast(CatExp)b) return operandValue(b,b.e1,env,(string x,Env after)=>
+				operandValue(b,b.e2,after,(string y,Env both)=>binaryExpr(b,x,y,both)));
 			return bindValue(b.e1,env,(x){
 				if(cast(AndThenExp)b) return "(if "~x~" then "~expr(b.e2,env)~" else "~point("false")~")";
 				if(cast(OrElseExp)b) return "(if "~x~" then "~point("true")~" else "~expr(b.e2,env)~")";
@@ -453,14 +455,14 @@ mixin template QExpressions(){
 
 	private string binaryExpr(ABinaryExp b,string l,string r,Env env){
 		if(cast(CatExp)b){
-			if(b.e1.type is unit) return point(r);
-			if(b.e2.type is unit) return point(l);
-			if(auto target=rowType(b.type)){
-				if(emptyArray(b.e1)) return point(coerceValue(r,b.e2.type,target,env));
-				if(emptyArray(b.e2)) return point(coerceValue(l,b.e1.type,target,env));
+			if(auto target=rowType(projectedType(b,env))){
+				if(b.e1.type is unit || emptyArray(b.e1)) return point(coerceValue(r,b.e2.type,target,env));
+				if(b.e2.type is unit || emptyArray(b.e2)) return point(coerceValue(l,b.e1.type,target,env));
 				return point(arrayConcat(arrayCoercion(l,b.e1.type,target,env),
 					arrayCoercion(r,b.e2.type,target,env),typeName(target.next,env)));
 			}
+			if(b.e1.type is unit) return point(r);
+			if(b.e2.type is unit) return point(l);
 			auto lhs=b.e1.type.isTupleTy, rhs=b.e2.type.isTupleTy;
 			if(lhs && rhs){
 				string[] items;
