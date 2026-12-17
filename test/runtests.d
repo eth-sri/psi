@@ -10,7 +10,7 @@ import std.file : SpanMode, dirEntries, exists, mkdir, mkdirRecurse, readText, r
 import std.getopt : getopt, defaultGetoptPrinter;
 import std.path : absolutePath, baseName, buildNormalizedPath, dirSeparator, buildPath, dirName, relativePath;
 import std.process : spawnProcess, tryWait, wait, kill, Config;
-import std.regex : matchFirst, regex;
+import std.regex : matchAll, matchFirst, regex;
 import std.stdio : File, stdin, stdout, stderr, writeln, writefln;
 import std.string : indexOf, replace, split, splitLines, strip;
 import std.typecons : Yes;
@@ -29,6 +29,7 @@ struct Check {
 			case "qsym error-mass": return ["--error-mass"];
 			case "qsym raw-error": return ["--raw-error"];
 			case "qsym expectation": return ["--expectation", "--raw"];
+			case "qsym pmf": return ["--pmf", "--raw"];
 			case "compilation error": return ["--error-json"];
 			default: throw new Exception(text("line ", line, ": unknown view ", view));
 		}
@@ -125,14 +126,44 @@ Program parse(string code, bool legacy) {
 	return program;
 }
 
-bool residual(string output) {
-	// A locally finite series of Diracs on an arithmetic progression
-	// specifies all the atoms. An unevaluated sum in a weight, moment or
-	// normalizer still counts as a residual operation.
+// Recognize a single explicit enumeration of atoms. A finite support
+// bound must be independent of the index. Without one, only a lattice
+// with a nonzero rational step is locally finite by construction.
+bool atomSeries(string output, bool pmf) {
+	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
+	auto header = output.matchFirst(regex(`^(?:\[[^\[\]∑δ]+\]·)?∑\((` ~ name ~ `):ℕ\)\. `));
+	if (header.empty) return false;
+	auto index = header[1];
+	auto point = pmf ? `\[` ~ name ~ `=([^\[\]∑δ]+)\]` :
+		`δ\(([^∑δ\[\]]+)\)\[` ~ name ~ `\]`;
+	auto row = header.post.matchFirst(regex(`^([^∑δ]+)·` ~ point ~ "$"));
+	if (row.empty) return false;
+	bool usesIndex(string expression) {
+		foreach (token; expression.matchAll(regex(name)))
+			if (token.hit == index) return true;
+		return false;
+	}
+	auto bound = row[1].matchFirst(regex(`^\[(` ~ name ~ `)[<≤]([\p{L}\p{N}_'+·^()-]+)\](?:·|$)`));
+	if (!bound.empty && bound[1] == index)
+		return !usesIndex(bound[2]) && usesIndex(row[2]);
+	if (pmf) return false;
+	enum denominator = `(?:/[1-9][0-9]*)?`;
+	auto lattice = row[2].matchFirst(regex(`^(?:-?[0-9]+` ~ denominator ~ `[+-]|-)?` ~
+		`(?:[1-9][0-9]*` ~ denominator ~ `·)?(` ~ name ~ `)$`));
+	return !lattice.empty && lattice[1] == index;
+}
+
+bool residual(string output, string view) {
 	output = output.strip;
-	auto series = output.matchFirst(regex(
-		`^∑\((i'*):ℕ\)\. [^∑δ]+·δ\((?:-?[0-9]+\+)?(?:[1-9][0-9]*·)?\1\)\[[^\[\]]+\]$`));
-	if (!series.empty) output = output["∑".length .. $];
+	auto sum = output.indexOf("∑");
+	if (sum >= 0 && (view == "expected" || view == "qsym expected" ||
+		view == "qsym success" || view == "qsym pmf") && atomSeries(output, view == "qsym pmf"))
+		// Still scan the guard, bound, weight, atom and axis.
+		output = output[0 .. sum] ~ output[sum + "∑".length .. $];
+	// A conditional mean can be absent on the entire failure event.
+	// Exact annotation matching has already checked the final branch.
+	if (view == "qsym expectation" && !output.matchFirst(regex(`^if .+ then .+ else ⊥$`)).empty)
+		output = output[0 .. $ - "⊥".length];
 	// An explicit domain restriction on an input is a closed partial
 	// result (e.g. a square observation at its critical value). Continue
 	// to scan its body and reject unevaluated definedness queries.
@@ -245,7 +276,7 @@ void checkResult(Result result, Check check) {
 		text("exit ", result.status, " ", result.diagnostic));
 	enforce(result.output == check.value ~ "\n",
 		text("expected ", check.value, "\\n, got ", result.output.replace("\n", "\\n")));
-	enforce(check.undefinedResult || !residual(result.output), "result still contains a residual operation");
+	enforce(check.undefinedResult || !residual(result.output, check.view), "result still contains a residual operation");
 }
 
 // PSI runs Lean before installing the file. Also check which claim was

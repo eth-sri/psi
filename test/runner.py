@@ -97,6 +97,12 @@ if path.stem in {"exact", "overflow"}:
 if path.stem in {"series", "nested", "constant", "partial", "guarded", "axis", "fixed", "closure", "openbody"}:
     print(path.read_text(encoding="utf-8").split("expected: ")[1])
     sys.exit(0)
+if path.stem.startswith("scan"):
+    view, body = path.read_text(encoding="utf-8").splitlines()[0][3:].split(": ", 1)
+    assert args == {"expected": ("--raw",), "qsym pmf": ("--pmf", "--raw"),
+                    "qsym expectation": ("--expectation", "--raw")}[view]
+    print(body)
+    sys.exit(0)
 if path.stem.startswith("undefined"):
     assert args == ("--raw",)
     print("undefined(Distribution(ℝ))")
@@ -262,6 +268,60 @@ return x; // expected: different legacy spelling
     report = run("undefinedRaw.psi", "undefinedType.psi", "undefinedNested.psi", "slope.psi", status=1)
     assert "regressions: 4" in report and report.count("residual operation") == 2, report
     assert "expected a scalar distribution type" in report and "expected undefined(Distribution(ℕ))" in report, report
+
+    # The fake compiler echoes even deliberately bad annotations. Only
+    # the runner's residual check distinguishes these cases.
+    finite = "∑(k:ℕ). [k<2^n]·(1/2)^n·"
+    guard = "[n=0∨(0≤p∧p≤1)]·"
+    atom = "5·3^n+4·radix(3,n,k)"
+    mean = "if n=0∨(0≤p∧p≤1) then p·n else ⊥"
+    closed = [
+        ("expected", "∑(i:ℕ). (1/2)^(i+1)·δ(7+i)[r]"),
+        ("expected", "∑(i:ℕ). 1/3·(2/3)^i·δ(-3/2+1/2·i)[r]"),
+        ("expected", "∑(i:ℕ). (1/2)^(i+1)·δ(2-3·i)[r]"),
+        ("expected", "∑(i':ℕ). (1/2)^(i'+1)·δ(-i')[i]"),
+        ("expected", "∑(k₁:ℕ). [k₁≤n]·choose(n,k₁)·(1/2)^n·δ(k₁)[r]"),
+        ("expected", guard + finite + "δ(" + atom + ")[r]"),
+        ("qsym pmf", guard + finite + "[r=" + atom + "]"),
+        ("qsym pmf", "[r∈ℕ∧r<2^n]·(1/2)^n"),
+        ("qsym expectation", mean),
+    ]
+    rejected = [
+        ("expected", "∑(i:ℕ). f(i)·δ(2-0·i)[r]"),
+        ("expected", "∑(i:ℕ). f(i)·δ(1/0+2·i)[r]"),
+        ("expected", "∑(i:ℕ). f(i)·δ(-3/2+1/2·j)[r]"),
+        ("expected", "∑(i:ℕ). f(i)·δ(i^2)[r]"),
+        ("expected", "∑(k:ℕ). [k≤k+1]·w(k)·δ(k^2)[r]"),
+        ("expected", "∑(k:ℕ). [j≤n]·w(k)·δ(k^2)[r]"),
+        ("expected", "[massD(d)>0]·" + finite + "δ(k)[r]"),
+        ("expected", finite + "δ(3)[r]"),
+        ("expected", finite + "(∑(j:ℕ). w(j))·δ(k)[r]"),
+        ("expected", finite + "δ(∫(x:ℝ). f(k,x))[r]"),
+        ("expected", finite + "δ(k+massD(d))[r]"),
+        ("expected", finite + "[r=k]"),
+        ("qsym pmf", "∑(k:ℕ). w(k)·[r=k]"),
+        ("qsym pmf", finite + "[r=k+sumD(d)]"),
+        ("expected", mean),
+        ("qsym pmf", mean),
+        ("qsym expectation", "⊥"),
+        ("qsym expectation", "if b then ⊥ else ⊥"),
+        ("qsym expectation", "if defined(n) then n else ⊥"),
+        ("qsym expectation", "if b then massD(d) else ⊥"),
+        ("qsym expectation", "if b then (∑(k:ℕ). w(k)) else ⊥"),
+    ]
+    def scans(items):
+        names = []
+        for i, (view, value) in enumerate(items):
+            names.append(f"scan{i}.psi")
+            case(names[-1], f"// {view}: {value}")
+        return names
+    report = run("--jobs=3", "--lean", root / "series", *scans(closed))
+    assert f"Lean: {len(closed)} certified, 0 failed" in report, report
+    case("scanProof.psi", "// qsym pmf: [r=1]\n// source only")
+    report = run("--lean", root / "series", "scanProof.psi", status=1)
+    assert "missing certified distribution" in report, report
+    report = run("--jobs=3", *scans(rejected), status=1)
+    assert report.count("residual operation") == len(rejected), report
 
     # Both limits land inside multibyte characters. Decoding the runner's
     # output as strict UTF-8 must work, and an extra character after an
