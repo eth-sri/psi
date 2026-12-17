@@ -1,0 +1,3 @@
+// Each level charges a fee from a repeating three-step schedule.
+def cost(n:ℕ) ⇒ if n=0 then 0 else 2·cost(n-1)+n%3;
+def main(n:ℕ) ⇒ cost(n); // expected: δ(get(((((2,0,1,0),(0,0,1,0),(0,0,0,1),(0,1,0,0))^n)@(0,0,1,2)),0))[r]
