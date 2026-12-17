@@ -150,6 +150,11 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             "    Functions.powNN, Functions.addN, Functions.mulN, Function2.apply, Option.some_bind, if_true]\n  rfl";
         source.translationProof="by\n  change _ = (original γ).evalDirect ξ ρ\n" ~
             "  unfold original\n  " ~ prove;
+    } else if(fd.params.length && !presentation && input.recursive && !input.rankProofs.length) {
+        // Expose the outer application before comparing fixed point bodies.
+        // A projection can leave a different head constructor.
+        source.model~="\n" ~ import("model/PSIApplication.lean");
+        source.translationProof="by\n  try rewrite (config := { transparency := .default }) [PSI.openArgument]\n  rfl";
     }
     auto code=observationCertificate(arena,syntax,result,projected ? Report.init : report,
         !projected && expectation,source,checked && !success,success || !normalize,errorOnly,projected);
