@@ -1,0 +1,7 @@
+// The signed exponent is valid on the negative base and fails at zero.
+def main(){
+    base := if flip(1/2) { (-2):ℝ } else { 0:ℝ };
+    return base^(-1); // expected: 1/2·δ(-1/2)[r]
+}
+
+// qsym raw-error: 1/2

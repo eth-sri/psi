@@ -1,0 +1,2 @@
+// A zero exponent yields true even when the base is false.
+def main() ⇒ flip(1/2)^flip(1/2); // expected: 3/4·δ(1)[r]+1/4·δ(0)[r]

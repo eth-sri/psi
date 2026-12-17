@@ -15,7 +15,7 @@ struct Source {
     string declarations;
     string run;
     string[] rankProofs;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
@@ -70,7 +70,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -84,7 +84,7 @@ private final class SourceWriter {
     import qsymleanliteral : LeanLiterals;
     mixin LeanLiterals!();
 
-    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise;
+    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower;
     bool slices;
     string[] helpers;
     string[] rankProofs;
@@ -665,6 +665,9 @@ private final class SourceWriter {
         }
         auto cmp=cast(LtExp)b || cast(LeExp)b || cast(GtExp)b || cast(GeExp)b;
         if(cast(MulExp)b && b.type is Bool()) return "mulB " ~ paren(x) ~ " " ~ paren(y);
+        if(cast(PowExp)b && b.type is Bool())
+            return "nonzeroZ (toInt (Functions.powNN.apply " ~ paren(castValue(x,b.e1.type,ℕt())) ~
+                " " ~ paren(castValue(y,b.e2.type,ℕt())) ~ "))";
         bool equal=cast(EqExp)b || cast(NeqExp)b;
         if((cmp || equal) && (cast(UnionTy)b.e1.type || cast(UnionTy)b.e2.type ||
             cast(ArrayTy)b.e1.type || cast(VectorTy)b.e1.type || cast(TupleTy)b.e1.type))
@@ -709,6 +712,10 @@ private final class SourceWriter {
         }
         if(cast(PowExp)b && isNumericTy(b.e2.type)<=NumericType.ℕt)
             return "Functions.pow" ~ suffix ~ "N.apply " ~ left ~ " " ~ paren(castValue(y,b.e2.type,ℕt()));
+        if(cast(PowExp)b && b.e2.type is ℤt() && (t is ℚt() || t is ℝ())) {
+            signedPower=true;
+            return "Functions.pow" ~ suffix ~ "Z.apply " ~ left ~ " " ~ paren(y);
+        }
         if(cast(PowExp)b && t is ℝ() && (b.e2.type is ℝ() || b.e2.type is ℚt()))
             return "Functions.powerR.apply " ~ left ~ " " ~ right;
         if((cast(AddExp)b || cast(MulExp)b) && (t is ℕt() || t is ℝ()))
@@ -1331,19 +1338,22 @@ private final class SourceWriter {
                     return "check " ~ paren(test) ~ " <|\n" ~ ret;
                 }
                 if(cast(PowExp)b && isNumericTy(b.e2.type)>NumericType.ℕt && !isPositive(b.e1,true)) {
-                    if(!checked || b.e2.type !is ℝ() && b.e2.type !is ℚt()) throw unsupported(b);
+                    if(!checked || b.e2.type !is ℝ() && b.e2.type !is ℚt() && b.e2.type !is ℤt()) throw unsupported(b);
                     // Zero cannot have a negative exponent. A negative
                     // base additionally needs an integral exponent.
                     auto t=isNumericTy(b.e1.type)<=NumericType.ℤt ? ℤt() : b.e1.type;
                     auto suffix=["","","N","Z","Q","R"][isNumericTy(t)];
                     auto base=paren(castValue(x,b.e1.type,t));
-                    auto zero=t is ℝ()?"(some ((0 : ℤ) : ℝ))":t is ℚt()?"(some (0 : ℚ))":"(some (0 : ℤ))";
-                    auto nonnegative=(t is ℝ()?"Value.le":"Functions.le" ~ suffix ~ ".apply")
-                        ~ " " ~ zero ~ " " ~ base;
-                    auto expTest=b.e2.type is ℚt()?"Functions.leQ.apply (some 0) ":"Value.le (some ((0 : ℤ) : ℝ)) ";
-                    auto valid="Value.and (Value.or (nonzero" ~ suffix ~ " " ~ base
-                        ~ ") (" ~ expTest ~ paren(y) ~ ")) (Value.or (" ~ nonnegative
-                        ~ ") (Functions.isIntR.apply " ~ paren(castValue(y,b.e2.type,ℝ())) ~ "))";
+                    auto expTest=b.e2.type is ℤt()?"Functions.leZ.apply (some 0) ":
+                        b.e2.type is ℚt()?"Functions.leQ.apply (some 0) ":"Value.le (some ((0 : ℤ) : ℝ)) ";
+                    auto valid="Value.or (nonzero" ~ suffix ~ " " ~ base ~ ") (" ~ expTest ~ paren(y) ~ ")";
+                    if(b.e2.type !is ℤt()) {
+                        auto zero=t is ℝ()?"(some ((0 : ℤ) : ℝ))":t is ℚt()?"(some (0 : ℚ))":"(some (0 : ℤ))";
+                        auto nonnegative=(t is ℝ()?"Value.le":"Functions.le" ~ suffix ~ ".apply")
+                            ~ " " ~ zero ~ " " ~ base;
+                        valid="Value.and " ~ paren(valid) ~ " (Value.or (" ~ nonnegative
+                            ~ ") (Functions.isIntR.apply " ~ paren(castValue(y,b.e2.type,ℝ())) ~ "))";
+                    }
                     return "check " ~ paren(valid) ~ " <|\n" ~ ret;
                 }
                 if((cast(DivExp)b || cast(IDivExp)b || cast(ModExp)b) && !isNonzero(b.e2,true)) {

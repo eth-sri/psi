@@ -541,8 +541,11 @@ mixin template QExpressions(){
 			valid=y~"≠0";
 		if(cast(NSubExp)b) valid=y~"≤"~x;
 		if(cast(PowExp)b && isNumericTy(b.type)!=NumericType.ℂ){
-			if(!isSubtype(b.e2.type,ℕt()) && !isPositive(b.e1,true))
-				valid="("~x~"≠0∨0≤"~y~")∧(0≤"~x~"∨inZ("~y~"))";
+			if(!isSubtype(b.e2.type,ℕt()) && !isPositive(b.e1,true)){
+				valid="("~x~"≠0∨0≤"~y~")";
+				// Negative bases need no integrality check for a signed integer exponent.
+				if(!isSubtype(b.e2.type,ℤt())) valid~="∧(0≤"~x~"∨inZ("~y~"))";
+			}
 		}
 		if(valid) return "(if "~valid~" then "~success~" else "~fault(typeName(b.type,env))~")";
 		return success;
