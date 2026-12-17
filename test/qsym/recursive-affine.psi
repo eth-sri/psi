@@ -1,0 +1,2 @@
+def foo(n:ℕ) ⇒ if n=0 then 0 else 2·foo(n-1)+1;
+def main(n:ℕ) ⇒ foo(n); // expected: δ(2^n-1)[r]

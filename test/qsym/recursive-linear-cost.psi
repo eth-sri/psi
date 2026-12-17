@@ -1,0 +1,2 @@
+def cost(n:ℕ) ⇒ if n=0 then 0 else 2·cost(n-1)+n;
+def main(n:ℕ) ⇒ cost(n); // expected: δ(2·2^n sub (n+2))[r]
