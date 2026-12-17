@@ -1,0 +1,10 @@
+def generate(n:ℕ):𝔹^n ⇒ if n=0 then [] coerce _^n else generate(n-1)~[flip(1/2)];
+def contains[m:ℕ](needle:𝔹^m)[n:ℕ](haystack:𝔹^n){
+    for i in 0..n-m+1{
+        if haystack[i..i+m]=needle{
+            return true;
+        }
+    }
+    return false;
+}
+def main() ⇒ contains(1,0,1)(generate(6)); // expected: 37/64·δ(0)[r]+27/64·δ(1)[r]
