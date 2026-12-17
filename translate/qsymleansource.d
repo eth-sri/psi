@@ -458,6 +458,7 @@ private final class SourceWriter {
                 if(auto existing=id.meaning in globals) return *existing;
                 visit();
                 auto v=atomic(init,null);
+                if(!v) v=value(init,null);
                 if(!v) return null;
                 auto name=local(id.name,"global");
                 globals[id.meaning]=name;
@@ -1246,6 +1247,12 @@ private final class SourceWriter {
                 return read(i.e,env,resultType,(row)=>read(i.a,env,resultType,(index)=>
                     op ~ paren(row) ~ " " ~ paren(castValue(index,i.a.type,signed?ℤt():ℕt()))));
             }
+            // A fixed global index can be written as an expression. Keep
+            // its computation in the source instead of substituting a slot.
+            if(fields && !checked && cast(VectorTy)i.e.type && !cast(LiteralExp)i.a &&
+               isSubtype(i.a.type,ℕt()) && i.a.asIntegerConstant(true))
+                return read(i.e,env,resultType,(xs)=>read(i.a,env,resultType,(index)=>
+                    point("Tensor.getValue " ~ paren(xs) ~ " " ~ paren(castValue(index,i.a.type,ℕt())))));
             if(fields && checked && cast(VectorTy)i.e.type && !cast(LiteralExp)i.a &&
                isNumericTy(i.a.type)<=NumericType.ℤt) {
                 unions=true;
@@ -2053,6 +2060,8 @@ private final class SourceWriter {
                     if(id.type is ℕt()) return "(Int.ofNat " ~ name ~ ")";
                     if(id.type is ℤt()) return name;
                 }
+            if(auto id=cast(Identifier)e) if(auto n=cast(LiteralExp)id.getInitializer())
+                if(n.asIntegerConstant()) return constant(n);
             auto operand=e;
             if(auto n=cast(UMinusExp)e) operand=n.e;
             if(!isNumericTy(e.type) || isNumericTy(e.type)>NumericType.ℤt) throw unsupported(e);
