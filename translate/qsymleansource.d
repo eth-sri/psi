@@ -1279,6 +1279,15 @@ private final class SourceWriter {
         }
         if(auto f=cast(FieldExp)e) if(auto body=memberProgram(f,env,resultType)) return body;
         if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning) {
+            if(checked) if(auto s=cast(SliceExp)f.e) if(!s.type.isTupleTy) {
+                unions=slices=true;
+                return read(s.e,env,resultType,(xs)=>read(s.l,env,resultType,(lo)=>read(s.r,env,resultType,(hi) {
+                    auto fields=aliasesRow(s.e)?null:shape(s.e.type).isTupleTy;
+                    auto size=fields?text("some (",fields.length," : ℤ)"):"toInt (rowLength " ~ paren(xs) ~ ")";
+                    return "sliceLength " ~ paren(size) ~ " " ~ paren(widenValue(lo,s.l.type,ℤt())) ~
+                        " " ~ paren(widenValue(hi,s.r.type,ℤt()));
+                })));
+            }
             if(auto t=shape(f.e.type).isTupleTy)
                 return read(f.e,env,resultType,(v)=>point(text("some (",t.length," : ℕ)")));
             if(cast(VectorTy)f.e.type || cast(ArrayTy)f.e.type) {
