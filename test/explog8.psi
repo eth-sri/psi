@@ -1,4 +1,3 @@
 def main(){
-	return exp(exp(uniform(0,1))); // expected: ([0<r∧(1<r∧(1≤log(r)∧log(log(r))≤1))]·(r⁻¹·log(r)⁻¹))·λ[r]
-	// TODO: simplify Iverson brackets better
+	return exp(exp(uniform(0,1))); // expected: ([0<r∧(1≤log(r)∧log(r)≤exp(1))]·(r⁻¹·log(r)⁻¹))·λ[r]
 }
