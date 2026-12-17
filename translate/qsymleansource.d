@@ -2466,7 +2466,7 @@ private final class SourceWriter {
         foreach(i,major;ranks) foreach(j,minor;ranks) if(i!=j)
             choices~="    | psi_lex_translation " ~ major ~ ", " ~ minor;
         auto openRow=rows && slices ?
-            "    simp only [rowLength, checkedSlice, PSI.halfOpen, naturalPosition, packMember]\n" : "";
+            "    simp only [rowLength, checkedSlice, PSI.sliceRow, sliceLength, PSI.halfOpen, naturalPosition, packMember]\n" : "";
         rankProofs~="  | unfold source " ~ name ~ "\n" ~ openRow ~ "    first\n" ~ choices.join("\n");
     }
 
