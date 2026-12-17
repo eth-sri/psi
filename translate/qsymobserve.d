@@ -2,7 +2,8 @@
 // License: http://www.boost.org/LICENSE_1_0.txt, Boost License 1.0
 module qsymobserve;
 
-import ast.expression : Expression;
+import ast.expression : Expression, CallExp;
+import ast.declaration : FunctionDef;
 
 // If the later binding itself names a continuous primitive, its ordinary
 // observation rule already has both operands in scope. Preserve that
@@ -17,8 +18,42 @@ bool continuousSite(Expression e){
 	return false;
 }
 
+// A call may pass its fresh argument directly to the first observation
+// in the callee. Preserve the argument as a coordinate until this use.
+// The remaining statements are evaluated in the callee's scope.
+FunctionDef observingFunction(CallExp call,out Expression target){
+	import ast.expression;
+	import ast.declaration;
+	import ast.type : ℝ, freeIdentifiers;
+	if(!call || call.isSquare || call.argumentsFirst || call.arg.type !is ℝ()) return null;
+	auto f=cast(Identifier)call.e;
+	auto fd=f && f.meaning?cast(FunctionDef)f.meaning.canonicalSource:null;
+	if(!fd || !fd.body_ || !fd.body_.s.length || fd.isSquare || fd.isTuple ||
+			fd.params.length!=1 || fd.ftype.dom !is ℝ()) return null;
+	auto first=fd.body_.s[0];
+	while(auto b=cast(CompoundExp)first){
+		if(b.blscope_ || !b.s.length) return null;
+		foreach(e;b.s[1..$]){
+			auto drop=cast(ForgetExp)e;
+			if(!drop || drop.val) return null;
+		}
+		first=b.s[0];
+	}
+	auto o=cast(CObserveExp)first;
+	if(!o) return null;
+	foreach(reverse;[false,true]){
+		auto id=reverse?cast(Identifier)o.val:cast(Identifier)o.var;
+		if(!id || !id.meaning || id.meaning.canonicalSource !is fd.params[0].canonicalSource) continue;
+		target=reverse?o.var:o.val;
+		foreach(v;target.freeIdentifiers)
+			if(v.meaning && v.meaning.canonicalSource is fd.params[0].canonicalSource) return null;
+		return fd;
+	}
+	return null;
+}
+
 mixin template QObserve(){
-	import qsymobserve : continuousSite;
+	import qsymobserve : continuousSite, observingFunction;
 	import ast.expression, ast.declaration, ast.type;
 	import ast.semantic_ : isPreludeCall;
 	import qsym.number : Rational, BigInt;
@@ -193,6 +228,38 @@ mixin template QObserve(){
 		foreach(id;e.freeIdentifiers)
 			if(id.meaning && id.meaning.canonicalSource is d.canonicalSource) return true;
 		return false;
+	}
+
+	private bool[FunctionDef] observing;
+	private string observedCall(CallExp call,Env env,DefineExp binding=null,
+			DefineExp store=null,Fallthrough next=null){
+		Expression target;
+		auto fd=observingFunction(call,target);
+		if(!fd || fd in observing || fd in env || hasScopeQuery(fd)) return null;
+		auto draw=call.arg;
+		if(binding){
+			auto lhs=cast(Identifier)binding.e1;
+			auto arg=cast(Identifier)observationOperand(draw);
+			if(!lhs || !arg || !refersTo(arg,destination(lhs,binding.replacements))) return null;
+			draw=binding.e2;
+		}
+		if(!freshExpression(draw)) return null;
+		auto y=observedScalar(target,env);
+		if(!y.term) return null;
+		observing[fd]=true;
+		scope(exit) observing.remove(fd);
+		auto saved=answerType;
+		answerType=typeName(fd.ret,env);
+		scope(exit) answerType=saved;
+		auto inner=env.dup;
+		inner[fd.params[0]]=y.term;
+		auto body=functionBody(fd,inner,1);
+		auto result=scoreAt(draw,y.term,env,body);
+		if(!store) return result;
+		answerType=saved;
+		return sequence(result,typeName(fd.ret,env),answerType,(v)=>
+			bindPattern(binding.e1,y.term,ℝ(),binding,env,(Env after)=>
+				bindPattern(store.e1,v,fd.ret,store,after,next)));
 	}
 
 	// A second computation, independent of the observed coordinate, may

@@ -30,7 +30,12 @@ theorems is the generated replay of qsym reductions.
   reuses the same value. An undefined expression, a rejected path and a failed
   assertion are distinct. [Loops](../model/PSIRecursion.lean) pass updated
   variables to the continuation. [Continuous draws](../model/PSIContinuous.lean)
-  include the density and the parameter checks.
+  include the density and the parameter checks. When a helper starts by
+  applying `cobserve` to a fresh real argument, `cobserveAt` keeps the
+  argument's law available at the observation. The helper's remaining
+  statements appear as a local function of the observed value. See
+  [an example with two calls](../test/qsym/cobserve-helper-expression.psi).
+  The density and normalization proofs are in qsym.
 * `translation` identifies evaluation of the source program with the input to
   the binding proof. For bounded repeats it also proves the auxiliary counter
   operations defined. `answer_eq` checks the separately printed qsym answer

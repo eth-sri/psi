@@ -6,7 +6,7 @@ module qsymleanobserve;
 // score on an earlier binding, or a function of the coordinate being bound.
 // Keep the graph and support in Lean. Solving the fibre belongs to qsym.
 mixin template LeanObservations() {
-    import qsymobserve : continuousSite;
+    import qsymobserve : continuousSite, observingFunction;
     import ast.expression, ast.declaration, ast.type;
     import ast.semantic_ : isPreludeCall;
     import std.conv : text;
@@ -85,6 +85,52 @@ mixin template LeanObservations() {
         return apply(o.var,realCoordinate(o.val,env));
     }
 
+    private bool[FunctionDef] observing;
+    private string observedCall(CallExp c,Locals env,Expression resultType,DefineExp binding=null,
+            DefineExp store=null,Expression[] tail=null,Finish finish=null) {
+        Expression target;
+        auto fd=observingFunction(c,target);
+        if(!fd || fd in observing) return null;
+        auto source=c.arg;
+        Identifier lhs;
+        if(binding) {
+            lhs=cast(Identifier)binding.e1;
+            auto arg=cast(Identifier)forwarded(source);
+            if(!lhs || !arg || arg.meaning.canonicalSource !is lhs.meaning.canonicalSource) return null;
+            source=binding.e2;
+        }
+        if(!freshDraw(source)) return null;
+        observing[fd]=true;
+        scope(exit) observing.remove(fd);
+        auto parameter=local(fd.params[0].getName);
+        auto inner=env.dup;
+        inner[fd.params[0]]=parameter;
+        string body() {
+            auto previous=current;
+            current=fd;
+            scope(exit) current=previous;
+            return statements(fd.body_.s[1..$],inner,fd.ret,(Locals after){
+                if(fd.ret is unit) return point("some ()");
+                throw unsupported(fd);
+            });
+        }
+        auto y=realCoordinate(target,env);
+        auto name=local(fd.getName);
+        auto result="let " ~ name ~ " := fun (" ~ parameter ~ " : ℝ) =>\n  " ~ indent(body()) ~
+            "\ncobserveAt " ~ paren(likelihood(source,env)) ~ " " ~ paren(y) ~ " " ~ name;
+        // Nested calls must start a layout block inside the surrounding sample.
+        result=paren("\n  " ~ indent(result));
+        if(!store) return result;
+        auto dest=cast(Identifier)store.e1;
+        if(!dest) throw unsupported(store);
+        auto after=env.dup;
+        auto z=local(dest.name), x=local(lhs.name);
+        after[lhs.meaning]=x;
+        after[dest.meaning]=z;
+        auto rest="assign " ~ paren(y) ~ " fun " ~ x ~ " =>\n" ~ statements(tail,after,resultType,finish);
+        return sequence(result,z,rest,resultType);
+    }
+
     private string observedLocal(Expression[] seq,Locals env,Expression resultType,Finish finish) {
         if(seq.length<2) return null;
         Expression first(Expression statement) {
@@ -101,6 +147,12 @@ mixin template LeanObservations() {
         auto binding=cast(DefineExp)first(seq[0]);
         auto lhs=binding?cast(Identifier)binding.e1:null;
         if(!lhs || lhs.type !is ℝ() || !freshDraw(binding.e2)) return null;
+        if(auto ret=cast(ReturnExp)first(seq[1])) if(ret.e && ret.e.type is resultType)
+            if(auto result=observedCall(cast(CallExp)forwarded(ret.e),env,resultType,binding))
+                return result;
+        if(auto store=cast(DefineExp)first(seq[1]))
+            if(auto result=observedCall(cast(CallExp)forwarded(store.e2),env,resultType,
+                    binding,store,seq[2..$],finish)) return result;
         bool uses(Expression e,Identifier id) {
             foreach(v;e.freeIdentifiers)
                 if(v.meaning && v.meaning.canonicalSource is id.meaning.canonicalSource) return true;

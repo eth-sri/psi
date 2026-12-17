@@ -54,8 +54,15 @@ mixin template QStatements(){
 		if(!seq.length) return next(env);
 		if(seq.length>=2){
 			auto first=unscopedStatement(seq[0]), second=unscopedStatement(seq[1]);
-			if(cast(DefineExp)first){
+			if(auto bound=cast(DefineExp)first){
 				string afterPair(Env updated){ return statements(seq[2..$],updated,resultType,next); }
+				if(auto ret=cast(ReturnExp)second){
+					if(ret.e && ret.e.type is resultType && !updatingMethod)
+						if(auto d=observedCall(cast(CallExp)observationOperand(ret.e),env,bound)) return d;
+				}
+				if(auto store=cast(DefineExp)second){
+					if(auto d=observedCall(cast(CallExp)observationOperand(store.e2),env,bound,store,&afterPair)) return d;
+				}
 				if(auto o=cast(CObserveExp)second){
 					if(auto d=observedAssignment(first,o,env,&afterPair)) return d;
 				}

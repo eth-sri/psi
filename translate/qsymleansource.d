@@ -1293,6 +1293,7 @@ private final class SourceWriter {
                 if(auto row=rowConstructor(e,v.next,env,resultType,(x)=>point(x))) return row;
             if(auto term=memberCall(c,env,resultType)) return term;
             if(auto term=lawOperation(c,env,resultType)) return term;
+            if(auto term=observedCall(c,env,resultType)) return term;
             if(isBuiltInCall(c)==BuiltIn.readCSV) return point(csvInput(c));
             if(zeroArray(c)) return argument(c.arg,ℕt(),env,resultType,(n)=>point(zeroRow(n)));
             if(checked && cast(ArrayTy)resultType) if(auto inst=cast(CallExp)c.e)
