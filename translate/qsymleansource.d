@@ -438,6 +438,7 @@ private final class SourceWriter {
     }
 
     string atomic(Expression e, Locals env) {
+        if(auto v=e in evaluatedOperands) return *v;
         if(current && current.isConstructor && isReceiver(e,current.thisVar)) return initialized(env);
         if(auto o=cast(OpenExp)e) if(o.scalar && o.witnesses.length==1)
             if(auto v=lookup(o.witnesses[0],env)) return "some " ~ v;
@@ -1669,6 +1670,7 @@ private final class SourceWriter {
         if(auto f=cast(ForgetExp)e) if(!f.val) return next(env);
         if(auto decl=cast(DatDecl)e) return declareRecord(decl,env,&next);
         if(auto c=cast(CallExp)e) if(auto method=receiverMethod(c)) {
+            if(changesReceiver(method)) return methodUpdate(c,method,env,resultType,(unused,after)=>next(after));
             auto call=memberCall(c,env,c.type);
             return sequence(call,fresh(),next(env),resultType);
         }
@@ -1684,7 +1686,15 @@ private final class SourceWriter {
             return "let " ~ name ~ " : " ~ arrow ~ (checked?"Checked ":"Program ") ~
                 carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n" ~ next(env);
         }
-        if(auto r=cast(ReturnExp)e) return r.e?program(r.e,env,resultType):point("some ()");
+        if(auto r=cast(ReturnExp)e) {
+            auto writes=updating(current);
+            if(!writes && !hasReceiverCall(r.e)) return r.e?program(r.e,env,resultType):point("some ()");
+            if(!r.e) return updatedAnswer("some ()",env);
+            return effect(r.e,env,resultType,(v,after) {
+                auto answer=widenValue(v,r.e.type,writes ? current.ret : resultType);
+                return writes ? updatedAnswer(answer,after) : point(answer);
+            });
+        }
         if(auto a=cast(AssertExp)e) {
             if(checked && isFalse(a.e)) return "check (some false) reject";
             if(!checked) {
@@ -1722,18 +1732,7 @@ private final class SourceWriter {
             // A write through a subscript retains the original receiver
             // at a control join, even when the checker also exposes the
             // replacement as a separate declaration.
-            Declaration[] merged;
-            void writes(Expression e) {
-                if(!e || cast(FunctionDef)e || cast(LambdaExp)e) return;
-                if(auto a=cast(AAssignExp)e) if(auto i=cast(IndexExp)a.e1)
-                    if(auto id=cast(Identifier)i.e) {
-                        auto d=id.meaning;
-                        while(d && d !in env) d=d.splitFrom;
-                        if(d && !merged.canFind(d)) merged~=d;
-                    }
-                foreach(x;e.components) writes(x);
-            }
-            writes(i);
+            auto merged=receiverRoots(i,env,updating(current) ? current : null);
             auto receivers=merged.dup;
             bool join=i.then && i.othw && !definitelyReturns(i.then) && !definitelyReturns(i.othw);
             foreach(arm;[i.then,i.othw]) if(arm && arm.blscope_) foreach(d;arm.blscope_.mergedVars) {
@@ -1862,7 +1861,23 @@ private final class SourceWriter {
                 return read(o.e,env,resultType,(v)=>
                     "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ statements(seq,inner,resultType,finish));
             }
+            if(hasReceiverCall(rhs)) {
+                if(def ? def.witnesses.length : !cast(AssignExp)a || (cast(AssignExp)a).witnesses.length)
+                    throw unsupported(e);
+                return effect(rhs,env,resultType,(v,after)=>
+                    pattern(target,rhs.type,v,cast(ABinaryExp)e,after.dup,resultType,&next));
+            }
             if(a && cast(FieldExp)target) {
+                if(isOpAssignExp(a)) {
+                    auto op=cast(ABinaryExp)assignmentValue(a);
+                    if(!cast(AddExp)op && !cast(MulExp)op && !cast(SubExp)op) throw unsupported(a);
+                    auto old=memberValue(cast(FieldExp)target,env);
+                    if(!old) throw unsupported(target);
+                    auto item=fresh();
+                    return read(op.e2,env,resultType,(v)=>
+                        "assign " ~ paren(binary(op,old,v)) ~ " fun " ~ item ~ " =>\n" ~
+                        pattern(target,op.type,"some " ~ item,a,env.dup,resultType,&next));
+                }
                 rhs=assignmentValue(a);
                 return read(rhs,env,resultType,(v)=>pattern(target,rhs.type,v,a,env.dup,resultType,&next));
             }
@@ -1966,7 +1981,7 @@ private final class SourceWriter {
         recursive=true;
         string prefix;
         auto before=loopEntry(block,env,prefix), after=before.dup;
-        Declaration[] exits;
+        Declaration[] exits, entries;
         Expression[] types;
         string[] names, initial;
         bool staged;
@@ -1982,12 +1997,25 @@ private final class SourceWriter {
                     auto name=local(d.getName);
                     before[d.splitFrom]=before[d]=name;
                     after[outgoing.mergedInto]=name;
+                    entries~=d.splitFrom;
                     exits~=outgoing;
                     types~=ty;
                     names~=name;
                     initial~=widenValue("some " ~ seed,typeForDecl(d.splitFrom),ty);
                     break;
                 }
+        // A receiver can be mutated even when it is not split by the
+        // checker. In that case the same declaration labels both edges.
+        import std.algorithm : canFind;
+        foreach(d;receiverRoots(block,env,updating(current) ? current : null)) if(!entries.canFind(d)) {
+            auto name=local(d.getName);
+            before[d]=after[d]=name;
+            entries~=d;
+            exits~=d;
+            names~=name;
+            types~=shape(typeForDecl(d),d);
+            initial~="some " ~ env[d];
+        }
         // A long repeat or one nested in a loop step retains a recursive counter.
         // The exit resumes the outer continuation with all updated values.
         bool nested=(insideStep || longRepeat) && count && !index;
@@ -2379,10 +2407,10 @@ private final class SourceWriter {
             }
         string finish(Locals env) {
             if(fd.isConstructor) return point(initialized(env));
-            if(fd.ret is unit) return point("some ()");
+            if(fd.ret is unit) return updating(fd) ? updatedAnswer("some ()",env) : point("some ()");
             throw unsupported(fd);
         }
-        if(!body) body=queryScope(seq,initial,fd.ret,&finish);
+        if(!body) body=queryScope(seq,initial,updating(fd) ? methodResultType(fd) : fd.ret,&finish);
         bool rec=callsSelf.get(fd,false);
         recursive|=rec;
         if(auto back=fd in backEdges) {

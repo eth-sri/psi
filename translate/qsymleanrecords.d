@@ -98,6 +98,7 @@ mixin template LeanRecords() {
             items~=i==index ? widenValue(value,ty,f.type) : projection(fields,"some " ~ old,i);
         auto name=local(id.name,text("updated",++serial));
         env[dest]=name;
+        if(updating(current) && isReceiver(id,current.context)) env[current.context]=name;
         return "assign " ~ paren(product(fields,items)) ~ " fun " ~ name ~ " =>\n" ~ next(env);
     }
 
@@ -151,6 +152,16 @@ mixin template LeanRecords() {
             prefix=unpackRecord(ty,receiver,inner);
             if(fd.context) inner[fd.context]=receiver;
             if(fd.contextVal) inner[fd.contextVal]=receiver;
+        } else if(fd.isConstructor && current && current.context && !current.isConstructor) {
+            // A nested constructor closes over its parent at the call
+            // site, which may follow writes to the enclosing receiver.
+            if(auto parent=isInDataScope(record.decl.scope_))
+                if(recordOf(current.context.vtype) is parent.decl.dtype) {
+                    auto self=lookup(current.context,env);
+                    if(!self) throw unsupported(fd);
+                    prefix=unpackRecord(current.context.vtype,self,inner);
+                    if(fd.context) inner[fd.context]=self;
+                }
         }
         if(fd.isConstructor)
             if(auto saved=recordOf(fd.ret).decl in snapshots) foreach(d,v;*saved) inner[d]=v;
@@ -158,6 +169,86 @@ mixin template LeanRecords() {
         scope(exit) functions.remove(fd);
         if(!fd.params.length) body="fun (_ : Unit) =>\n  " ~ indent(body);
         return paren(prefix ~ body);
+    }
+
+    // A direct method call returns a single draw of the ordinary answer
+    // and the new receiver. Extracting a method value instead closes over
+    // the current receiver and discards the private update on each call.
+    bool updating(FunctionDef f) {
+        return f && f.context && !f.isConstructor && recordOf(f.context.vtype) && changesReceiver(f);
+    }
+
+    string updatedAnswer(string result,Locals env) {
+        auto self=lookup(current.context,env);
+        if(!self) throw unsupported(current);
+        return point(product(methodResultType(current).isTupleTy,[result,"some " ~ self]));
+    }
+
+    alias Stateful=string delegate(string,Locals);
+    string methodUpdate(CallExp c,FunctionDef method,Locals env,Expression answer,Stateful next) {
+        auto f=cast(FieldExp)c.e;
+        auto argType=(cast(FunTy)f.type).dom;
+        auto pair=tupleTy([c.type.eval(),f.e.type.eval()]).isTupleTy;
+        auto receiver=local("this",text("recv",++serial));
+        auto body=memberFunction(method,f.e.type,env,receiver);
+        string invoke(string self,string arg,Locals after,Identifier id) {
+            auto result=fresh();
+            auto call="assign " ~ paren(self) ~ " fun " ~ receiver ~ " =>\nassign " ~
+                paren(widenValue(arg,c.arg.type,argType)) ~ " " ~ body;
+            auto value=projection(pair,"some " ~ result,0);
+            if(!id) return sequence(call,result,next(value,after),answer);
+            auto name=local(id.name,text("updated",++serial));
+            auto inner=after.dup;
+            inner[id.meaning]=name;
+            if(updating(current) && isReceiver(id,current.context)) inner[current.context]=name;
+            auto write="assign " ~ paren(projection(pair,"some " ~ result,1)) ~ " fun " ~
+                name ~ " =>\n" ~ next(value,inner);
+            return sequence(call,result,write,answer);
+        }
+        string at(Expression address,Locals entry) {
+            if(auto i=cast(IteExp)address) {
+                if(!i.then || !i.othw || i.then.s.length!=1 || i.othw.s.length!=1) throw unsupported(i);
+                return effect(i.cond,entry,answer,(p,inner)=>branch(p,at(i.then.s[0],inner),at(i.othw.s[0],inner)));
+            }
+            if(auto id=cast(Identifier)address)
+                return effect(c.arg,entry,answer,(arg,after)=>invoke(atomic(id,after),arg,after,id));
+            // A call result is a temporary. Its modified value is local.
+            if(!cast(CallExp)address) throw unsupported(address);
+            return effect(address,entry,answer,(tmp,inner)=>
+                effect(c.arg,inner,answer,(arg,after)=>invoke(tmp,arg,after,null)));
+        }
+        return at(f.e,env);
+    }
+
+    // Bind any stateful operands from left to right. Each subsequent read
+    // sees the writes of its predecessors, including through a nested call.
+    string[Expression] evaluatedOperands;
+    string effect(Expression e,Locals env,Expression answer,Stateful next) {
+        if(!hasReceiverCall(e)) return read(e,env,answer,(v)=>next(v,env));
+        if(auto fn=receiverMethod(e)) if(changesReceiver(fn))
+            return methodUpdate(cast(CallExp)e,fn,env,answer,next);
+        if(auto l=cast(LetExp)e)
+            return statements(l.s.s,env,answer,(inner)=>effect(l.e,inner,answer,next));
+        Expression[] args;
+        if(auto b=cast(ABinaryExp)e) {
+            if(cast(AndThenExp)e || cast(OrElseExp)e) throw unsupported(e);
+            args=[b.e1,b.e2];
+        } else if(auto t=cast(TupleExp)e) args=t.e;
+        else if(auto v=cast(VectorExp)e) args=v.e;
+        else if(auto u=cast(AUnaryExp)e) args=[u.e];
+        else if(auto a=cast(TypeAnnotationExp)e) args=[a.e];
+        else throw unsupported(e);
+        string bind(size_t i,Locals inner) {
+            if(i==args.length) return read(e,inner,answer,(v)=>next(v,inner));
+            auto item=args[i];
+            return effect(item,inner,answer,(value,after) {
+                if(item in evaluatedOperands) throw unsupported(item);
+                evaluatedOperands[item]=value;
+                scope(exit) evaluatedOperands.remove(item);
+                return bind(i+1,after);
+            });
+        }
+        return bind(0,env);
     }
 
     string memberCall(CallExp c,Locals env,Expression answer) {
@@ -189,10 +280,18 @@ mixin template LeanRecords() {
             return read(f.e,env,answer,(v)=>point(projection(fields,v,fieldNumber(f))));
         }
         if(auto method=cast(FunctionDef)f.f.meaning) {
-            if(!method.isConstructor && changesReceiver(method)) throw unsupported(f);
             auto receiver=local("this",text("recv",++serial));
+            auto body=memberFunction(method,f.e.type,env,receiver);
+            if(updating(method)) {
+                auto arg=fresh(), result=fresh();
+                auto arrow=cast(FunTy)f.type;
+                auto pair=tupleTy([arrow.cod.eval(),f.e.type.eval()]).isTupleTy;
+                auto call="assign (some " ~ arg ~ ") " ~ body;
+                body=paren("fun " ~ paren(arg ~ " : " ~ carrier(arrow.dom)) ~ " =>\n  " ~
+                    indent(sequence(call,result,point(projection(pair,"some " ~ result,0)),arrow.cod)));
+            }
             return read(f.e,env,answer,(v)=>"assign " ~ paren(v) ~ " fun " ~ receiver ~ " =>\n" ~
-                point("closure " ~ memberFunction(method,f.e.type,env,receiver)));
+                point("closure " ~ body));
         }
         return null;
     }

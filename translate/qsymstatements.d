@@ -78,13 +78,6 @@ mixin template QStatements(){
 	// A capitalized query can replay its function's source prefix. Keep that
 	// translation in the original function environment.
 	private bool[FunctionDef] queryFunctions;
-	private bool containsInScope(Expression e, scope bool delegate(Expression) matches){
-		if(!e || cast(FunctionDef)e || cast(LambdaExp)e) return false;
-		if(matches(e)) return true;
-		foreach(c;e.components) if(containsInScope(c,matches)) return true;
-		return false;
-	}
-
 	private static bool isScopeQuery(Expression e){
 		import ast.semantic_ : BuiltIn, isBuiltInCall;
 		auto c=cast(CallExp)e;
@@ -108,7 +101,7 @@ mixin template QStatements(){
 		if(containsInScope(i,(e)=>!!cast(ReturnExp)e)) return null;
 		if(queryFrame.function_ && hasScopeQuery(queryFrame.function_)) return null;
 
-		auto merged=receiverRoots(i,env);
+		auto merged=receiverRoots(i,env,updatingMethod);
 		foreach(branch;[i.then,i.othw]) foreach(d;branch.blscope_.mergedVars){
 			auto outVar=d.mergedInto;
 			if(!outVar || !cast(VarDecl)outVar) return null;
@@ -687,7 +680,7 @@ mixin template QStatements(){
 			}
 		}
 		import std.algorithm : any;
-		foreach(d;receiverRoots(body,outer)~receiverRoots(condition,outer)){
+		foreach(d;receiverRoots(body,outer,updatingMethod)~receiverRoots(condition,outer,updatingMethod)){
 			if(carried.any!(c=>c.source is d)) continue;
 			carried~=Carried(d,d,d,d);
 		}

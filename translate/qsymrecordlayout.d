@@ -130,4 +130,57 @@ mixin template RecordLayout(){
 		auto method=field && recordOf(field.e.type)?cast(FunctionDef)field.f.meaning:null;
 		return method && !method.isConstructor?method:null;
 	}
+
+	private bool containsInScope(Expression e, scope bool delegate(Expression) matches){
+		if(!e || cast(FunctionDef)e || cast(LambdaExp)e) return false;
+		if(matches(e)) return true;
+		foreach(c;e.components) if(containsInScope(c,matches)) return true;
+		return false;
+	}
+
+	private bool hasReceiverCall(Expression e){
+		return containsInScope(e,(Expression a){
+			auto method=receiverMethod(a);
+			return method && changesReceiver(method);
+		});
+	}
+
+	private Declaration rootOfAddress(Expression e){
+		if(auto i=cast(Identifier)e) return i.meaning;
+		if(auto f=cast(FieldExp)e) return rootOfAddress(f.e);
+		if(auto sub=cast(IndexExp)e) return rootOfAddress(sub.e);
+		if(auto ann=cast(TypeAnnotationExp)e) return rootOfAddress(ann.e);
+		return null;
+	}
+
+	// Method calls mutate storage even when PSI's classical type checker did
+	// not need to split the declaration. Include those roots at control joins.
+	private Declaration[] receiverRoots(Expression body, string[Declaration] outer, FunctionDef updatingMethod){
+		import std.algorithm : canFind;
+		Declaration[] roots;
+		void address(Expression a){
+			if(auto branch=cast(IteExp)a){
+				foreach(b;[branch.then,branch.othw]) if(b && b.s.length) address(b.s[$-1]);
+			}else{
+				auto d=rootOfAddress(a);
+				while(d && d !in outer) d=d.splitFrom;
+				if(d && !roots.canFind(d)) roots~=d;
+			}
+		}
+		containsInScope(body,(Expression e){
+			if(auto f=receiverMethod(e)) if(changesReceiver(f))
+				address((cast(FieldExp)(cast(CallExp)e).e).e);
+			if(auto write=cast(AAssignExp)e) if(cast(FieldExp)write.e1 || cast(IndexExp)write.e1){
+				address(write.e1);
+				if(updatingMethod && writesReceiver(write.e1,updatingMethod.context) &&
+					updatingMethod.context in outer && !roots.canFind(updatingMethod.context)) roots~=updatingMethod.context;
+			}
+			return false;
+		});
+		return roots;
+	}
+
+	private Expression methodResultType(FunctionDef fd){
+		return tupleTy([fd.ret.eval(), fd.context.vtype.eval()]);
+	}
 }
