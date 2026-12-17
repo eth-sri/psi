@@ -215,6 +215,64 @@ final class Translator {
         return GenericClosure(fn, env);
     }
 
+    // F[m](x)[n](y) has two different lexical environments. Keep the
+    // prefix as a source closure until the nested abstraction receives its
+    // dimensions. Each runtime argument is still evaluated exactly once.
+    private string curriedClosure(Expression e, Env env, string delegate(GenericClosure) use) {
+        auto base = sourceClosure(e, env);
+        if (base.function_) return use(base);
+        auto app = cast(CallExp)e;
+        if (!app || hasReceiverCall(app)) return null;
+        return curriedClosure(app.e, env, (GenericClosure closure) {
+            auto fd = closure.function_;
+            if (fd.isSquare != app.isSquare || !fd.body_ || fd.body_.s.length != 1) return null;
+            auto ret = cast(ReturnExp)fd.body_.s[0];
+            auto lambda = ret ? cast(LambdaExp)ret.e : null;
+            if (!lambda) return null;
+            Env captured;
+            if (fd.isSquare) {
+                string[] args;
+                if (instantiate(app, closure, env, captured, args)) return use(GenericClosure(lambda.fd, captured));
+                foreach (p; fd.params) if (isNumericTy(p.vtype) != NumericType.ℕt) return null;
+            }
+            auto args = [app.arg];
+            if (fd.isTuple) {
+                auto tuple = cast(TupleExp)app.arg;
+                if (!tuple) return null;
+                args = tuple.e;
+            }
+            if (fd.params.length != args.length) return null;
+            auto domain = (cast(FunTy)app.e.type).dom;
+            auto fields = fd.isTuple ? tupleFields(domain, env) : null;
+            if (fd.isTuple && (!fields || fields.length != args.length)) return null;
+            captured = closure.captured.dup;
+            string argument(size_t i) {
+                if (i == args.length) return use(GenericClosure(lambda.fd, captured));
+                auto param = fd.params[i];
+                // Dimensions in the domain have already been substituted by
+                // the checker. Resolve the actual in the caller's scope.
+                auto type = fd.isTuple ? fields[i] : domain;
+                bool row = cast(VectorTy)param.vtype && rowArgument(args[i], env);
+                if (row) type = vectorStorage(type);
+                string capture(string value) {
+                    captured[param] = row ? rememberVector(value) : value;
+                    openPackage(captured[param], param.witnesses, param.opened, captured);
+                    auto body = argument(i+1);
+                    enforce(body.length, text("unsupported curried application at ", e.loc));
+                    return body;
+                }
+                // Bind literal fields in order and capture the resulting
+                // product directly in the environment of the inner lambda.
+                if (auto tuple = cast(TupleExp)args[i])
+                    if (auto items = tupleFields(type, env))
+                        if (items.length == tuple.e.length)
+                            return bindProduct(tuple.e, type, items, env, &capture);
+                return bindAs(args[i], type, env, &capture);
+            }
+            return argument(0);
+        });
+    }
+
     private GenericClosure genericClosure(Expression e, Env env) {
         auto closure = sourceClosure(e, env);
         auto fn = closure.function_;
@@ -333,7 +391,14 @@ final class Translator {
         if (auto annotation = cast(TypeAnnotationExp)e) return selectGeneric(annotation.e, env, use);
         auto guard = cast(IteExp)e;
         auto arrow = cast(FunTy)e.type;
-        if (!guard || !arrow || !arrow.isSquare) return null;
+        if (!arrow || !arrow.isSquare) return null;
+        if (cast(CallExp)e)
+            return curriedClosure(e, env, (GenericClosure closure) {
+                auto handle = fresh();
+                templates[handle] = closure;
+                return use(handle, env);
+            });
+        if (!guard) return null;
         string arm(CompoundExp block, Env entry) {
             enforce(block && block.s.length, "empty branch in a polymorphic PSI expression");
             return statements(block.s[0..$-1], enterBlock(block, entry), stateAnswer, (Env local) {

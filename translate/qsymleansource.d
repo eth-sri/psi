@@ -635,16 +635,23 @@ private final class SourceWriter {
         if(auto u=cast(UNotExp)e) if(auto v=atomic(u.e,env)) return "Value.not " ~ paren(v);
         return null;
     }
-    // Evaluate the argument before sampling the returned row. This
-    // places partial argument computations outside the sample and keeps
-    // the whole row shared by every use in the continuation.
-    string readProducer(Expression e, Locals env, Expression answer, Then next) {
+    FunctionDef rowProducer(Expression e) {
         auto c=cast(CallExp)e;
-        if(!c || c.isSquare || !cast(VectorTy)c.type || !rowElement(c.type) || isPreludeCall(c)) return null;
+        if(!c || c.isSquare || !cast(VectorTy)c.type || isPreludeCall(c)) return null;
         auto id=cast(Identifier)c.e;
         auto fd=id && id.meaning ? cast(FunctionDef)id.meaning.canonicalSource : null;
         if(!fd || fd.isSquare || !fd.body_ || !fd.params.length || !cast(VectorTy)fd.ret || fd.ret.isTupleTy)
             return null;
+        return fd;
+    }
+
+    // Evaluate the argument before sampling the returned row. Even if
+    // this call has a fixed length, a row consumer can use it directly.
+    string readProducer(Expression e, Locals env, Expression answer, Then next, Expression target=null) {
+        auto fd=rowProducer(e);
+        auto element=rowElement(target?target:e.type);
+        if(!fd || !element || !isEqual(element,rowElement(fd.ret),null)) return null;
+        auto c=cast(CallExp)e;
         auto callee=functionName(fd,c);
         return argument(c.arg,fd.ftype.dom,env,answer,(v){
             auto row=fresh();
@@ -915,6 +922,73 @@ private final class SourceWriter {
             "assign " ~ paren(v) ~ " " ~ paren(name ~ actuals));
     }
 
+    // A fully applied curried family may capture values and dimensions in
+    // several intervening lambdas. Keep these binders lexical. The last
+    // dimension and its input row form the argument of the innermost body.
+    string curriedRowCall(CallExp c, Locals env, Expression answer) {
+        auto size=cast(CallExp)c.e;
+        if(c.isSquare || !size || !size.isSquare || !cast(CallExp)size.e) return null;
+        CallExp[] prefix;
+        Expression head=size.e;
+        while(auto call=cast(CallExp)head) {
+            prefix=call ~ prefix;
+            head=call.e;
+        }
+        auto id=cast(Identifier)head;
+        auto root=id && id.meaning?cast(FunctionDef)id.meaning.canonicalSource:null;
+        if(!root || root.context || root.capturedDecls.length) return null;
+        FunctionDef child(FunctionDef parent) {
+            if(!parent.body_ || parent.body_.s.length!=1) return null;
+            auto ret=cast(ReturnExp)parent.body_.s[0];
+            auto lambda=ret?cast(LambdaExp)ret.e:null;
+            return lambda?lambda.fd:null;
+        }
+        auto previous=dimensions;
+        dimensions=previous.dup;
+        scope(exit) dimensions=previous;
+        Locals captures;
+        Expression[] types;
+        string[] args;
+        auto indices=root;
+        foreach(i,call;prefix) {
+            if(!indices || indices.isSquare!=call.isSquare || indices.isTuple || indices.params.length!=1)
+                return null;
+            auto p=indices.params[0];
+            if(call.isSquare) {
+                auto width=call.arg.asIntegerConstant();
+                if(p.vtype !is ℕt() || !width || width.get()<0) return null;
+                dimensions[p]=LiteralExp.makeInteger(width.get());
+            }
+            auto name=local(p.getName,text("arg",i));
+            captures[p]=name;
+            types~=shape(p.vtype);
+            args~=name;
+            indices=child(indices);
+        }
+        if(!indices || !indices.isSquare || indices.params.length!=1 || indices.params[0].vtype !is ℕt())
+            return null;
+        auto fd=child(indices);
+        if(!fd || fd.isSquare || fd.isTuple || fd.params.length!=1 || !cast(VectorTy)fd.params[0].vtype)
+            return null;
+        auto row=fd.params[0].vtype;
+        if(!rowElement(row)) return null;
+        auto state=tupleTy([ℕt(),row]);
+        auto name=local(root.getName,"call");
+        auto body=functionBody(fd,captures,true,indices,state);
+        functions.remove(fd);
+        auto decl="let " ~ name ~ " : " ~ carrier(state) ~ " → " ~ (checked?"Checked ":"Program ") ~
+            carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n";
+        string apply(size_t i) {
+            if(i<prefix.length)
+                return argument(prefix[i].arg,types[i],env,answer,(v)=>
+                    "assign " ~ paren(v) ~ " fun " ~ args[i] ~ " =>\n" ~ apply(i+1));
+            return decl ~ argument(size.arg,ℕt(),env,answer,(n)=>
+                argument(c.arg,row,env,answer,(v)=>
+                    "assign " ~ paren(product(state.isTupleTy,[n,v])) ~ " " ~ name));
+        }
+        return apply(0);
+    }
+
     bool[string][FunctionDef] tupleFamilies;
 
     // Read each natural witness once, left to right, before evaluating
@@ -939,7 +1013,8 @@ private final class SourceWriter {
         auto fd=lambda?lambda.fd:null;
         if(!fd || !fd.body_ || !fd.params.length) return null;
         bool producesRow=cast(VectorTy)fd.ret && rowElement(c.type);
-        bool consumesRow=!fd.isTuple && cast(VectorTy)fd.params[0].vtype && rowElement(c.arg.type);
+        bool consumesRow=!fd.isTuple && cast(VectorTy)fd.params[0].vtype &&
+            (rowElement(c.arg.type) || rowProducer(c.arg));
         if(producesRow || consumesRow) {
             // A producer or consumer of a dynamic row can recurse with
             // another length. Carry its natural witnesses in the state,
@@ -1277,7 +1352,15 @@ private final class SourceWriter {
         // sampled once, and only the body sees the new bindings.
         if(auto l=cast(LetExp)e)
             return statements(l.s.s,env.dup,resultType,(inner)=>program(l.e,inner,resultType,true));
-        if(cast(SliceExp)e) if(auto xs=value(e,env)) return point(xs);
+        if(auto s=cast(SliceExp)e) {
+            if(auto xs=value(e,env)) return point(xs);
+            if(checked && rowElement(s.e.type)) if(auto fixed=shape(s.type).isTupleTy) {
+                slices=unions=true;
+                return read(s.e,env,resultType,(xs)=>read(s.l,env,resultType,(lo)=>read(s.r,env,resultType,(hi)=>
+                    text("checkedFieldsSlice ",fixed.length," ",paren(xs)," ",
+                        paren(widenValue(lo,s.l.type,ℤt()))," ",paren(widenValue(hi,s.r.type,ℤt()))))));
+            }
+        }
         if(auto v=cast(VectorForExp)e) return comprehension(v,env,resultType);
         if(auto t=cast(TupleExp)e) return literal(t,t.e,env);
         if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
@@ -1348,6 +1431,7 @@ private final class SourceWriter {
                         "assign " ~ paren(args) ~ " fun pair =>\ncheckedArray " ~
                         paren(projection(fields,"some pair",0)) ~ " " ~ paren(projection(fields,"some pair",1)));
                 }
+            if(auto term=curriedRowCall(c,env,resultType)) return term;
             if(auto term=typeApplication(c,env,resultType)) return term;
             if(auto term=indexedApplication(c,env,resultType)) return term;
             if(auto term=dependentTupleCall(c,env,resultType,strictLet)) return term;
@@ -2116,6 +2200,7 @@ private final class SourceWriter {
                 if(!v) throw unsupported(block);
                 values~=widenValue("some " ~ v,typeForDecl(d),types[i+nested]);
             }
+            if(indexed && !names.length) return "again";
             if(nested) return "assign " ~ paren(pack(values)) ~ " " ~ resume;
             if(single && isEqual(typeForDecl(exits[0]),types[0],null))
                 return "again " ~ lookup(exits[0],live);
@@ -2137,8 +2222,12 @@ private final class SourceWriter {
         } else if(index) {
             if(staged || (project && rowIndices[index])) unions=true;
             else if(!indexed) ranges=true;
+            auto projectIndex=project && rowIndices[index]?"id":rangeIndex(typeForDecl(index));
+            if(indexed && !names.length)
+                return prefix ~ "forCounter " ~ rowRange ~ " " ~ projectIndex ~ " (fun " ~ before[index] ~
+                    " again =>\n  " ~ indent(body) ~ ")\n  " ~ indent(paren(next(after)));
             auto op=staged?"forRows " ~ rowRange:indexed?"forUntil " ~ rowRange:"forRange " ~ count;
-            if(staged || indexed) op~=" " ~ (project && rowIndices[index]?"id":rangeIndex(typeForDecl(index)));
+            if(staged || indexed) op~=" " ~ projectIndex;
             head=op ~ " (fun " ~ before[index] ~ " " ~ param;
         } else head="repeatLoop " ~ count ~ " (fun " ~ param;
         return prefix ~ "assign " ~ paren(pack(initial)) ~ " fun initial =>\n" ~
@@ -2183,29 +2272,25 @@ private final class SourceWriter {
         }
         auto bounds=interval(r,&bound);
         auto index=rangeIndex(typeForDecl(f.loopVar));
-        string rowRange;
-        if(!r.step && !r.leftExclusive && r.rightExclusive) {
-            auto lo=atomic(r.left,env), hi=atomic(r.right,env);
-            // Field reads such as xs.length are pure computed endpoints.
-            // Preserve the checked expression and compute it outside the step.
-            if(!lo) lo=value(r.left,env);
-            if(!hi) hi=value(r.right,env);
-            if(lo && hi) rowRange=paren(castValue(lo,r.left.type,ℤt())) ~ " "
-                ~ paren(castValue(hi,r.right.type,ℤt()));
-        }
+        auto halfOpen=!r.step && !r.leftExclusive && r.rightExclusive;
         // Long half-open literal ranges, like ranges with a runtime
         // endpoint, use a recursive counter and packed loop state.
-        if(!runtime && rowRange) {
+        if(!runtime && halfOpen) {
             auto lo=r.left.asIntegerConstant(true),hi=r.right.asIntegerConstant(true);
             if(lo && hi && hi.get()-lo.get()>10) runtime=true;
         }
-        if(runtime && !rowRange) throw unsupported(f);
+        if(runtime && !halfOpen) throw unsupported(f);
         if(runtime && !checked) if(auto hi=cast(FieldExp)r.right)
             if(hi.f.name=="length" && !hi.f.meaning) if(auto xs=cast(Identifier)hi.e)
                 if(auto lo=r.left.asIntegerConstant(true)) if(lo.get()>=0)
                     rowBounds[f.loopVar]=xs.meaning;
         scope(exit) rowBounds.remove(f.loopVar);
-        return iteration(f.bdy,env,resultType,next,null,runtime?null:bounds ~ " " ~ index,f.loopVar,rowRange);
+        auto count=runtime?null:bounds ~ " " ~ index;
+        if(!halfOpen) return iteration(f.bdy,env,resultType,next,null,count,f.loopVar);
+        // Evaluate computed endpoints once, in order, before the loop.
+        return read(r.left,env,resultType,(lo)=>read(r.right,env,resultType,(hi)=>
+            iteration(f.bdy,env,resultType,next,null,count,f.loopVar,
+                paren(castValue(lo,r.left.type,ℤt())) ~ " " ~ paren(castValue(hi,r.right.type,ℤt())))));
     }
 
     string loop(WhileExp w,Locals env,Expression resultType,Finish next) {
@@ -2218,6 +2303,7 @@ private final class SourceWriter {
         wanted=shape(wanted);
         if(auto l=cast(LetExp)e) if(auto src=l.isForward(true))
             return argument(src,wanted,env,answer,next);
+        if(rowElement(wanted)) if(auto call=readProducer(e,env,answer,next,wanted)) return call;
         if(auto slice=cast(SliceExp)e) if(checked && rowElement(wanted)) {
             unions=true;
             slices=true;

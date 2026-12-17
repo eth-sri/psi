@@ -24,6 +24,12 @@ private def sliceRow [RowChoice α] (xs : Option (Row α)) (sizeZ lo hi : Option
 def checkedSlice [RowChoice α] (xs : Option (Row α)) (lo hi : Option ℤ) : Checked (Row α) :=
   sliceRow xs (toInt (rowLength xs)) lo hi
 
+/-- A known result width permits direct projections into a fixed vector
+    after checking the same half-open slice bounds. -/
+def checkedFieldsSlice (n : ℕ) (xs : Option (Row α)) (lo hi : Option ℤ) : Checked (Fields n α) :=
+  halfOpen (toInt (rowLength xs)) lo hi fun first _ =>
+    ok (fields n ((List.range n).map fun i => readEntry xs (addN first (some i))) (by simp))
+
 /-- A fixed vector carries its size in the type. Convert entries only
     within the selected slice and leave the original vector unchanged. -/
 def checkedVectorSlice [RowChoice β] {n : ℕ} (xs : Option (Fields n α))

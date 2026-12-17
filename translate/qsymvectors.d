@@ -162,8 +162,12 @@ mixin template QVectors() {
     private string sizedVectorAs(Expression e, Expression expected, Env env, string delegate(string) use) {
         auto vec = cast(VectorTy)e.type;
         if (!vec || !acceptsRow(expected,env)) return null;
-        return sizedVector(e, env, (string v, Env after) =>
-            use(coerceValue(v, arrayTy(vec.next), expected, after)));
+        string row(string v, Env after) {
+            return use(coerceValue(v, arrayTy(vec.next), expected, after));
+        }
+        if (cast(ArrayTy)expected) if (auto producer = dependentProducer(e,env))
+            if (auto d = vectorApplication(producer,env,&row)) return d;
+        return sizedVector(e, env, &row);
     }
 
     // A slice of a fixed vector can have a runtime-dependent length. A
@@ -179,13 +183,39 @@ mixin template QVectors() {
     }
     private SliceConsumer[FunctionDef] sliceConsumers;
     private FunctionDef[string] projectedFunctions;
-    private string vectorApplication(CallExp call, Env env, string delegate(string,Env) yieldArray = null) {
-        import ast.expression : LambdaExp, LetExp, ReturnExp, SliceExp;
+
+    // A dependent producer already has a row ABI. Do not materialize a
+    // fixed vector just to pass it to another row-capable function.
+    private CallExp dependentProducer(Expression e, Env env) {
+        auto call = cast(CallExp)e;
+        if (!call || call.isSquare) return null;
+        auto fd = sourceClosure(call.e,env).function_;
+        return fd && cast(VectorTy)fd.ret && !fd.ret.isTupleTy ? call : null;
+    }
+
+    private bool rowArgument(Expression operand, Env env) {
+        import ast.expression : LetExp, SliceExp;
+        while (auto let = cast(LetExp)operand) {
+            auto source = let.isForward(true);
+            if (!source) break;
+            operand = source;
+        }
+        auto id = cast(Identifier)operand;
+        return openedVector(operand.type) || (cast(SliceExp)operand && !tupleFields(operand.type, env)) ||
+               (id && splitValue(id.meaning, env) in sizedVectors) || dependentProducer(operand, env);
+    }
+
+    private string vectorApplication(CallExp call, Env env, string delegate(string,Env) yieldArray = null,
+                                     GenericClosure nested = GenericClosure.init) {
+        import ast.expression : LambdaExp, ReturnExp;
         import ast.type : FunTy, NumericType, isNumericTy;
         if (call.isSquare) return null;
         auto square = cast(CallExp)call.e;
         bool dimensioned = square && square.isSquare;
-        auto closure = sourceClosure(dimensioned ? square.e : call.e, env);
+        auto closure = nested.function_ ? nested : sourceClosure(dimensioned ? square.e : call.e, env);
+        if (dimensioned && !closure.function_ && cast(CallExp)square.e)
+            return curriedClosure(square.e,env,(GenericClosure prefix) =>
+                vectorApplication(call,env,yieldArray,prefix));
         auto outer = closure.function_;
         auto fd = outer;
         Expression[] dimensions;
@@ -228,21 +258,13 @@ mixin template QVectors() {
         bool any;
         foreach (i, arg; args) {
             auto v = cast(VectorTy)fd.params[i].vtype;
-            auto operand = arg;
-            while (auto let = cast(LetExp)operand) {
-                auto source = let.isForward(true);
-                if (!source) break;
-                operand = source;
-            }
-            auto id = cast(Identifier)operand;
-            bool array = v && (openedVector(operand.type) || (cast(SliceExp)operand && !tupleFields(operand.type, env)) ||
-                               (id && splitValue(id.meaning, env) in sizedVectors));
+            bool array = v && rowArgument(arg, env);
             stored ~= array;
             any |= array;
         }
         auto active = fd in sliceConsumers;
         bool arrayResult = yieldArray !is null;
-        if (!any && !active && !arrayResult) return null;
+        if (!any && !active && !arrayResult && !nested.function_) return null;
         if (arrayResult && !cast(VectorTy)fd.ret) return null;
         if (active) {
             foreach (i, needsArray; stored)
@@ -369,8 +391,7 @@ mixin template QVectors() {
         if (!vec || c.isSquare) return null;
         auto fields = tupleFields(vec,env);
         if (!fields) return null;
-        auto fd = sourceClosure(c.e,env).function_;
-        if (!fd || !cast(VectorTy)fd.ret || fd.ret.isTupleTy) return null;
+        if (!dependentProducer(c,env)) return null;
         return vectorApplication(c,env,(string row, Env after) {
             string[] items;
             foreach (i; 0..fields.length) items ~= arrayEntry(row,text(i));

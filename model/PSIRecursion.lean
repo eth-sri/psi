@@ -23,6 +23,15 @@ def forUntil (lo hi : Option ℤ) (index : ℤ → ι)
         assign (consField (addZ i (some 1)) (some after)) next)
       (exit state.2)
 
+/-- With no live variables, just the signed position crosses the back edge. -/
+def forCounter (lo hi : Option ℤ) (index : ℤ → ι)
+    (body : ι → Program α → Program α) (exit : Program α) : Program α :=
+  let first := negZ (Functions.floorR.apply (toReal (toRat (negZ lo))))
+  assign first <| recursiveAt fun next i =>
+    branch (Functions.ltZ.apply (some i) hi)
+      (body (index i) (assign (addZ (some i) (some 1)) next))
+      exit
+
 /-- A nullary function has a single possible argument. -/
 def recursive (body : Program α → Program α) : Program α :=
   recursiveAt (fun self _ => body (self ())) ()
