@@ -158,6 +158,20 @@ def cobserveChecked (d : Checked ℝ) (target : Option ℝ) (rest : Checked α) 
   let successes := cobserveDraw (successesReal ⟨some markers⟩) target rest
   ⟨addValue faults successes.run⟩
 
+/-- Evaluate the target after an independent source draw. A fault in the
+    source bypasses the target. A fault in the target follows any successful
+    source draw, without conditioning on a value that was never produced. -/
+def cobservePair (d : Checked ℝ) (target : Checked β) (value : β → Option ℝ)
+    (k : β → Checked α) : Checked α :=
+  assign d.run fun markers =>
+  let source := successesReal ⟨some markers⟩
+  let early := scaleValue (errorPr (some markers)) (fault (α := α)).run
+  let later : Checked α := sample target fun m =>
+    branch (Value.not (nonzeroR (massValue (some m))))
+      ⟨scaleValue (massValue source.run) (fault (α := α)).run⟩
+      (sample ⟨some m⟩ fun y => cobserveDraw source (value y) (k y))
+  ⟨addValue early later.run⟩
+
 /-- When the observed draw is named, its value in the continuation is
     the observed coordinate. Its own distribution closes over the preceding
     environment, before the new source name is bound. -/

@@ -6,6 +6,7 @@ module qsymleanobserve;
 // score on an earlier binding, or a function of the coordinate being bound.
 // Keep the graph and support in Lean. Solving the fibre belongs to qsym.
 mixin template LeanObservations() {
+    import qsymobserve : continuousSite;
     import ast.expression, ast.declaration, ast.type;
     import ast.semantic_ : isPreludeCall;
     import std.conv : text;
@@ -97,16 +98,45 @@ mixin template LeanObservations() {
             }
             return statement;
         }
-        auto o=cast(CObserveExp)first(seq[1]);
-        if(!o || freshDraw(o.var) || freshDraw(o.val)) return null;
         auto binding=cast(DefineExp)first(seq[0]);
         auto lhs=binding?cast(Identifier)binding.e1:null;
         if(!lhs || lhs.type !is ℝ() || !freshDraw(binding.e2)) return null;
-        bool refers(Expression e) {
-            foreach(id;e.freeIdentifiers)
-                if(id.meaning && id.meaning.canonicalSource is lhs.meaning.canonicalSource) return true;
+        bool uses(Expression e,Identifier id) {
+            foreach(v;e.freeIdentifiers)
+                if(v.meaning && v.meaning.canonicalSource is id.meaning.canonicalSource) return true;
             return false;
         }
+        bool refers(Expression e) {return uses(e,lhs);}
+        string pair(Expression target,Identifier named=null) {
+            continuous=true;
+            auto y=named?local(named.name):fresh();
+            auto x=local(lhs.name);
+            auto inner=env.dup;
+            inner[lhs.meaning]=x;
+            if(named) inner[named.meaning]=y;
+            auto v=widenValue("some " ~ y,target.type,ℝ());
+            auto rest="assign " ~ paren(v) ~ " fun " ~ x ~ " =>\n" ~
+                statements(seq[(named?3:2)..$],inner,resultType,finish);
+            auto draw=program(binding.e2,env,ℝ());
+            auto other=program(target,env,target.type);
+            auto use="fun " ~ y ~ " =>\n" ~ rest;
+            if(!checked) return sequence(other,y,"cobserveDraw " ~ paren(draw) ~ " " ~
+                paren(v) ~ " <|\n" ~ rest,resultType);
+            return "cobservePair " ~ paren(draw) ~ " " ~ paren(other) ~ " (fun " ~ y ~ " => " ~ v ~ ") " ~ use;
+        }
+        auto o=cast(CObserveExp)first(seq[1]);
+        if(!o && seq.length>=3) {
+            auto mapping=cast(DefineExp)first(seq[1]);
+            auto named=mapping?cast(Identifier)mapping.e1:null;
+            auto site=cast(CObserveExp)first(seq[2]);
+            if(named && named.type is mapping.e2.type && site && !refers(mapping.e2) &&
+                    !continuousSite(forwarded(mapping.e2))) foreach(reverse;[false,true]) {
+                auto u=cast(Identifier)forwarded(reverse?site.val:site.var);
+                auto v=cast(Identifier)forwarded(reverse?site.var:site.val);
+                if(u && v && refers(u) && uses(v,named)) return pair(mapping.e2,named);
+            }
+        }
+        if(!o) return null;
         auto operand=o.var, target=o.val;
         if(!refers(operand)) {
             if(!refers(target)) return null;
@@ -114,6 +144,10 @@ mixin template LeanObservations() {
             target=o.var;
         }
         if(refers(target)) throw unsupported(o);
+        if(cast(Identifier)forwarded(operand) && !continuousSite(forwarded(target)) &&
+                (cast(IndexExp)forwarded(target) || freshDraw(target)))
+            return pair(target);
+        if(freshDraw(o.var) || freshDraw(o.val)) return null;
         continuous=true;
         auto x=local(lhs.name);
         auto inner=env.dup;

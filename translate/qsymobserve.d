@@ -2,7 +2,23 @@
 // License: http://www.boost.org/LICENSE_1_0.txt, Boost License 1.0
 module qsymobserve;
 
+import ast.expression : Expression;
+
+// If the later binding itself names a continuous primitive, its ordinary
+// observation rule already has both operands in scope. Preserve that
+// coordinate even when an earlier binding also contained random calls.
+bool continuousSite(Expression e){
+	import ast.expression : CallExp;
+	import ast.semantic_ : isPreludeCall;
+	if(auto c=cast(CallExp)e) switch(isPreludeCall(c)){
+		case "uniform": case "gauss": case "laplace": case "exponential": return true;
+		default: break;
+	}
+	return false;
+}
+
 mixin template QObserve(){
+	import qsymobserve : continuousSite;
 	import ast.expression, ast.declaration, ast.type;
 	import ast.semantic_ : isPreludeCall;
 	import qsym.number : Rational, BigInt;
@@ -179,6 +195,36 @@ mixin template QObserve(){
 		return false;
 	}
 
+	// A second computation, independent of the observed coordinate, may
+	// fail or reject before the score is applied. Its faults see the entire
+	// success mass of the first draw. Only successful pairs see a density.
+	private string observedPair(DefineExp binding,Expression target,Env env,
+			Fallthrough next,DefineExp named=null){
+		if(!isNumericTy(target.type) || isNumericTy(target.type)>NumericType.ℝ ||
+				hasReceiverCall(target) || containsInScope(target,(e)=>!!cast(AAssignExp)e || isScopeQuery(e)))
+			return null;
+		auto source=exprAs(binding.e2,ℝ(),env);
+		auto other=expr(target,env);
+		auto ty=typeName(target.type,env);
+		auto y=fresh();
+		auto x=coerceValue(y,target.type,ℝ(),env);
+		string resume(Env after){
+			return named?bindPattern(named.e1,y,target.type,named,after,next):next(after);
+		}
+		auto body=bindPattern(binding.e1,x,ℝ(),binding,env,&resume);
+		auto d=tagged?fresh():source;
+		auto successes=successPart(d,"ℝ");
+		auto score="scaleD(densityAtD("~successes~","~x~"),"~body~")";
+		auto branch="λ("~y~":"~ty~")."~score;
+		if(!tagged) return "bindD("~other~","~branch~")";
+		auto m=fresh();
+		auto error=fault(answerType);
+		auto second="bindD("~other~",λ("~m~":Distribution("~ty~")).(if massD("~m~")=0 then "
+			~"scaleD(massD("~successes~"),"~error~") else bindD("~m~","~branch~")))";
+		auto first="scaleD("~errorMass(d,"ℝ")~","~error~")";
+		return "(λ("~d~":"~kernelType("ℝ")~").addD("~first~","~second~"))("~source~")";
+	}
+
 	private string observedAssignment(Expression binding,CObserveExp o,Env env,Fallthrough next){
 		auto def=cast(DefineExp)binding;
 		auto id=def?cast(Identifier)def.e1:null;
@@ -195,6 +241,9 @@ mixin template QObserve(){
 		auto local=env.dup;
 		local[dest]=x;
 		auto l=observedScalar(operand,local), r=observedScalar(target,local);
+		if(!r.term && cast(Identifier)observationOperand(operand) && !refersTo(target,dest) &&
+				!continuousSite(observationOperand(target)))
+			return observedPair(def,target,env,next);
 		if(!l.term || !r.term) return null;
 		auto map=l.term, at=r.term;
 		if(refersTo(target,dest)){
@@ -219,8 +268,21 @@ mixin template QObserve(){
 			Fallthrough next){
 		auto o=cast(CObserveExp)site;
 		auto id=cast(Identifier)mapping.e1;
-		if(!o || !id || id.type !is ℝ()) return null;
+		if(!o || !id) return null;
 		auto dest=destination(id,mapping.replacements);
+		auto def=cast(DefineExp)binding;
+		auto lhs=def?cast(Identifier)def.e1:null;
+		if(lhs && lhs.type is ℝ() && freshExpression(def.e2) && id.type is mapping.e2.type &&
+				!continuousSite(observationOperand(mapping.e2))){
+			auto prior=destination(lhs,def.replacements);
+			if(!refersTo(mapping.e2,prior)) foreach(reverse;[false,true]){
+				auto u=cast(Identifier)observationOperand(reverse?o.val:o.var);
+				auto v=cast(Identifier)observationOperand(reverse?o.var:o.val);
+				if(u && v && refersTo(u,prior) && refersTo(v,dest))
+					return observedPair(def,mapping.e2,env,next,mapping);
+			}
+		}
+		if(id.type !is ℝ()) return null;
 		foreach(reverse;[false,true]){
 			auto use=cast(Identifier)observationOperand(reverse?o.val:o.var);
 			if(!use || !refersTo(use,dest)) continue;
