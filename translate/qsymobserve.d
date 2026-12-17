@@ -211,7 +211,11 @@ mixin template QObserve(){
 		string resume(Env after){
 			return named?bindPattern(named.e1,y,target.type,named,after,next):next(after);
 		}
-		auto body=bindPattern(binding.e1,x,ℝ(),binding,env,&resume);
+		// Keep the source assignment strict when widening the target.
+		// Its conversion may be opaque even on a defined operand.
+		auto z=target.type is ℝ()?x:fresh();
+		auto body=bindPattern(binding.e1,z,ℝ(),binding,env,&resume);
+		if(z!=x) body="(λ("~z~":ℝ)."~body~")("~x~")";
 		auto d=tagged?fresh():source;
 		auto successes=successPart(d,"ℝ");
 		auto score="scaleD(densityAtD("~successes~","~x~"),"~body~")";
