@@ -1,0 +1,10 @@
+def retry(): ℝ {
+    if flip(1/2) { return 7; }
+    return retry()+1;
+}
+
+def main(): ℝ {
+    return retry(); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(7+i)[r]
+}
+// qsym expectation: 8
+// qsym pmf: [r-7∈ℕ]·(1/2)^(r-7+1)
