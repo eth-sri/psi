@@ -1,0 +1,8 @@
+// Discount each failed attempt by 1/(1+p²). The conditional payoff is
+// the number of attempts times its accumulated discount.
+def main(p:ℝ){
+    x := geometric(1/2);
+    return (x+1)*(1/(p^2+1))^x;
+}
+
+// qsym expectation: ((1-(p^2+1)⁻¹·(1/2))^2)⁻¹·(1/2)
