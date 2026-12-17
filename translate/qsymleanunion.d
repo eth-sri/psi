@@ -131,6 +131,9 @@ mixin template LeanUnions() {
     string witnessValue(Expression e, Locals env) {
         if(auto n=e.asIntegerConstant()) return text("some (",n.get()," : ℕ)");
         if(auto v=atomic(e,env)) return v;
+        // A dependent length may refer directly to an evaluated row.
+        if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning)
+            if(auto v=value(f,env)) return v;
         if(auto b=cast(ABinaryExp)e) {
             auto op=cast(AddExp)b?"addN":cast(MulExp)b?"mulN":cast(PowExp)b?"Functions.powNN.apply":null;
             if(op) return op ~ " " ~ paren(witnessValue(b.e1,env)) ~ " " ~ paren(witnessValue(b.e2,env));

@@ -697,13 +697,14 @@ mixin template QStatements(){
 			componentTypes~=indexType;
 			initial~=start;
 		}
-		bool carriesVector;
+		bool carriesVector, carriesArray;
 		foreach(ref c;carried){
 			auto value=splitValue(c.source,outer);
 			c.arrayStorage=(value in sizedVectors) !is null;
 			carriesVector|=c.arrayStorage;
 			auto type=typeForDecl(c.entry);
 			if(c.arrayStorage) type=vectorStorage(type);
+			carriesArray|=cast(ArrayTy)type !is null;
 			componentTypes~=typeName(type,outer);
 			initial~=coerceValue(value,typeForDecl(c.source),type,outer);
 		}
@@ -761,7 +762,10 @@ mixin template QStatements(){
 		}
 		// A bounded iteration is a fold of the source step. Share the step
 		// syntactically, including its draws, without inspecting its outcomes.
-		if(start && !insideLoopStep && !sourceStage && !countVisits && !carriesVector && !boundedRecordTraversal(body)){
+		// Retain a growing row in the loop state. Substituting each
+		// continuation would duplicate the nested lookups at every step.
+		bool returnsVector=cast(ForExp)sourceLoop && carriesArray && cast(VectorTy)resultType;
+		if(start && !insideLoopStep && !sourceStage && !countVisits && !carriesVector && !returnsVector && !boundedRecordTraversal(body)){
 			auto trips=shortLoopCount(sourceLoop,outer);
 			if(trips>=0){
 				// The repeat counter is positive on every back edge. A

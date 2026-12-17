@@ -451,7 +451,7 @@ final class Translator {
     // A reference to an enclosing function denotes its fixed-point variable.
     // Expanding mutually recursive declarations builds nested fixed points in
     // lexical scope, so a closure can still refer to the outer approximation.
-    string functionValue(FunctionDef fd, Env env, bool enter = false) {
+    string functionValue(FunctionDef fd, Env env, bool enter = false, bool entry = false) {
         if (auto bound = fd in env) {
             if (*bound in templates)
                 throw new Exception(text("first-class type abstraction needs a concrete instantiation at ", fd.loc));
@@ -475,16 +475,27 @@ final class Translator {
         auto dom = typeName(fd.ftype.dom, env);
         auto previousAnswer = answerType;
         scope(exit) answerType = previousAnswer;
-        answerType = typeName(fd.ret, inner);
+        // A symbolic result length belongs to the value, just as for a
+        // row returned to a dependent caller. Its type must be closed
+        // once the entry's parameters go out of scope.
+        bool row = entry && runtimeRow(fd.ret,inner) && !openedVector(fd.ret);
+        auto output = row ? vectorStorage(fd.ret) : fd.ret;
+        answerType = typeName(output, inner);
+        if (row) {
+            sliceConsumers[fd] = SliceConsumer(self,null,null,false,true,new bool[fd.params.length],null);
+            projectedFunctions[self] = fd;
+        }
+        scope(exit) if (row) { sliceConsumers.remove(fd); projectedFunctions.remove(self); }
         trackRankFields(fd,inner,self);
         scope(exit) rankedCalls.remove(self);
-        auto body = functionBody(fd, inner);
+        auto body = functionBody(fd, inner, 0, output);
         // A closed nullary entry is already a computation. Generating a lambda
         // and applying it to Unit would force Lean to substitute through the
         // entire reified program, including all its nested closures.
         if (enter && !recursive[self]) return body;
         auto kernel = "λ(" ~ arg ~ ":" ~ dom ~ ")." ~ body;
         if (recursive[self]) {
+            if (row) return sourceFixed(self,kernel,answerType,dom);
             if (auto calls = self in rankedCalls) if (!calls.escaped && (calls.possible.length || calls.pairs.length) && calls.nested)
                 return rankedKernel(self, kernel, typeName(fd.ftype, env), answerType, dom, *calls, fd);
             return sourceFixed(self, kernel, answerType, dom, typeName(fd.ftype, env)) ~ (enter ? "(())" : "");
@@ -512,7 +523,7 @@ final class Translator {
         }
         string term;
         try {
-            term = functionValue(entry, env, entry.params.length == 0);
+            term = functionValue(entry, env, entry.params.length == 0, true);
         } catch (NeedOutcomes _) {
             tagged = true;
             pointPayload = null;
@@ -520,7 +531,7 @@ final class Translator {
             serial = 0;
             holes = null; externalReals = null;
             sourceStage = stages ? fresh() : null;
-            term = functionValue(entry, env, entry.params.length == 0);
+            term = functionValue(entry, env, entry.params.length == 0, true);
         }
         if (entry.params.length) return scoped(term);
         if (errorOnly) {

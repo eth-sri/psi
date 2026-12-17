@@ -608,7 +608,7 @@ private final class SourceWriter {
         auto tuple=cast(TupleExp)e;
         if(vector || tuple) if(auto t=e.type.isTupleTy) {
             auto fields=vector?vector.e:tuple.e;
-            if(!fields.length || fields.length!=t.length) return null;
+            if(fields.length!=t.length || !fields.length && !vector) return null;
             string[] items;
             foreach(i,x;fields) {
                 auto v=atomic(x,env);
@@ -635,9 +635,27 @@ private final class SourceWriter {
         if(auto u=cast(UNotExp)e) if(auto v=atomic(u.e,env)) return "Value.not " ~ paren(v);
         return null;
     }
+    // Evaluate the argument before sampling the returned row. This
+    // places partial argument computations outside the sample and keeps
+    // the whole row shared by every use in the continuation.
+    string readProducer(Expression e, Locals env, Expression answer, Then next) {
+        auto c=cast(CallExp)e;
+        if(!c || c.isSquare || !cast(VectorTy)c.type || !rowElement(c.type) || isPreludeCall(c)) return null;
+        auto id=cast(Identifier)c.e;
+        auto fd=id && id.meaning ? cast(FunctionDef)id.meaning.canonicalSource : null;
+        if(!fd || fd.isSquare || !fd.body_ || !fd.params.length || !cast(VectorTy)fd.ret || fd.ret.isTupleTy)
+            return null;
+        auto callee=functionName(fd,c);
+        return argument(c.arg,fd.ftype.dom,env,answer,(v){
+            auto row=fresh();
+            return sequence("assign " ~ paren(v) ~ " " ~ callee,row,next("some " ~ row),answer);
+        });
+    }
+
     string read(Expression e, Locals env, Expression answer, Then next) {
         if(auto v=atomic(e,env)) return next(v);
         if(auto o=cast(OpenExp)e) return openValue(o,env,answer,next);
+        if(auto call=readProducer(e,env,answer,next)) return call;
         auto x=fresh();
         if(auto v=value(e,env))
             return "assign " ~ paren(v) ~ " fun " ~ x ~ " =>\n" ~ next("some " ~ x);
@@ -1215,6 +1233,19 @@ private final class SourceWriter {
                 if(a.type is ℤt() && (from is ℚt() || from is ℝ()))
                     return read(a.e,env,resultType,(v)=>"integerOfReal " ~ paren(castValue(v,from,ℝ())));
             }
+            if(auto target=cast(VectorTy)shape(a.type)) if(!target.isTupleTy && rowElement(resultType) &&
+                checked && a.annotationType==TypeAnnotationType.coercion) {
+                // A runtime dimension must match the operand's actual length.
+                // Widen the elements only after this check has succeeded.
+                unions=true;
+                auto size=witnessValue(target.num,env);
+                return argument(a.e,arrayTy(target.next),env,resultType,(v) {
+                    auto row=fresh();
+                    auto test="eqZ (toInt (rowLength " ~ row ~ ")) (toInt " ~ paren(size) ~ ")";
+                    return "let " ~ row ~ " : Option " ~ carrier(target) ~ " := " ~ v ~ "\n" ~
+                        "check " ~ paren(test) ~ " <|\n" ~ point(widenValue(row,target,resultType));
+                });
+            }
             if(auto src=rowElement(a.e.type)) if(auto target=cast(VectorTy)a.type) {
                 if(target.isTupleTy) {
                     bool checkLength=a.annotationType==TypeAnnotationType.coercion;
@@ -1296,6 +1327,7 @@ private final class SourceWriter {
             }
         }
         if(auto c=cast(CallExp)e) {
+            if(rowElement(resultType)) if(auto call=readProducer(c,env,resultType,&point)) return call;
             if(auto v=cast(VectorTy)resultType) if(auto t=v.isTupleTy)
                 if(auto init=fixedVector(c,v,t,env,resultType)) return init;
             if(auto v=cast(VectorTy)resultType) if(!v.isTupleTy)
@@ -1490,8 +1522,20 @@ private final class SourceWriter {
         if(auto u=cast(UNotExp)e) return read(u.e,env,resultType,(x)=>point("Value.not " ~ paren(x)));
         if(auto i=cast(IteExp)e) {
             if(!i.then || !i.othw || i.then.s.length!=1 || i.othw.s.length!=1) throw unsupported(i);
-            return read(i.cond,env,resultType,(p)=>branch(p,program(i.then.s[0],env,resultType),
-                                                            program(i.othw.s[0],env,resultType)));
+            // A choice of rows evaluates only the selected arm. Consume
+            // its result once before extracting or forwarding the entries.
+            bool rows=cast(VectorTy)resultType && rowElement(resultType);
+            string arm(Expression e) {
+                if(rows && cast(CatExp)e && rowElement(e.type))
+                    return read(e,env,resultType,(v)=>point(widenValue(v,e.type,resultType)));
+                return program(e,env,resultType);
+            }
+            auto selected=read(i.cond,env,resultType,(p)=>branch(p,arm(i.then.s[0]),arm(i.othw.s[0])));
+            if(rows) {
+                auto row=fresh();
+                return sequence(selected,row,point("some " ~ row),resultType);
+            }
+            return selected;
         }
         throw unsupported(e);
     }
@@ -2043,6 +2087,10 @@ private final class SourceWriter {
         // In a runtime range the integer index precedes the carried
         // variables in the product. Keep even a singleton suffix packed.
         bool indexed=index && !count;
+        // Returning a vector built from a carried row uses the same
+        // recursive range even when both endpoints are literals.
+        if(index && rowRange && cast(VectorTy)resultType)
+            foreach(t;types) if(cast(ArrayTy)t) indexed=true;
         auto single=types.length==1 && !staged && !indexed;
         auto state=single ? types[0] : tupleTy(types);
         string pack(string[] values) {
@@ -2425,6 +2473,9 @@ private final class SourceWriter {
         if(!body) body=queryScope(seq,initial,updating(fd) ? methodResultType(fd) : fd.ret,&finish);
         bool rec=callsSelf.get(fd,false);
         recursive|=rec;
+        // A recursive row producer can be translated using finite stages.
+        // Keep the full fixed point here and prove any use of a rank.
+        if(rec && !checked && cast(VectorTy)fd.ret && rowElement(fd.ret)) callbacks[fd]=true;
         if(auto back=fd in backEdges) {
             callbacks[fd]=true;
             body="let " ~ *back ~ " := self\n" ~ body;

@@ -19,7 +19,7 @@ mixin template QVectors() {
     private string[string] sizedVectors;
 
     private string sizedVector(Expression e, Env env, string delegate(string,Env) use) {
-        import ast.expression : CompoundExp, IteExp, LetExp, withoutIdentityAnnotations;
+        import ast.expression : CompoundExp, IteExp, LetExp, TypeAnnotationExp, TypeAnnotationType, withoutIdentityAnnotations;
         e = withoutIdentityAnnotations(e);
         if (auto let = cast(LetExp)e)
             if (auto rhs = let.isForward(true)) return sizedVector(rhs, env, use);
@@ -30,6 +30,22 @@ mixin template QVectors() {
         auto call = cast(CallExp)e;
         auto vec = cast(VectorTy)e.type;
         if (!vec || tupleFields(vec, env)) return null;
+        // A cast refines the actual length, it never constructs extra
+        // entries. Keep the operand's row until after checking its length.
+        if (auto castTo = cast(TypeAnnotationExp)e)
+            if (cast(VectorTy)castTo.e.type || cast(ArrayTy)castTo.e.type) {
+                auto storage = arrayTy(vec.next);
+                string checkedRow(string row, Env after) {
+                    auto body = use(row,after);
+                    if (castTo.annotationType != TypeAnnotationType.coercion) return body;
+                    auto ok = arrayLength(row) ~ "=" ~ dimension(vec.num,after);
+                    return "(if " ~ ok ~ " then " ~ body ~ " else " ~ fault(answerType) ~ ")";
+                }
+                if (!hasReceiverCall(castTo.e))
+                    return bindAs(castTo.e,storage,env,(string row) => checkedRow(row,env));
+                return stateValue(castTo.e,env,(string v, Env after) =>
+                    checkedRow(coerceValue(v,castTo.e.type,storage,after),after));
+            }
         if (projectedType(e,env) !is e.type) return stateValue(e,env,use);
         if (auto comp = cast(VectorForExp)e) return arrayComprehension(comp, env, use);
         if (auto branch = cast(IteExp)e) {
@@ -326,7 +342,7 @@ mixin template QVectors() {
                 enforce(!recursive[nativeSelf], "a first-class recursive slice consumer requires its native vector ABI");
                 fn = "λ(" ~ packed ~ ":" ~ domain ~ ")." ~ body;
                 if (recursive[self]) {
-                    if (!sourceStage && sliceConsumers[fd].decreasing) {
+                    if (!sourceStage && sliceConsumers[fd].decreasing && !(arrayResult && tagged)) {
                         auto argument = fresh();
                         auto type = "(" ~ domain ~ "→" ~ kernelType(result) ~ ")";
                         auto rank = argAt(argument, 0, count);
