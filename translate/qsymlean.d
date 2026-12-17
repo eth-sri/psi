@@ -101,6 +101,9 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
                     else points~=atom.factor ~ value;
                 }
                 shown=points.join("+");
+                import qsym.product : factoredProduct;
+                if (law.coordinates.length >= 16) if (auto compact=factoredProduct(arena,result,checked,normalize,fd.retNames,pmf,cdf))
+                    if(compact.length < shown.length) shown=compact;
             } else shown=pmf||cdf ? report.pointView(axis,cdf) : report.measure(axis,true);
             enforce(shown.length,cdf?"no cumulative distribution available":
                 "--pmf requires a discrete distribution with known point masses");
