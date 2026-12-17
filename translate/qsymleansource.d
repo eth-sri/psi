@@ -1780,13 +1780,25 @@ private final class SourceWriter {
     // A prior analysis pass can have weakened an unmodified value's
     // dependent type at loop entry. The zero-visit edge and a replay
     // to a query see the same value under the new declaration.
-    Locals loopEntry(CompoundExp block,Locals env) {
+    Locals loopEntry(CompoundExp block,Locals env,out string prefix) {
         auto entry=env.dup;
         import ast.scope_ : BlockScope;
         foreach(_,d;block.blscope_.rnsymtab) if(!lookup(d,env))
             foreach(prev;d.mergedFrom) if(auto bs=cast(BlockScope)prev.scope_)
                 if(bs.isLoopEntry && bs.supersededIteration && bs.parent is block.blscope_.parent && prev.splitFrom)
-                    if(auto v=lookup(prev.splitFrom,env)) entry[d]=v;
+                    if(auto v=lookup(prev.splitFrom,env)) {
+                        auto from=typeForDecl(prev.splitFrom), target=cast(UnionTy)typeForDecl(d);
+                        if(target && !cast(UnionTy)from) {
+                            // Save the original indices outside the loop. Inside
+                            // it an update may already have changed their values.
+                            auto name=fresh();
+                            prefix~=packValue(from,target,env,null,
+                                (ty,_,k)=>k(widenValue("some " ~ v,from,ty)),
+                                (packed)=>"assign " ~ paren(packed) ~ " fun " ~ name ~ " =>\n");
+                            entry[d]=name;
+                        } else entry[d]=v;
+                        break;
+                    }
         return entry;
     }
 
@@ -1797,7 +1809,8 @@ private final class SourceWriter {
                      Expression condition,string count,Declaration index=null,string rowRange=null,bool longRepeat=false) {
         if(!block.blscope_) throw unsupported(block);
         recursive=true;
-        auto before=loopEntry(block,env), after=before.dup;
+        string prefix;
+        auto before=loopEntry(block,env,prefix), after=before.dup;
         Declaration[] exits;
         Expression[] types;
         string[] names, initial;
@@ -1863,7 +1876,7 @@ private final class SourceWriter {
         insideStep=outer;
         if(nested) {
             auto step=branch("Value.not (nonzeroZ (toInt (some " ~ remaining ~ ")))",next(after),body);
-            return "assign " ~ paren(pack(initial)) ~ " <|\nrecursiveAt fun " ~ resume ~ " " ~ param ~
+            return prefix ~ "assign " ~ paren(pack(initial)) ~ " <|\nrecursiveAt fun " ~ resume ~ " " ~ param ~
                 " =>\n  " ~ indent(unpack ~ step);
         }
         string head;
@@ -1879,7 +1892,7 @@ private final class SourceWriter {
             auto op=staged?"forRows " ~ rowRange:indexed?"forUntil " ~ rowRange:"forRange " ~ count;
             head=op ~ " (fun " ~ before[index] ~ " " ~ param;
         } else head="repeatLoop " ~ count ~ " (fun " ~ param;
-        return "assign " ~ paren(pack(initial)) ~ " fun initial =>\n" ~
+        return prefix ~ "assign " ~ paren(pack(initial)) ~ " fun initial =>\n" ~
             head ~ " again =>\n    " ~ indent(indent(unpack ~ body)) ~ ")\n  initial (fun " ~ name ~
             " =>\n    " ~ indent(indent(unpack ~ next(after))) ~ ")";
     }
@@ -2015,7 +2028,11 @@ private final class SourceWriter {
                 if(auto block=cast(CompoundExp)e) scan(block.s,&prefix);
                 if(auto r=cast(RepeatExp)e) if(auto lit=cast(LiteralExp)r.num)
                     if(auto n=lit.asIntegerConstant()) if(n.get()==1)
-                        scan(r.bdy.s,(Finish visit)=>prefix((Locals env)=>visit(loopEntry(r.bdy,env))));
+                        scan(r.bdy.s,(Finish visit)=>prefix((Locals env){
+                            string setup;
+                            auto live=loopEntry(r.bdy,env,setup);
+                            return setup ~ visit(live);
+                        }));
                 Expression rhs;
                 if(auto d=cast(DefineExp)e) rhs=d.e2;
                 else if(auto a=cast(AssignExp)e) rhs=a.e2;

@@ -215,6 +215,14 @@ mixin template LeanUnions() {
     }
 
     string packedArgument(Expression e, UnionTy target, Locals env, Expression answer, Then next) {
+        return packValue(e.type,target,env,statedType(e),
+            (payload,bound,k)=>memberArgument(e,payload,bound,env,answer,k),next);
+    }
+
+    // The same witnesses are required at an implicit weakening (e.g.
+    // loop entry) as at an explicit argument or return boundary.
+    string packValue(Expression from, UnionTy target, Locals env, Expression stated,
+                     string delegate(Expression,Id[],Then) produce, Then next) {
         unions=true;
         Expression member=target;
         string[] indices;
@@ -224,14 +232,14 @@ mixin template LeanUnions() {
             auto ty=cast(UnionTy)payload;
             if(!ty || isNumericTy(u.dom)!=NumericType.ℕt) throw unsupported(u);
             UnionTy relabeled;
-            auto w=unionWitness(e.type,u,relabeled,null,statedType(e));
-            if(!w) throw unsupported(e);
+            auto w=unionWitness(from,u,relabeled,null,stated);
+            if(!w) throw unsupported(from);
             indices~=witnessValue(w,env);
             member=relabeled.cod.substitute(relabeled.name,w);
             bound~=ty.name;
             payload=ty.cod;
         }
-        return memberArgument(e,payload,bound,env,answer,(string v) {
+        return produce(payload,bound,(string v) {
             foreach_reverse(w;indices) v="packMember " ~ paren(w) ~ " " ~ paren(v);
             return next(v);
         });
