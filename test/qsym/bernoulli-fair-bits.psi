@@ -1,0 +1,4 @@
+def draw(n:ℕ) ⇒ if n=0 then 0 else 2·draw(n-1)+flip(1/2);
+def main(n:ℕ) ⇒ draw(n); // expected: ∑(k:ℕ). [k<2^n]·(1/2)^n·δ(k)[r]
+// qsym expectation: 1/2·(2^n-1)
+// qsym pmf: [r∈ℕ∧r<2^n]·(1/2)^n

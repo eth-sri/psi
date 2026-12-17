@@ -1,0 +1,2 @@
+def draw(n:ℕ) ⇒ if n=0 then 0 else draw(n-1)+flip(1/3);
+def main(n:ℕ) ⇒ draw(n); // expected: ∑(k:ℕ). [k≤n]·choose(n,k)·(1/3)^k·(2/3)^(n-k)·δ(k)[r]

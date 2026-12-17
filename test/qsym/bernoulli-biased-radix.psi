@@ -1,0 +1,2 @@
+def grow(n:ℕ) ⇒ if n=0 then 5 else 3·grow(n-1)+4·flip(2/5);
+def main(n:ℕ) ⇒ grow(n); // expected: ∑(k:ℕ). [k<2^n]·(2/5)^popcount(k)·(3/5)^(n-popcount(k))·δ(5·3^n+4·radix(3,n,k))[r]

@@ -1,0 +1,4 @@
+def grow(n:ℕ,p:ℝ) ⇒ if n=0 then 5 else 3·grow(n-1,p)+4·flip(p);
+def main(n:ℕ,p:ℝ) ⇒ grow(n,p); // expected: [n=0∨(0≤p∧p≤1)]·∑(k:ℕ). [k<2^n]·p^popcount(k)·(1-p)^(n-popcount(k))·δ(5·3^n+4·radix(3,n,k))[r]
+// qsym raw-error: [0<n∧(p<0∨1<p)]
+// qsym expectation: if n=0∨(0≤p∧p≤1) then 5·3^n+4·p·(3^n-1)/2 else ⊥
