@@ -4,4 +4,4 @@ def main(){
     if 2*x+y<1 { y+=2; }
     return x-2*y; // expected: (-1/6·erf(-r·(1/4)+1/4·min(2,max(-1,r·(1/5)+2/5))-1/2)+1/6·erf(-r·(1/4)))·λ[r]+(-1/6·erf(-r·(1/4)-7/4)+1/6·erf(-r·(1/4)+1/4·min(2,max(-1,r·(1/5)+6/5))-3/2))·λ[r]
 }
-// qsym expectation: -4/3·erf(-2)-2/3·erf(1)-7/2+sqrt(π)⁻¹·(2/3)·exp(-4)-sqrt(π)⁻¹·(2/3)·exp(-1)
+// qsym expectation: 2/3·erf(-1)+4/3·erf(2)-7/2+sqrt(π)⁻¹·(2/3)·exp(-4)-sqrt(π)⁻¹·(2/3)·exp(-1)
