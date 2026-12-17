@@ -121,6 +121,18 @@ private final class SourceWriter {
     }
     string fresh() { return text("draw",++serial); }
 
+    // An open witness can still project the previous row after its owner
+    // has been reassigned. A second binder of the same name would capture
+    // that projection, including reads through another alias of the row.
+    string bindingName(string name, Locals env) {
+        import std.string : indexOf;
+        auto binder=local(name);
+        foreach(term;env)
+            if(term!=binder && term.indexOf(binder)>=0)
+                return local(name,text("updated",++serial));
+        return binder;
+    }
+
     // Use products up to the last run of equal carriers. The remaining
     // fields form one finite function, just like a fixed vector.
     size_t suffixStart(ITupleTy t) {
@@ -432,7 +444,14 @@ private final class SourceWriter {
             return "some " ~ name;
         }
         if (auto id=cast(Identifier)e) {
-            if(auto name=lookup(id.meaning,env)) return "some " ~ name;
+            if(auto name=lookup(id.meaning,env)) {
+                for(auto d=id.meaning;d;d=d.splitFrom)
+                    if(auto read=d in rowIndices) {
+                        *read=true;
+                        return "naturalPosition (some " ~ name ~ ")";
+                    }
+                return "some " ~ name;
+            }
             // Only an initializer made available by the checker may be
             // read outside the local environment. Preserve global names.
             if(auto init=id.getInitializer()) {
@@ -1211,6 +1230,15 @@ private final class SourceWriter {
         if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
         if(auto i=cast(IndexExp)e) {
             auto fields=aliasesRow(i.e)?null:shape(i.e.type).isTupleTy;
+            // A half-open traversal reads the same row whose length bounded
+            // the counter. A new declaration after a write does not match.
+            if(!fields && !checked && rowElement(i.e.type))
+                if(auto xs=cast(Identifier)i.e) if(auto pos=cast(Identifier)i.a)
+                    if(xs.meaning && rowBounds.get(pos.meaning,null) is xs.meaning && pos.type is ℕt()) {
+                        unions=true;
+                        return read(i.e,env,resultType,(row)=>read(i.a,env,resultType,(index)=>
+                            point("lookupRow " ~ paren(row) ~ " " ~ paren(index))));
+                    }
             if(!fields && checked && (cast(VectorTy)i.e.type || cast(ArrayTy)i.e.type)) {
                 unions=true;
                 auto signed=i.a.type is ℤt();
@@ -1469,6 +1497,7 @@ private final class SourceWriter {
         auto position=fieldIndex(index);
         if(!old) throw unsupported(index);
         auto inner=env.dup;
+        // An element write preserves the length of this row.
         auto name=local(id.name);
         inner[dest]=name;
         string update(string cell,Expression type,Then store) {
@@ -1538,7 +1567,7 @@ private final class SourceWriter {
             auto d=id.meaning;
             foreach(change;changes)
                 if(d is change.previous || d.isSplitFrom(change.previous)) d=change.new_;
-            auto name=local(id.name);
+            auto name=bindingName(id.name,env);
             env[d]=name;
             return "assign " ~ paren(value) ~ " fun " ~ name ~ " =>\n" ~ next(env);
         }
@@ -1799,7 +1828,7 @@ private final class SourceWriter {
             }
             if(a) rhs=assignmentValue(a);
             auto inner=env.dup;
-            auto name=local(lhs.name);
+            auto name=bindingName(lhs.name,env);
             auto d=lhs.meaning;
             if(a) foreach(change;a.replacements)
                 if(d is change.previous || d.isSplitFrom(change.previous)) d=change.new_;
@@ -1882,6 +1911,8 @@ private final class SourceWriter {
     // Only updated locals travel around the back edge. Values read from the
     // enclosing scope remain captures, so repeated reads share a single draw.
     bool insideStep;
+    bool[Declaration] rowIndices;
+    Declaration[Declaration] rowBounds;
     string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
                      Expression condition,string count,Declaration index=null,string rowRange=null,bool longRepeat=false) {
         if(!block.blscope_) throw unsupported(block);
@@ -1935,6 +1966,11 @@ private final class SourceWriter {
         auto param=paren(name ~ " : " ~ carrier(state));
         auto unpack=names.length>1 || staged || indexed && names.length ? unpackFields(state,name,names):null;
         if(index) before[index]=local(index.getName);
+        // A runtime loop carries a signed counter. Project its natural
+        // value at reads, just as in a comprehension over a runtime range.
+        bool project=(staged || indexed) && isNumericTy(typeForDecl(index))==NumericType.ℕt;
+        if(project) rowIndices[index]=false;
+        scope(exit) if(project) rowIndices.remove(index);
         auto outer=insideStep;
         insideStep=true;
         auto body=statements(block.s,before,resultType,(Locals live){
@@ -1964,9 +2000,10 @@ private final class SourceWriter {
             if(!cond) cond=program(condition,before,Bool());
             head=op ~ " (fun " ~ param ~ " =>\n    " ~ indent(indent(unpack ~ cond)) ~ ")\n  (fun " ~ name;
         } else if(index) {
-            if(staged) unions=true;
+            if(staged || (project && rowIndices[index])) unions=true;
             else if(!indexed) ranges=true;
             auto op=staged?"forRows " ~ rowRange:indexed?"forUntil " ~ rowRange:"forRange " ~ count;
+            if(staged || indexed) op~=" " ~ (project && rowIndices[index]?"id":rangeIndex(typeForDecl(index)));
             head=op ~ " (fun " ~ before[index] ~ " " ~ param;
         } else head="repeatLoop " ~ count ~ " (fun " ~ param;
         return prefix ~ "assign " ~ paren(pack(initial)) ~ " fun initial =>\n" ~
@@ -2012,8 +2049,12 @@ private final class SourceWriter {
         string rowRange;
         if(!r.step && !r.leftExclusive && r.rightExclusive) {
             auto lo=atomic(r.left,env), hi=atomic(r.right,env);
+            // Field reads such as xs.length are pure computed endpoints.
+            // Preserve the checked expression and compute it outside the step.
+            if(!lo) lo=value(r.left,env);
+            if(!hi) hi=value(r.right,env);
             if(lo && hi) rowRange=paren(castValue(lo,r.left.type,ℤt())) ~ " "
-                ~ paren(castValue(hi,r.right.type,ℤt())) ~ " " ~ index;
+                ~ paren(castValue(hi,r.right.type,ℤt()));
         }
         // Long half-open literal ranges, like ranges with a runtime
         // endpoint, use a recursive counter and packed loop state.
@@ -2022,6 +2063,11 @@ private final class SourceWriter {
             if(lo && hi && hi.get()-lo.get()>10) runtime=true;
         }
         if(runtime && !rowRange) throw unsupported(f);
+        if(runtime && !checked) if(auto hi=cast(FieldExp)r.right)
+            if(hi.f.name=="length" && !hi.f.meaning) if(auto xs=cast(Identifier)hi.e)
+                if(auto lo=r.left.asIntegerConstant(true)) if(lo.get()>=0)
+                    rowBounds[f.loopVar]=xs.meaning;
+        scope(exit) rowBounds.remove(f.loopVar);
         return iteration(f.bdy,env,resultType,next,null,runtime?null:bounds ~ " " ~ index,f.loopVar,rowRange);
     }
 
