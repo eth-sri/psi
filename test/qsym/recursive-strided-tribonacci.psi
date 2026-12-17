@@ -1,0 +1,4 @@
+// Add the odd terms of a linear recurrence to a geometric running cost.
+def trib(n:ℕ) ⇒ if n≤2 then n else trib(n-1)+trib(n-2)+trib(n-3);
+def cost(n:ℕ) ⇒ if n=0 then 0 else 2·cost(n-1)+trib(2·n+1);
+def main(n:ℕ) ⇒ cost(n); // expected: δ(get(((((2,0,0,1),(0,0,0,1),(0,1,1,1),(0,1,2,2))^n)@(0,1,2,3)),0))[r]
