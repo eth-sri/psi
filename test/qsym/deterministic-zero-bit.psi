@@ -1,0 +1,2 @@
+def grow(n:ℕ) ⇒ if n=0 then 5 else 3·grow(n-1)+4·flip(0);
+def main(n:ℕ) ⇒ grow(n); // expected: δ(5·3^n)[r]

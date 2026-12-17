@@ -1,0 +1,2 @@
+def draw(n:ℕ) ⇒ if n=0 then 0 else draw(n-1)+flip(1);
+def main(n:ℕ) ⇒ draw(n); // expected: δ(n)[r]
