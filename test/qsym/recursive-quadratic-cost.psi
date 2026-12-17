@@ -1,0 +1,3 @@
+// The polynomial and the exponential agree at zero, so no floor is needed.
+def cost(n:ℕ) ⇒ if n=0 then 0 else 2·cost(n-1)+n·n;
+def main(n:ℕ) ⇒ cost(n); // expected: δ(6·2^n sub (n^2+4·n+6))[r]
