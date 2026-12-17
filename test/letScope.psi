@@ -1,0 +1,6 @@
+// Both branches can bind y. Repeated uses see the same sample.
+def main(){
+	x:=flip(1/2);
+	v:=if x then (let y:=flip(1/2) in y+y) else (let y:=flip(1/2) in 4+y+y);
+	return (x,v); // expected: 1/4·δ(0)[x]·δ(4)[v]+1/4·δ(0)[x]·δ(6)[v]+1/4·δ(1)[x]·δ(0)[v]+1/4·δ(1)[x]·δ(2)[v]
+}

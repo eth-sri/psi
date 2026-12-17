@@ -585,6 +585,7 @@ private final class SourceWriter {
         if(auto a=cast(TypeAnnotationExp)e)
             if(isNumericTy(a.e.type) && isNumericTy(a.e.type)<=isNumericTy(a.type))
                 if(auto v=atomic(a.e,env)) return widenValue(v,a.e.type,a.type);
+        if(auto u=cast(UPlusExp)e) return atomic(u.e,env);
         if(auto u=cast(UMinusExp)e) if(auto v=atomic(u.e,env)) return negative(u,v);
         if(auto u=cast(UBitNotExp)e) if(auto v=atomic(u.e,env)) return complement(u,v);
         if(auto b=cast(ABinaryExp)e) {
@@ -1200,6 +1201,10 @@ private final class SourceWriter {
                 return argument(e,resultType,env,resultType,(v)=>point(v));
             return read(e,env,resultType,(v)=>point(widenValue(v,e.type,resultType)));
         }
+        // An explicit let has a lexical scope. A draw in the prefix is
+        // sampled once, and only the body sees the new bindings.
+        if(auto l=cast(LetExp)e)
+            return statements(l.s.s,env.dup,resultType,(inner)=>program(l.e,inner,resultType,true));
         if(cast(SliceExp)e) if(auto xs=value(e,env)) return point(xs);
         if(auto v=cast(VectorForExp)e) return comprehension(v,env,resultType);
         if(auto t=cast(TupleExp)e) return literal(t,t.e,env);
@@ -1419,6 +1424,7 @@ private final class SourceWriter {
                 }
                 return ret;
             }));
+        if(auto u=cast(UPlusExp)e) return read(u.e,env,resultType,&point);
         if(auto u=cast(UMinusExp)e) return read(u.e,env,resultType,(x)=>point(negative(u,x)));
         if(auto u=cast(UBitNotExp)e) return read(u.e,env,resultType,(x)=>point(complement(u,x)));
         if(auto u=cast(UNotExp)e) return read(u.e,env,resultType,(x)=>point("Value.not " ~ paren(x)));
