@@ -15,7 +15,7 @@ struct Source {
     string declarations;
     string run;
     string[] rankProofs;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
@@ -70,7 +70,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -84,7 +84,7 @@ private final class SourceWriter {
     import qsymleanliteral : LeanLiterals;
     mixin LeanLiterals!();
 
-    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection;
+    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions;
     bool slices;
     string[] helpers;
     string[] rankProofs;
@@ -1045,23 +1045,74 @@ private final class SourceWriter {
         }));
     }
 
-    string comprehension(VectorForExp v,Locals env,Expression answer) {
+    string interval(ForRange r,scope string delegate(Expression) bound) {
+        auto result="range " ~ bound(r.left) ~ " " ~ bound(r.right);
+        if(r.step) result~=" (step := " ~ bound(r.step) ~ ")";
+        if(r.leftExclusive) result~=" (leftOpen := true)";
+        if(!r.rightExclusive) result~=" (rightOpen := false)";
+        return paren(result);
+    }
+
+    string rangeIndex(Expression ty) {
+        switch(isNumericTy(ty)) {
+            case NumericType.Bool: return "(fun i => decide (i ≠ 0))";
+            case NumericType.ℕt: return "Int.toNat";
+            case NumericType.ℤt: return "id";
+            default: throw unsupported(ty);
+        }
+    }
+
+    // The element function captures the environment before iteration.
+    // A runtime vector can feed a local binding directly, including the
+    // case where a zero stride faults before the continuation is entered.
+    string comprehension(VectorForExp v,Locals env,Expression answer,string target=null,string rest=null) {
         auto fd=v.fd;
-        auto r=v.fe.aggr.isRange;
-        if(!fd || fd.params.length!=1 || !r || r.step || r.leftExclusive ||
-           !r.rightExclusive || !rowElement(answer) || checked) throw unsupported(v);
+        if(!fd || fd.params.length!=1) throw unsupported(v);
         auto index=fd.params[0].vtype;
-        if(index !is ℕt() && index !is ℤt()) throw unsupported(v);
-        unions=true;
-        auto body=functionBody(fd,env,true);
+        auto body=paren(functionBody(fd,env,true));
         functions.remove(fd);
+        auto r=v.fe.aggr.isRange;
+        auto c=v.fe.aggr.isContainer;
+        auto suffix=checked?"Checked":"";
+        if(v.type.isTupleTy) {
+            fixedComprehensions=true;
+            string collect(string entries) {
+                return "collectFields" ~ suffix ~ " " ~ paren(entries) ~ " " ~ body;
+            }
+            if(r) return collect("rangeEntries " ~ interval(r,&constant) ~ " " ~ rangeIndex(index));
+            if(!c || !c.e.type.isTupleTy) throw unsupported(v);
+            // A mixed tuple supplies one common carrier to the element function.
+            auto input=vectorTy(index,c.e.type.isTupleTy.length);
+            return read(c.e,env,answer,(xs)=>
+                collect("vectorEntries " ~ paren(widenValue(xs,c.e.type,input))));
+        }
+        if(!rowElement(v.type)) throw unsupported(v);
+        unions=true;
+        string result(string run) {
+            if(target) return sequence(run,target,rest,answer);
+            auto row=fresh();
+            return sequence(run,row,point("some " ~ row),answer);
+        }
+        if(c && rowElement(c.e.type))
+            return read(c.e,env,answer,(xs)=>result("collectRow" ~ suffix ~
+                " (rowLength " ~ paren(xs) ~ ") (lookupRow " ~ paren(xs) ~ ") " ~ body));
+        if(!r || r.step && (!checked || r.leftExclusive || !r.rightExclusive)) throw unsupported(v);
+        auto project=index is ℕt()?"naturalPosition":index is ℤt()?"integerPosition":
+            index is Bool()?"nonzeroZ":null;
+        if(!project) throw unsupported(v);
         return read(r.left,env,answer,(lower)=>read(r.right,env,answer,(upper){
             auto lo=widenValue(lower,r.left.type,ℤt());
             auto hi=widenValue(upper,r.right.type,ℤt());
-            auto project=index is ℕt()?"naturalPosition":"integerPosition";
-            auto run="collectRange " ~ paren(lo) ~ " " ~ paren(hi) ~ " " ~ project ~ " " ~ paren(body);
-            auto row=fresh();
-            return sequence(run,row,point("some " ~ row),answer);
+            if(r.leftExclusive) lo="addZ " ~ paren(lo) ~ " (some 1)";
+            if(!r.rightExclusive) hi="addZ " ~ paren(hi) ~ " (some 1)";
+            if(r.step) return read(r.step,env,answer,(stride) {
+                auto step=widenValue(stride,r.step.type,ℤt());
+                auto row=target?target:fresh();
+                auto use=target?rest:point("some " ~ row);
+                return "collectStride " ~ paren(lo) ~ " " ~ paren(hi) ~ " " ~ paren(step) ~ " " ~
+                    project ~ " " ~ body ~ " fun " ~ row ~ " =>\n" ~ use;
+            });
+            return result("collectRange" ~ suffix ~ " " ~ paren(lo) ~ " " ~ paren(hi) ~ " " ~ project ~ " " ~ body);
         }));
     }
 
@@ -1786,6 +1837,7 @@ private final class SourceWriter {
                     if(auto c=cast(CallExp)rhs)
                         if(auto init=fixedVector(c,fixed,t,env,resultType)) return sequence(init,name,rest,resultType);
                 auto item=withoutIdentityAnnotations(withoutForwarding(rhs));
+                if(auto comp=cast(VectorForExp)item) return comprehension(comp,env,resultType,name,rest);
                 if(auto row=rowConstructor(item,vec.next,env,resultType,(v)=>
                     "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest)) return row;
                 if(auto c=cast(CallExp)item)
@@ -1949,17 +2001,8 @@ private final class SourceWriter {
             }
             return constant(e);
         }
-        auto interval="range " ~ bound(r.left) ~ " " ~ bound(r.right);
-        if(r.step) interval~=" (step := " ~ bound(r.step) ~ ")";
-        if(r.leftExclusive) interval~=" (leftOpen := true)";
-        if(!r.rightExclusive) interval~=" (rightOpen := false)";
-        string index;
-        switch(isNumericTy(typeForDecl(f.loopVar))) {
-            case NumericType.Bool: index="(fun i => decide (i ≠ 0))"; break;
-            case NumericType.ℕt: index="Int.toNat"; break;
-            case NumericType.ℤt: index="id"; break;
-            default: throw unsupported(f);
-        }
+        auto bounds=interval(r,&bound);
+        auto index=rangeIndex(typeForDecl(f.loopVar));
         string rowRange;
         if(!r.step && !r.leftExclusive && r.rightExclusive) {
             auto lo=atomic(r.left,env), hi=atomic(r.right,env);
@@ -1973,7 +2016,7 @@ private final class SourceWriter {
             if(lo && hi && hi.get()-lo.get()>10) runtime=true;
         }
         if(runtime && !rowRange) throw unsupported(f);
-        return iteration(f.bdy,env,resultType,next,null,runtime?null:paren(interval) ~ " " ~ index,f.loopVar,rowRange);
+        return iteration(f.bdy,env,resultType,next,null,runtime?null:bounds ~ " " ~ index,f.loopVar,rowRange);
     }
 
     string loop(WhileExp w,Locals env,Expression resultType,Finish next) {

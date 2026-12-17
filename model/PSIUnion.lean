@@ -205,21 +205,50 @@ private def rangeSize (lo hi : Option ℤ) : Option ℕ :=
 def naturalPosition (i : Option ℤ) := Functions.floorN.apply (toReal (toRat i))
 def integerPosition (i : Option ℤ) := i
 
-/-- Collect a half-open range in order. The state records the next
-    position and the prefix already filled in. Each visit samples the
-    corresponding element once. -/
-def collectRange [RowChoice α] (lo hi : Option ℤ) (index : Option ℤ → Option ι)
-    (body : ι → Program α) : Program (Row α) :=
-  let size := rangeSize lo hi
+/-- In a dynamic comprehension the next position and the initialized
+prefix form the state. The final visit returns the completed row. -/
+private def collectEntries [RowChoice α] (size : Option ℕ)
+    (step : Option ℕ → (α → Program β) → Program β)
+    (finish : Option (Row α) → Program β) : Program β :=
   let initial := packMember (some 0) (repeatRow size (none : Option α))
   finiteSteps (addN size (some 1)) initial fun next state =>
     let i := some state.1
     let row := unpackMember state
-    let position := addZ lo (toInt (mulN (some 1) i))
     branch (Functions.ltN.apply i size)
-      (sample (assign (index position) body) fun value =>
+      (step i fun value =>
         assign (packMember (addN i (some 1)) (replaceEntry row i (some value))) next)
-      (ret (some row))
+      (finish (some row))
+
+def collectRow [RowChoice α] (size : Option ℕ) (entry : Option ℕ → Option ι)
+    (body : ι → Program α) : Program (Row α) :=
+  collectEntries size (fun i => sample (assign (entry i) body)) ret
+
+def collectRowChecked [RowChoice α] (size : Option ℕ) (entry : Option ℕ → Option ι)
+    (body : ι → Checked α) : Checked (Row α) :=
+  collectEntries size (fun i => sampleChecked (assign (entry i) body)) ok
+
+def collectRange [RowChoice α] (lo hi : Option ℤ) (index : Option ℤ → Option ι)
+    (body : ι → Program α) : Program (Row α) :=
+  collectRow (rangeSize lo hi) (fun i => index (addZ lo (toInt (mulN (some 1) i)))) body
+
+def collectRangeChecked [RowChoice α] (lo hi : Option ℤ) (index : Option ℤ → Option ι)
+    (body : ι → Checked α) : Checked (Row α) :=
+  collectRowChecked (rangeSize lo hi) (fun i => index (addZ lo (toInt (mulN (some 1) i)))) body
+
+/-- Number of visits to a half-open range with a signed stride.
+    The two cases use the distance measured in the direction of travel. -/
+private def strideSize (lo hi step : Option ℤ) : Option ℕ :=
+  let count (distance : Option ℤ) (width : Option ℤ) :=
+    let quotient := divQ (toRat (subZ distance (some 1))) (toRat width)
+    Functions.floorN.apply (Functions.maxR.apply (some ((0 : ℤ) : ℝ)) (toReal quotient))
+  RowChoice.select (Functions.ltZ.apply (some 0) step)
+    (count (addZ (subZ hi lo) step) step) (count (subZ (subZ lo hi) step) (negZ step))
+
+def collectStride [RowChoice α] (lo hi step : Option ℤ) (index : Option ℤ → Option ι)
+    (body : ι → Checked α) (use : Row α → Checked β) : Checked β :=
+  let position := fun i => index (addZ lo (mulZ step (toInt i)))
+  branch (Value.not (nonzeroZ step)) fault
+    (sampleChecked (collectRowChecked (strideSize lo hi step) position body) use)
 
 /-- A half-open range carrying a finite lookup uses the same bounded
     iteration as a comprehension. The counter is the current integer

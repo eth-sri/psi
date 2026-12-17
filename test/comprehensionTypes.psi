@@ -1,0 +1,6 @@
+// A tuple comprehension widens each entry to the type of its parameter.
+def main(){
+	xs:=(flip(1/2),2:ℕ);
+	v:=[a+a for a in xs];
+	return v; // expected: 1/2·δ(0)[v₁]·δ(4)[v₂]+1/2·δ(2)[v₁]·δ(4)[v₂]
+}

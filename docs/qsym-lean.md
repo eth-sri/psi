@@ -156,8 +156,11 @@ finite discrete draws including bounded integer intervals, sharing, branches,
 function calls with explicit arguments, tuples, direct
 Gaussian scores, bounded repeats, [constant integer ranges](../model/PSIRange.lean),
 while loops, recursion, and unions with natural witnesses and vector
-payloads. General dependent types, runtime-dependent ranges and arbitrary
-symbolic recursion lie outside this fragment. Some higher-order, symbolic, array, inspection and observation
+payloads. Comprehensions over [fixed vectors](../model/PSIIterator.lean) and
+[runtime rows](../model/PSIUnion.lean) call the element function once per
+entry in order. Runtime integer ranges support signed strides on half-open
+intervals. General dependent types and arbitrary symbolic recursion lie
+outside this fragment. Some higher-order, symbolic, array, inspection and observation
 constructs still lack a source bridge. An unsupported request fails explicitly.
 `--lean-qsym FILE` exports the older qsym-only certificate and needs separate
 checking. It gives no PSI source theorem.
