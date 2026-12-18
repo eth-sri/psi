@@ -1,0 +1,10 @@
+def accept[n:ℕ](xs:𝔹^n){
+    t:=0;
+    for i in 0..n{
+        t+=if xs[i] then 1 else -1;
+        if t< -2{ return false; }
+    }
+    return t=3;
+}
+def main() ⇒ accept([flip(1/2) for _ in 0..32]); // expected: δ(0)[r]
+// qsym expectation: 0
