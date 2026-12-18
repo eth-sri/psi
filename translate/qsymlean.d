@@ -128,17 +128,25 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.rowSplits) model~="\n" ~ import("model/PSIRowSplit.lean");
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
     if(input.rankProofs.length) source.translationProof="by\n  first\n  | rfl\n" ~ input.rankProofs.join("\n");
-    if(input.countedLoop || input.ranges || input.wideInteger || input.signedPower || input.promotedProjection) {
+    if(input.countedLoop || input.ranges || input.wideInteger || input.signedPower || input.promotedProjection || input.promotedState) {
         // Expose the original typed syntax to the translation proof. The change
         // below checks its identity with the certificate's input DAG.
         import qsym.readable : readableLean;
         auto detail=input.countedLoop || input.ranges ? "loop counters" :
-            input.wideInteger ? "integer literals" : input.promotedProjection ? "widened projections" : "signed powers";
+            input.promotedState ? "integer loop state" : input.wideInteger ? "integer literals" : input.promotedProjection ? "widened projections" : "signed powers";
         source.declarations~="\n/- The unsimplified qsym term, including " ~ detail ~ ". -/\n" ~
             readableLean(arena,result,true).definition;
         auto prove=input.ranges && input.rowSplits ? "unfold source\n  psi_split_range_translation" :
             input.ranges ? "psi_range_translation" :
             input.countedLoop ? "psi_repeat_translation" :
+            input.promotedState ?
+            "conv_rhs => simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,\n" ~
+            "    Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add,\n" ~
+            "    Distribution.GeometricGrid.evalIntMul, Distribution.GeometricGrid.evalIntAdd]\n" ~
+            "  simp only [" ~ (["source"] ~ input.stateHelpers).join(", ") ~ ", forUntilInts, PSI.forUntilPacked, recursiveAt,\n" ~
+            "    sampleChecked, assign, ret, ok, check, branch, sample, fault, Option.some_bind]\n" ~
+            "  simp only [toInt, toReal, toRat, negZ, mulZ, addZ, Function1.apply, Function2.apply, Functions.castNZ,\n" ~
+            "    Option.some_bind, Tensor.consValue, Tensor.nilValue, fields, PSI.fieldValues, Option.map]\n  rfl" :
             input.promotedProjection ?
             "unfold source\n  simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,\n" ~
             "    realOfNat, toInt, toRat, toReal, Functions.castNZ, Functions.castZQ, Functions.castQR,\n" ~

@@ -16,7 +16,8 @@ struct Source {
     string declarations;
     string run;
     string[] rankProofs;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState;
+    string[] stateHelpers;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
@@ -72,7 +73,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,helpers?p.stateHelpers:null);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -88,7 +89,8 @@ private final class SourceWriter {
     import qsymleanrecords : LeanRecords;
     mixin LeanRecords!();
 
-    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets;
+    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState;
+    string[] stateHelpers;
     bool slices;
     string[] helpers;
     string[] rankProofs;
@@ -1151,6 +1153,7 @@ private final class SourceWriter {
                 auto body=functionBody(fd,null,true,outer,state);
                 fn=local(outer.getName,"row");
                 functions[fd]=fn;
+                stateHelpers~=fn;
                 helpers~=fn ~ " : " ~ carrier(state) ~ " → " ~ (checked?"Checked ":"Program ") ~
                     carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
             }
@@ -1235,6 +1238,7 @@ private final class SourceWriter {
             }
             functions[fd]=callee;
             if(callbacks.remove(fd) && fd.params.length) rankHints(fd,callee);
+            stateHelpers~=callee;
             helpers~=definition ~ "\n\n";
         }
         return callee;
@@ -2453,6 +2457,10 @@ private final class SourceWriter {
             // suffix exactly when all carried values are integers.
             bool homogeneous=indexed;
             foreach(t;types) if(t !is ℤt()) homogeneous=false;
+            // A natural initializer is widened before entering the integer
+            // state vector. Expose that packing during Lean conversion.
+            if(homogeneous) foreach(d;entries)
+                if(typeForDecl(d) is ℕt()) promotedState=true;
             auto op=staged?"forRows " ~ rowRange:indexed?
                 (homogeneous?"forUntilInts ":"forUntil ") ~ rowRange:"forRange " ~ count;
             if(staged || indexed) op~=" " ~ projectIndex;
