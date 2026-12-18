@@ -1,0 +1,3 @@
+def main(n:ℕ) ⇒ n div flip(1/2); // expected: 1/2·δ(n)[r]
+
+// qsym raw-error: 1/2

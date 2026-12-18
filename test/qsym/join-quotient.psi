@@ -1,0 +1,4 @@
+def generate(n:ℕ) ⇒ if n=0 then [] coerce _^n else generate(n-1)~[flip(1/2)];
+def main(n:ℕ) ⇒ generate(n)~generate(n div 2); // expected: ∏(i<n+divN(n,2)). (1/2·δ(0)[r[i]]+1/2·δ(1)[r[i]])
+
+// qsym pmf: [r.length=n+divN(n,2)]·(1/2)^(n+divN(n,2))

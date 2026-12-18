@@ -1,0 +1,5 @@
+def main(n:ℕ,m:ℕ){
+    r:=[];
+    for i in 0..(n div (m+1)){ r~=[flip(1/2)]; }
+    return r coerce _^(n div (m+1)); // expected: ∏(i<divN(n,m+1)). (1/2·δ(0)[r[i]]+1/2·δ(1)[r[i]])
+}
