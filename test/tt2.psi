@@ -3,7 +3,7 @@ def main(){
     x=x+1;
     y:=gauss(x,x);
     if y>x { y-=x; }
-    return y; // expected: ([0<y]·(sqrt(π)⁻¹·(1/2)·exp(-1/4·y^2)))·λ[y]+([y≤2]·(sqrt(π)⁻¹·(1/2)·exp(-1/4·(y-2)^2)))·λ[y]
+    return y; // expected: ([0<y]·(sqrt(4·π)⁻¹·exp(-1/4·y^2)))·λ[y]+([y≤2]·(sqrt(4·π)⁻¹·exp(-1/4·(y-2)^2)))·λ[y]
 }
 
 // qsym expectation: 1

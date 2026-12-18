@@ -3,7 +3,7 @@ def main(){
     x := gauss(1,2);
     y := x;
     if 2*x > -2 && x < 4 { y = 3; }
-    return y; // expected: (1/2·erf(1)+1/2·erf(3/2))·δ(3)[y]+([y≤-1∨4≤y]·(sqrt(π)⁻¹·(1/2)·exp(-1/4·(y-1)^2)))·λ[y]
+    return y; // expected: (1/2·erf(1)+1/2·erf(3/2))·δ(3)[y]+([y≤-1∨4≤y]·(sqrt(4·π)⁻¹·exp(-1/4·(y-1)^2)))·λ[y]
 }
 
 // qsym expectation: erf(1)+erf(3/2)+1-sqrt(π)⁻¹·exp(-1)+sqrt(π)⁻¹·exp(-9/4)
