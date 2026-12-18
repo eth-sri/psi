@@ -1,0 +1,5 @@
+// A draw's own survival probability is also uniform.
+def main(){
+    x := gauss(0,1);
+    return expectation(infer(()=>x<=gauss(0,1))); // expected: [0≤r∧r≤1]·λ[r]
+}
