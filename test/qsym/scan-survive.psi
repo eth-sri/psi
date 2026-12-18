@@ -1,0 +1,10 @@
+def generate(n:ℕ) ⇒ if n=0 then [] coerce _^n else generate(n-1)~[flip(1/2)];
+def accept[n:ℕ](xs:𝔹^n){
+    t:=3;
+    for i in 0..n{
+        t+=if xs[i] then 1 else -1;
+        if t<3{ return false; }
+    }
+    return true;
+}
+def main(n:ℕ) ⇒ accept(generate(n)); // expected: (1-choose(n,divN(n,2))/2^n)·δ(0)[r]+choose(n,divN(n,2))/2^n·δ(1)[r]

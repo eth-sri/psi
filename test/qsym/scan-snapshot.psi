@@ -1,0 +1,10 @@
+def sum[n:ℕ](xs:ℕ^n){
+    r:=0;
+    ys:=xs;
+    for x in ys{
+        r+=x;
+        ys[1]=8;
+    }
+    return r;
+}
+def main() ⇒ sum([3,5,9]); // expected: δ(17)[r]

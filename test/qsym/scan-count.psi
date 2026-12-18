@@ -1,0 +1,9 @@
+def generate(n:ℕ) ⇒ if n=0 then [] coerce _^n else generate(n-1)~[flip(1/2)];
+def main(n:ℕ){
+    xs:=generate(n);
+    r:=0;
+    for x in xs{ r+=x; }
+    return r; // expected: ∑(k:ℕ). [k≤n]·choose(n,k)·(1/2)^n·δ(k)[r]
+    // qsym expectation: 1/2·n
+    // qsym pmf: [r∈ℕ∧r≤n]·choose(n,r)·(1/2)^n
+}

@@ -1,0 +1,10 @@
+def generate(n:ℕ) ⇒ if n=0 then [] coerce _^n else generate(n-1)~[flip(1/3)];
+def is_balanced[n:ℕ](xs:𝔹^n){
+    t:=0;
+    for i in 0..n{
+        t+=if xs[i] then -1 else 1;
+        if t<0{ return false; }
+    }
+    return t=0;
+}
+def main(n:ℕ) ⇒ is_balanced(generate(n)); // expected: (1-[2·divN(n,2)=n]·choose(n,divN(n,2))/(divN(n,2)+1)·(2/9)^divN(n,2))·δ(0)[r]+[2·divN(n,2)=n]·choose(n,divN(n,2))/(divN(n,2)+1)·(2/9)^divN(n,2)·δ(1)[r]
