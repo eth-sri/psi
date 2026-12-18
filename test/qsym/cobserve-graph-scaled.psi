@@ -1,0 +1,8 @@
+def main(){
+    x:=flip(1/2);
+    t:=uniform(0,1);
+    observe(t≠1);
+    x+=2*t;
+    cobserve(x,if flip(1/2) then 1 else 3/2);
+    return t; // expected: 1/4·δ(3/4)[t]+1/4·δ(1/2)[t]+1/4·δ(1/4)[t]+1/4·δ(0)[t]
+}

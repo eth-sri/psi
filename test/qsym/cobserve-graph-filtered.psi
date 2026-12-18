@@ -1,0 +1,9 @@
+// The excluded upper endpoint would otherwise contribute to x = 1.
+def main(){
+    x:=flip(1/2);
+    t:=uniform(0,1);
+    observe(t≠1);
+    x+=t;
+    cobserve(x,if flip(1/2) then 1 else 3/2);
+    return x; // expected: 1/2·δ(3/2)[x]+1/2·δ(1)[x]
+}

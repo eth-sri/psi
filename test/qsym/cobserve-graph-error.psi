@@ -1,0 +1,10 @@
+// An assertion in the target sees only prior draws that passed the filter.
+def sensor(b:𝔹):ℝ { assert(b); return 1; }
+def main(){
+    x:=flip(1/2);
+    t:=uniform(0,1);
+    observe(t<1/2);
+    x+=t;
+    cobserve(x,sensor(flip(1/2)));
+    return x; // expected: 1/2·δ(1)[x]
+}

@@ -1,0 +1,10 @@
+// The target, updated value and original coordinate are all still live.
+def main(){
+    x:=flip(1/2);
+    t:=uniform(0,1);
+    observe(t≠1);
+    x+=t;
+    y:=if flip(1/2) then 1 else 3/2;
+    cobserve(y,x);
+    return x+t+y; // expected: 1/2·δ(7/2)[r]+1/2·δ(2)[r]
+}
