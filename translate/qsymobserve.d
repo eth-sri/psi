@@ -2,7 +2,7 @@
 // License: http://www.boost.org/LICENSE_1_0.txt, Boost License 1.0
 module qsymobserve;
 
-import ast.expression : Expression, CallExp;
+import ast.expression;
 import ast.declaration : FunctionDef;
 
 // If the later binding itself names a continuous primitive, its ordinary
@@ -52,39 +52,146 @@ FunctionDef observingFunction(CallExp call,out Expression target){
 	return null;
 }
 
+Expression unscopedStatement(Expression e){
+	while(auto b=cast(CompoundExp)e){
+		if(b.blscope_ || !b.s.length) break;
+		foreach(tail;b.s[1..$]){
+			auto discard=cast(ForgetExp)tail;
+			if(!discard || discard.val) return e;
+		}
+		e=b.s[0];
+	}
+	return e;
+}
+
+Expression observationOperand(Expression e){
+	while(auto le=cast(LetExp)e){
+		if(auto forwarded=le.isForward(true)){ e=forwarded; continue; }
+		if(le.s.blscope_) break;
+		foreach(stmt;le.s.s){
+			auto discard=cast(ForgetExp)stmt;
+			if(!discard || discard.val) return e;
+		}
+		e=le.e;
+	}
+	return e;
+}
+
+// A continuous draw, followed by pure scalar assignments and filters,
+// then an observation of a coordinate computed by that block. The two
+// exporters walk the same checked operations in their original order.
+struct GraphStep {
+	import ast.declaration : Declaration;
+	ObserveExp guard;
+	Identifier name;
+	Declaration dest;
+	Expression value;
+}
+
+struct GraphObservation {
+	DefineExp binding;
+	GraphStep[] steps;
+	GraphStep named;
+	CObserveExp site;
+	Expression operand, target;
+	size_t end;
+}
+
+// A nontrivial target is a separate computation. Evaluate it once in
+// its original type, then widen the sampled value for the fibre.
+bool graphTargetExpression(Expression e){
+	e=observationOperand(e);
+	return !cast(LiteralExp)e && !cast(Identifier)e;
+}
+
+GraphObservation graphObservation(Expression[] seq){
+	import ast.lexer : Tok;
+	import ast.parser : binaryOps;
+	import ast.type : freeIdentifiers, ℝ;
+	import ast.semantic_ : typeForDecl;
+	import ast.declaration : Declaration;
+	import std.algorithm : endsWith;
+
+	GraphObservation result;
+	if(seq.length<3) return result;
+	auto first=cast(DefineExp)unscopedStatement(seq[0]);
+	auto lhs=first?cast(Identifier)first.e1:null;
+	if(!lhs || lhs.type !is ℝ() || !continuousSite(observationOperand(first.e2))) return result;
+	result.binding=first;
+	Declaration[] locals=[lhs.meaning];
+	bool uses(Expression e){
+		foreach(id;e.freeIdentifiers) if(id.meaning)
+			foreach(local;locals) if(id.meaning.canonicalSource is local.canonicalSource) return true;
+		return false;
+	}
+	foreach(i,s;seq[1..$]){
+		auto e=unscopedStatement(s);
+		if(auto o=cast(CObserveExp)e){
+			if(!result.steps.length) break;
+			auto l=uses(o.var), r=uses(o.val);
+			if(l==r) break;
+			result.operand=l?o.var:o.val;
+			result.target=l?o.val:o.var;
+			// A later primitive already supplies its own continuous
+			// coordinate. Keep the ordinary density-at-target rule, even
+			// when the current map is constant on the observed support.
+			if(continuousSite(observationOperand(result.target))) break;
+			result.site=o;
+			result.end=i+2;
+			return result;
+		}
+		if(auto o=cast(ObserveExp)e){
+			result.steps~=GraphStep(o);
+			continue;
+		}
+		Identifier id;
+		AAssignExp.Replacement[] changes;
+		Expression value;
+		if(auto def=cast(DefineExp)e){
+			id=cast(Identifier)def.e1;
+			changes=def.replacements;
+			value=def.e2;
+		}else if(auto update=cast(AAssignExp)e){
+			id=cast(Identifier)update.e1;
+			changes=update.replacements;
+			if(cast(AssignExp)update) value=update.e2;
+			static foreach(op;binaryOps) static if(op.endsWith("←") && op!="←")
+				if(auto a=cast(BinaryExp!(Tok!op))update) value=a.operation;
+		}
+		if(!id || !value || continuousSite(observationOperand(value))) break;
+		auto dest=id.meaning;
+		foreach(r;changes) if(r.previous is dest || dest.isSplitFrom(r.previous)){ dest=r.new_; break; }
+		// An explicitly named independent target retains its original type
+		// and is visible to the continuation. It must be the last binding
+		// before the site, so no filter can cross its potential faults.
+		if(cast(DefineExp)e && result.steps.length && i+2<seq.length && !uses(value))
+			if(auto o=cast(CObserveExp)unscopedStatement(seq[i+2])) foreach(reverse;[false,true]){
+				auto operand=reverse?o.val:o.var;
+				auto id2=cast(Identifier)observationOperand(reverse?o.var:o.val);
+				if(!id2 || id2.meaning !is dest || !uses(operand)) continue;
+				foreach(v;operand.freeIdentifiers) if(v.meaning is dest) return GraphObservation.init;
+				result.named=GraphStep(null,id,dest,value);
+				result.operand=operand;
+				result.target=value;
+				result.site=o;
+				result.end=i+3;
+				return result;
+			}
+		if(typeForDecl(dest) !is ℝ()) break;
+		result.steps~=GraphStep(null,id,dest,value);
+		locals~=dest;
+	}
+	return GraphObservation.init;
+}
+
 mixin template QObserve(){
-	import qsymobserve : continuousSite, observingFunction;
+	import qsymobserve : GraphObservation, graphTargetExpression, continuousSite, observingFunction, observationOperand, unscopedStatement;
 	import ast.expression, ast.declaration, ast.type;
 	import ast.semantic_ : isPreludeCall;
 	import qsym.number : Rational, BigInt;
 	import qsymcontinuous : ContinuousLaw;
 	import samplefrom : Token;
 	import std.conv : text;
-
-	private static Expression unscopedStatement(Expression e){
-		while(auto b=cast(CompoundExp)e){
-			if(b.blscope_ || !b.s.length) break;
-			foreach(tail;b.s[1..$]){
-				auto discard=cast(ForgetExp)tail;
-				if(!discard || discard.val) return e;
-			}
-			e=b.s[0];
-		}
-		return e;
-	}
-
-	private static Expression observationOperand(Expression e){
-		while(auto le=cast(LetExp)e){
-			if(auto forwarded=le.isForward(true)){ e=forwarded; continue; }
-			if(le.s.blscope_) break;
-			foreach(stmt;le.s.s){
-				auto discard=cast(ForgetExp)stmt;
-				if(!discard || discard.val) return e;
-			}
-			e=le.e;
-		}
-		return e;
-	}
 
 	// Only total, effect-free real expressions may enter a graph map. Keep
 	// exact rational literals for checking the prelude sampler domains.
@@ -294,6 +401,82 @@ mixin template QObserve(){
 			~"scaleD(massD("~successes~"),"~error~") else bindD("~m~","~branch~")))";
 		auto first="scaleD("~errorMass(d,"ℝ")~","~error~")";
 		return "(λ("~d~":"~kernelType("ℝ")~").addD("~first~","~second~"))("~source~")";
+	}
+
+	// Every point of an observation matters, including sets that would be
+	// null for an ordinary draw. Keep the predicate in the fibre mask.
+	private string observedPredicate(Expression e,Env env){
+		e=observationOperand(e);
+		if(auto n=cast(UNotExp)e){
+			auto t=observedPredicate(n.e,env);
+			return t?"(¬"~t~")":null;
+		}
+		auto b=cast(ABinaryExp)e;
+		if(!b) return e.type is Bool()?trivial(e,env):null;
+		if(cast(AndExp)b || cast(AndThenExp)b || cast(OrExp)b || cast(OrElseExp)b){
+			auto left=observedPredicate(b.e1,env), right=observedPredicate(b.e2,env);
+			if(!left || !right) return null;
+			auto op=(cast(AndExp)b || cast(AndThenExp)b)?"∧":"∨";
+			return "("~left~op~right~")";
+		}
+		auto l=observedScalar(b.e1,env), r=observedScalar(b.e2,env);
+		if(!l.term || !r.term) return null;
+		string op;
+		if(cast(LtExp)b) op="<";
+		if(cast(LeExp)b) op="≤";
+		if(cast(GtExp)b) op=">";
+		if(cast(GeExp)b) op="≥";
+		if(cast(EqExp)b || cast(NeqExp)b) op="=";
+		if(!op) return null;
+		auto test="("~l.term~op~r.term~")";
+		return cast(NeqExp)b?"(¬"~test~")":test;
+	}
+
+	private string observedGraph(GraphObservation graph,Env env,Fallthrough next){
+		auto law=primitiveLaw(graph.binding.e2,env);
+		if(law.kind==Token.none) return null;
+		auto x=fresh();
+		auto local=env.dup;
+		auto id=cast(Identifier)graph.binding.e1;
+		local[destination(id,graph.binding.replacements)]=x;
+		auto mask=law.support(x);
+		foreach(step;graph.steps){
+			if(step.guard){
+				auto test=observedPredicate(step.guard.e,local);
+				if(!test) return null;
+				mask="("~mask~")∧"~test;
+			}else{
+				auto value=observedScalar(step.value,local);
+				if(!value.term) return null;
+				local[step.dest]=value.term;
+			}
+		}
+		auto map=observedScalar(graph.operand,local);
+		auto target=graph.target;
+		if(!map.term || !isNumericTy(target.type) || isNumericTy(target.type)>NumericType.ℝ ||
+				hasReceiverCall(target) || containsInScope(target,(e)=>!!cast(AAssignExp)e || isScopeQuery(e)))
+			return null;
+		auto binder="λ("~x~":ℝ).";
+		string at(string y){
+			auto fibre="(maskedGraphD("~binder~"("~mask~"),"~binder~map.term~"))("~y~")";
+			auto kernel="weightD("~binder~law.weight(x)~","~fibre~")";
+			return "bindD("~kernel~","~binder~next(local)~")";
+		}
+		if(!graph.named.name && !graphTargetExpression(target)){
+			auto n=observedScalar(target,env);
+			return n.term?at(n.term):null;
+		}
+		auto other=expr(target,env), ty=typeName(target.type,env), y=fresh();
+		if(graph.named.name) local[graph.named.dest]=y;
+		auto branch="λ("~y~":"~ty~")."~at(coerceValue(y,target.type,ℝ(),env));
+		if(!tagged) return "bindD("~other~","~branch~")";
+
+		// A failed target is evaluated after the earlier observations.
+		// Its error therefore sees the mass of the restricted prior.
+		auto prior="weightD("~binder~"["~mask~"]*"~law.weight(x)~",lebesgueD())";
+		auto m=fresh();
+		return "bindD("~other~",λ("~m~":Distribution("~ty~")).(if massD("~m~")=0 then "
+			~"scaleD(massD("~prior~"),"~fault(answerType)~") else bindD("~m~","~branch~")))";
 	}
 
 	private string observedAssignment(Expression binding,CObserveExp o,Env env,Fallthrough next){

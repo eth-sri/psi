@@ -75,10 +75,12 @@ theorem cobserveGauss_law (m : ℝ) {v : ℚ} (hv : 0 < v) (y : ℝ) (rest : Pro
       scaleValue (some (Gaussian.pdf m (v : ℝ) y)) rest.run := by
   simp only [cobserveGauss, literalReal_eq, gaussDensity_eq m (show 0 < (v : ℝ) by exact_mod_cast hv)]
 
+private def laplaceDensity (m b x : ℝ) : Option ℝ :=
+  let exponent := Value.mul (some (((-1 : ℤ) : ℝ) * |difference x m|)) (Value.inv (some b))
+  Value.mul (Functions.expR.apply exponent) (Value.inv (some (((2 : ℤ) : ℝ) * b)))
+
 private def laplaceDraw (m b : ℝ) : Program ℝ :=
-  pointOrDensity m b fun x =>
-    let exponent := Value.mul (some (((-1 : ℤ) : ℝ) * |difference x m|)) (Value.inv (some b))
-    Value.mul (Functions.expR.apply exponent) (Value.inv (some (((2 : ℤ) : ℝ) * b)))
+  pointOrDensity m b (laplaceDensity m b)
 
 def laplaceAt (m : ℝ) (scale : ℚ) (_valid : 0 ≤ scale := by decide) : Program ℝ :=
   laplaceDraw m (literalReal scale)
@@ -86,11 +88,13 @@ def laplaceAt (m : ℝ) (scale : ℚ) (_valid : 0 ≤ scale := by decide) : Prog
 def laplace (μ scale : ℚ) (valid : 0 ≤ scale := by decide) : Program ℝ :=
   laplaceAt (literalReal μ) scale valid
 
+private def exponentialWeight (r x : ℝ) : Option ℝ :=
+  let exponent := some (((-1 : ℤ) : ℝ) * x * r)
+  Value.mul (some r) (Functions.expR.apply exponent)
+
 private def exponentialDraw (r : ℝ) : Program ℝ :=
   ⟨continuousDraw fun x =>
-    let exponent := some (((-1 : ℤ) : ℝ) * x * r)
-    Value.mask (Value.le (some ((0 : ℤ) : ℝ)) (some x))
-      (Value.mul (some r) (Functions.expR.apply exponent))⟩
+    Value.mask (Value.le (some ((0 : ℤ) : ℝ)) (some x)) (exponentialWeight r x)⟩
 
 def exponential (rate : ℚ) (_valid : 0 < rate := by decide) : Program ℝ :=
   exponentialDraw (literalReal rate)
@@ -158,18 +162,23 @@ def cobserveChecked (d : Checked ℝ) (target : Option ℝ) (rest : Checked α) 
   let successes := cobserveDraw (successesReal ⟨some markers⟩) target rest
   ⟨addValue faults successes.run⟩
 
-/-- Evaluate the target after an independent source draw. A fault in the
-    source bypasses the target. A fault in the target follows any successful
-    source draw, without conditioning on a value that was never produced. -/
+/-- A fault in an independent target follows the successful source
+    executions, without conditioning on a value that was never produced. -/
+def sampleTarget (incoming : Option ℝ) (target : Checked β)
+    (k : β → Checked α) : Checked α :=
+  sample target fun m =>
+    branch (Value.not (nonzeroR (massValue (some m))))
+      ⟨scaleValue incoming (fault (α := α)).run⟩
+      (sample ⟨some m⟩ k)
+
+/-- A fault in the source bypasses the target. -/
 def cobservePair (d : Checked ℝ) (target : Checked β) (value : β → Option ℝ)
     (k : β → Checked α) : Checked α :=
   assign d.run fun markers =>
   let source := successesReal ⟨some markers⟩
   let early := scaleValue (errorPr (some markers)) (fault (α := α)).run
-  let later : Checked α := sample target fun m =>
-    branch (Value.not (nonzeroR (massValue (some m))))
-      ⟨scaleValue (massValue source.run) (fault (α := α)).run⟩
-      (sample ⟨some m⟩ fun y => cobserveDraw source (value y) (k y))
+  let later := sampleTarget (massValue source.run) target fun y =>
+    cobserveDraw source (value y) (k y)
   ⟨addValue early later.run⟩
 
 /-- When the observed draw is named, its value in the continuation is
@@ -193,6 +202,21 @@ def uniformSource (a b : ℚ) (_valid : a < b := by decide) : ContinuousSource :
 
 def gaussSource (m : ℝ) (v : ℚ) (_valid : 0 < v := by decide) : ContinuousSource :=
   ⟨fun _ => some true, gaussDensity m (literalReal v)⟩
+
+def laplaceSource (m : ℝ) (b : ℚ) (_valid : 0 < b := by decide) : ContinuousSource :=
+  ⟨fun _ => some true, laplaceDensity m (literalReal b)⟩
+
+def exponentialSource (r : ℚ) (_valid : 0 < r := by decide) : ContinuousSource :=
+  ⟨fun x => Value.le (some ((0 : ℤ) : ℝ)) (some x), exponentialWeight (literalReal r)⟩
+
+/-- A preceding observation restricts the source at the original
+    coordinate. Retain even exclusions of individual points, since a
+    later continuous observation may select exactly one of them. -/
+def observeSource (s : ContinuousSource) (test : ℝ → Option Bool) : ContinuousSource :=
+  { s with support := fun t => Value.and (s.support t) (test t) }
+
+def sourceMass (s : ContinuousSource) : Option ℝ :=
+  massValue (continuousDraw fun t => Value.mask (s.support t) (s.weight t))
 
 def cobserveSource (s : ContinuousSource) (x : Option ℝ) (rest : Program α) : Program α :=
   ⟨scaleValue (x.bind fun t => Value.mask (s.support t) (s.weight t)) rest.run⟩

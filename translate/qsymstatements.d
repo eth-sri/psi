@@ -3,7 +3,7 @@
 module qsymstatements;
 
 mixin template QStatements(){
-	import qsymobserve : QObserve;
+	import qsymobserve : QObserve, unscopedStatement, observationOperand, graphObservation;
 	import qsymqueries : QueryVisit;
 	mixin QObserve!();
 	import ast.expression, ast.declaration, ast.type, ast.scope_, ast.lexer;
@@ -70,6 +70,9 @@ mixin template QStatements(){
 					if(auto d=observedMapping(first,mapping,unscopedStatement(seq[2]),env,
 							(Env updated)=>statements(seq[3..$],updated,resultType,next))) return d;
 				}
+				auto graph=graphObservation(seq);
+				if(graph.site) if(auto d=observedGraph(graph,env,
+						(Env updated)=>statements(seq[graph.end..$],updated,resultType,next))) return d;
 			}
 		}
 		return statement(seq[0],env,resultType,

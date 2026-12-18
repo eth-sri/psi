@@ -6,7 +6,7 @@ module qsymleanobserve;
 // score on an earlier binding, or a function of the coordinate being bound.
 // Keep the graph and support in Lean. Solving the fibre belongs to qsym.
 mixin template LeanObservations() {
-    import qsymobserve : continuousSite, observingFunction;
+    import qsymobserve : continuousSite, observingFunction, graphObservation, graphTargetExpression, observationOperand, unscopedStatement;
     import ast.expression, ast.declaration, ast.type;
     import ast.semantic_ : isPreludeCall;
     import std.conv : text;
@@ -26,36 +26,63 @@ mixin template LeanObservations() {
     }
 
     // Only total pointwise arithmetic is allowed inside a coordinate map.
-    private string realCoordinate(Expression e,Locals env) {
+    private string realCoordinate(Expression e,Locals env,Locals maps=null) {
         visit();
-        e=forwarded(e);
-        if(auto id=cast(Identifier)e) return widenValue(atomic(e,env),e.type,ℝ());
+        e=observationOperand(e);
+        if(auto id=cast(Identifier)e) {
+            if(auto v=lookup(id.meaning,maps)) return v;
+            return widenValue(atomic(e,env),e.type,ℝ());
+        }
         if(auto a=cast(TypeAnnotationExp)e)
             if(isNumericTy(a.e.type) && isNumericTy(a.e.type)<=isNumericTy(a.type))
-                return realCoordinate(a.e,env);
+                return realCoordinate(a.e,env,maps);
         if(auto u=cast(UMinusExp)e) if(hasParameter(u.e))
-            return "negR " ~ paren(realCoordinate(u.e,env));
+            return "negR " ~ paren(realCoordinate(u.e,env,maps));
         if(auto b=cast(ABinaryExp)e) {
             auto op=cast(AddExp)b?"addR":cast(SubExp)b?"subR":cast(MulExp)b?"mulR":null;
-            if(op) return op ~ " " ~ paren(realCoordinate(b.e1,env)) ~ " " ~ paren(realCoordinate(b.e2,env));
+            if(cast(DivExp)b && hasParameter(b.e1) && !hasParameter(b.e2)) op="divR";
+            if(op) return op ~ " " ~ paren(realCoordinate(b.e1,env,maps)) ~ " " ~ paren(realCoordinate(b.e2,env,maps));
             if(cast(PowExp)b && cast(LiteralExp)b.e2) if(auto n=b.e2.asIntegerConstant()) if(n.get()>=0)
-                return text("Option.map (fun (x : ℝ) => x ^ (",n.get()," : ℕ)) ",paren(realCoordinate(b.e1,env)));
+                return text("Option.map (fun (x : ℝ) => x ^ (",n.get()," : ℕ)) ",paren(realCoordinate(b.e1,env,maps)));
         }
         return "some (literalReal " ~ constant(e) ~ ")";
     }
 
+    private string coordinateTest(Expression e,Locals env,Locals maps) {
+        visit();
+        e=observationOperand(e);
+        if(auto u=cast(UNotExp)e) return "Value.not " ~ paren(coordinateTest(u.e,env,maps));
+        if(auto b=cast(ABinaryExp)e) {
+            if(cast(AndExp)b || cast(AndThenExp)b || cast(OrExp)b || cast(OrElseExp)b)
+                return (cast(AndExp)b || cast(AndThenExp)b?"Value.and ":"Value.or ") ~ paren(coordinateTest(b.e1,env,maps)) ~
+                    " " ~ paren(coordinateTest(b.e2,env,maps));
+            auto op=cast(EqExp)b || cast(NeqExp)b?"eqR":cast(LtExp)b || cast(GtExp)b?"Value.lt":
+                cast(LeExp)b || cast(GeExp)b?"Value.le":null;
+            if(op) {
+                auto x=paren(realCoordinate(b.e1,env,maps)), y=paren(realCoordinate(b.e2,env,maps));
+                auto test=op ~ " " ~ (cast(GtExp)b || cast(GeExp)b?y ~ " " ~ x:x ~ " " ~ y);
+                return cast(NeqExp)b?"Value.not " ~ paren(test):test;
+            }
+        }
+        if(e.type is Bool()) if(auto term=atomic(e,env)) return term;
+        throw unsupported(e);
+    }
+
     private string continuousSource(Expression e,Locals env) {
         auto c=cast(CallExp)forwarded(e);
-        auto args=c?cast(TupleExp)c.arg:null;
-        if(!args || args.e.length!=2) return null;
+        if(!c) return null;
         auto name=isPreludeCall(c);
+        if(name=="exponential" && !hasParameter(c.arg) && isPositive(c.arg,true))
+            return "exponentialSource " ~ constant(c.arg);
+        auto args=cast(TupleExp)c.arg;
+        if(!args || args.e.length!=2) return null;
         auto a=args.e[0], b=args.e[1];
         if(name=="uniform" && !hasParameter(a) && !hasParameter(b))
             return "uniformSource " ~ constant(a) ~ " " ~ constant(b);
-        if(name=="gauss" && !hasParameter(b)) {
+        if((name=="gauss" || name=="laplace" && isPositive(b,true)) && !hasParameter(b)) {
             auto id=cast(Identifier)a;
             auto mean=id && a.type is ℝ()?lookup(id.meaning,env):paren("literalReal " ~ constant(a));
-            if(mean) return "gaussSource " ~ mean ~ " " ~ constant(b);
+            if(mean) return name ~ "Source " ~ mean ~ " " ~ constant(b);
         }
         return null;
     }
@@ -131,19 +158,65 @@ mixin template LeanObservations() {
         return sequence(result,z,rest,resultType);
     }
 
+    // Preserve the order of the writes and tests. Each real assignment is
+    // a function of the original draw, used by the graph and again when
+    // binding the values visible after the observation.
+    private string observedGraph(Expression[] seq,Locals env,Expression resultType,Finish finish) {
+        auto g=graphObservation(seq);
+        if(!g.site) return null;
+        auto source=continuousSource(g.binding.e2,env);
+        if(!source) return null;
+        continuous=true;
+        auto lhs=cast(Identifier)g.binding.e1;
+        auto x=bindingName(lhs.name,env);
+        auto input=env.dup;
+        auto draw=lhs.meaning;
+        foreach(r;g.binding.replacements) if(r.previous is draw || draw.isSplitFrom(r.previous)) {
+            draw=r.new_;
+            break;
+        }
+        input[draw]=x;
+        auto after=input.dup;
+        Locals maps;
+        string prefix, resume;
+        foreach(step;g.steps) {
+            if(step.guard) {
+                auto test=coordinateTest(step.guard.e,input,maps);
+                source="observeSource " ~ paren(source) ~ " (fun " ~ x ~ " => " ~ test ~ ")";
+                continue;
+            }
+            auto value=realCoordinate(step.value,input,maps);
+            auto fn=local(step.name.name,text("update",++serial));
+            prefix~="let " ~ fn ~ " := fun (" ~ x ~ " : ℝ) => " ~ value ~ "\n";
+            maps[step.dest]=fn ~ " " ~ x;
+            auto dest=local(step.name.name,text("state",++serial));
+            after[step.dest]=dest;
+            resume~="assign " ~ paren(maps[step.dest]) ~ " fun " ~ dest ~ " =>\n";
+        }
+        auto graph="fun " ~ x ~ " => " ~ realCoordinate(g.operand,input,maps);
+        string y;
+        if(g.named.name) {
+            y=bindingName(g.named.name.name,after);
+            after[g.named.dest]=y;
+        }
+        auto rest=resume ~ statements(seq[g.end..$],after,resultType,finish);
+        string apply(string target) {
+            auto fibre="cobserveMap " ~ paren(source) ~ " " ~ paren(graph) ~ " " ~ paren(target);
+            auto op=!checked && resultType is ℝ()?"sampleReal":"sample";
+            return op ~ " " ~ paren(fibre) ~ " fun " ~ x ~ " =>\n" ~ rest;
+        }
+        if(!y && !graphTargetExpression(g.target)) return prefix ~ apply(realCoordinate(g.target,env));
+        if(!y) y=fresh();
+        auto other=program(g.target,env,g.target.type);
+        auto use=apply(widenValue("some " ~ y,g.target.type,ℝ()));
+        if(!checked) return prefix ~ sequence(other,y,use,resultType);
+        return prefix ~ "sampleTarget (sourceMass " ~ paren(source) ~ ") " ~ paren(other) ~
+            " fun " ~ y ~ " =>\n" ~ use;
+    }
+
     private string observedLocal(Expression[] seq,Locals env,Expression resultType,Finish finish) {
         if(seq.length<2) return null;
-        Expression first(Expression statement) {
-            while(auto b=cast(CompoundExp)statement) {
-                if(!b.s.length || b.blscope_) return null;
-                foreach(t;b.s[1..$]) {
-                    auto drop=cast(ForgetExp)t;
-                    if(!drop || drop.val) return null;
-                }
-                statement=b.s[0];
-            }
-            return statement;
-        }
+        alias first = unscopedStatement;
         auto binding=cast(DefineExp)first(seq[0]);
         auto lhs=binding?cast(Identifier)binding.e1:null;
         if(!lhs || lhs.type !is ℝ() || !freshDraw(binding.e2)) return null;
@@ -188,7 +261,7 @@ mixin template LeanObservations() {
                 if(u && v && refers(u) && uses(v,named)) return pair(mapping.e2,named);
             }
         }
-        if(!o) return null;
+        if(!o) return observedGraph(seq,env,resultType,finish);
         auto operand=o.var, target=o.val;
         if(!refers(operand)) {
             if(!refers(target)) return null;
