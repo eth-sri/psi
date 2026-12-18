@@ -1,0 +1,3 @@
+// A stride larger than a practical companion matrix.
+def descend(n:ℕ) ⇒ if n<99 then 0 else descend(n-99)+1;
+def main(n:ℕ) ⇒ descend(n); // expected: δ(divN(n,99))[r]

@@ -1,0 +1,4 @@
+// The affine fixed point is fractional but every outcome is a natural.
+def main():ℕ ⇒ if flip(4/5) then 1 else 3·main()+1; // expected: ∑(i:ℕ). 4/5·(1/5)^i·δ(3/2·3^i-1/2)[r]
+// qsym expectation: 5/2
+// qsym pmf: ∑(i:ℕ). 4/5·(1/5)^i·[r=3/2·3^i-1/2]

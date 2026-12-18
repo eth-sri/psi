@@ -1,0 +1,10 @@
+// Only the first conjunct is invariant. The bound must be checked on
+// the current state, even after the sample's threshold comparison has been decided.
+def main(){
+    u := uniform(-1,3);
+    y := 0;
+    repeat 12 {
+        if u<1 && y<3 { y+=1; }
+    }
+    return y; // expected: 1/2·δ(0)[y]+1/2·δ(3)[y]
+}

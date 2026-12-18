@@ -1,0 +1,4 @@
+def draw(n:ℕ) ⇒ if 4≤n then draw(n-4)+flip(1/2) else 0;
+def main(n:ℕ) ⇒ draw(n); // expected: ∑(k:ℕ). choose(divN(n,4),k)·(1/2)^divN(n,4)·δ(k)[r]
+// qsym expectation: 1/2·divN(n,4)
+// qsym pmf: [r∈ℕ]·choose(divN(n,4),r)·(1/2)^divN(n,4)

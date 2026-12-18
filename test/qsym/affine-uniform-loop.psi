@@ -1,0 +1,8 @@
+def main(){
+    x := 0;
+    repeat 3{
+        x = x - 2·uniform(0,1);
+    }
+    return x; // expected: ([-6≤x∧x≤0]·(1/16·(x+6)^2)+[-4≤x∧x≤0]·(-3/16·(x+4)^2)+[-2≤x∧x≤0]·(3/16·(x+2)^2))·λ[x]
+}
+// qsym expectation: -3

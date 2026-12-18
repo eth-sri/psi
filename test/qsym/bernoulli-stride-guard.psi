@@ -1,0 +1,4 @@
+def draw(n:ℕ,p:ℝ) ⇒ if n<5 then 0 else draw(n-3,p)+flip(p);
+def main(n:ℕ,p:ℝ) ⇒ draw(n,p); // expected: [n<5∨(0≤p∧p≤1)]·∑(k:ℕ). [k≤[5≤n]·(divN(n sub 5,3)+1)]·choose([5≤n]·(divN(n sub 5,3)+1),k)·p^k·(1-p)^([5≤n]·(divN(n sub 5,3)+1)-k)·δ(k)[r]
+// qsym raw-error: [5≤n∧(p<0∨1<p)]
+// qsym expectation: if n<5∨(0≤p∧p≤1) then p·([5≤n]·(divN(n sub 5,3)+1)) else ⊥

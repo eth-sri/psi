@@ -1,0 +1,4 @@
+// The emitted value is an affine observation of the current state.
+def run(x:ℝ) ⇒ if flip(3/4) then 2·x-1 else run(2·x+1);
+def main() ⇒ run(1); // expected: ∑(i:ℕ). 3/4·(1/4)^i·δ(4·2^i-3)[r]
+// qsym expectation: 3

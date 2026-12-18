@@ -1,0 +1,9 @@
+// Clipping the source to [0,2] leaves mass 1/6. Reporting the second
+// coordinate first reverses orientation and changes the density.
+def main(){
+	x := uniform(-1,2);
+	y := uniform(0,3);
+	cobserve(x+2*y,2);
+	return (y,x); // expected: ([0≤y∧y≤3/2]·(2/3))·λ[y]·δ(-y·2+2)[x]
+}
+// qsym expectation: (3/4,1/2)

@@ -42,6 +42,31 @@ def check_gaussian_convolution(source, lower, upper, sigma, density):
             assert abs(expected - actual) < 1e-11, (source, flags, r, expected, actual)
 
 
+def check_coordinates():
+    """Keep the coordinate type on both sides of an unresolved result."""
+    posterior = "test/bertrand.psi"
+    # Checked kernels range over success/error markers. Products and unit
+    # can also lack a single axis.
+    for path in (posterior, "test/tupleRet.psi"):
+        law = run("--nointegrate", "--presentation", path)
+        assert run("--nointegrate", path) == "unnormalized outcomes = " + law
+    assert run("--nointegrate", "test/parameterized2.psi").startswith(
+        "unnormalized outcomes(arg1,arg2) = Λ(")
+    # Preserve a named axis even when the kernel retains an integral.
+    cav = "test/colorado/cav-example-1.psi"
+    density = run("--raw", cav)
+    assert run(cav) == "p[x] = " + density and density.endswith("·λ[x]")
+    residual = run("--nointegrate", cav)
+    assert residual.startswith("unnormalized outcomes[x] = (∫(") and ")[x]" in residual
+    assert run("--nointegrate", "--pdf", cav) == residual
+    with tempfile.TemporaryDirectory() as tmp:
+        case = Path(tmp) / "coordinate.psi"
+        case.write_text("def main(x:ℝ){pv5:=sin(x+uniform(0,1));return pv5;}", encoding="utf-8")
+        label, body = run(case).split(" = ", 1)
+        assert label == "unnormalized outcomes[pv5|x]"
+        assert "[pv5]" in body and "∫(pv5:" not in body and "δ(x+" in body
+
+
 def check():
     mean = "test/expectationTwoFlips.psi"
     marginal = "test/marginalTwoFlips.psi"
@@ -123,7 +148,7 @@ def check():
     assert run("--nonormalize", posterior) == "p[whichBox] = 1/3·δ(1)[whichBox]+1/6·δ(3)[whichBox]"
     assert run(mixed) == "p[r] = 1/3·δ(5)[r]\nPr[error] = 2/3"
     assert run("--outcomes", mixed) == "1/4·δ(δ(5:ℝ))+1/2·δ(Λ(x:ℝ). 0)"
-    assert run("--nointegrate", posterior).startswith("unnormalized outcomes[whichBox] = ")
+    check_coordinates()
     assert run("--raw", "--expectation", "--nonormalize", posterior) == "5/6"
     assert run("--raw", "--nonormalize", "test/constraints.psi") == (
         "(1/2·erf(3/2·sqrt(2))-1/2·erf(sqrt(2)))·δ(0)[x]")
@@ -172,7 +197,7 @@ def check():
         assert proof.stat().st_size and "theorem" in proof.read_text(encoding="utf-8")
         assert run("--presentation", marginal) != run("--outcomes", marginal)
         assert run("--lean-qsym", proof, "--presentation", marginal) == run("--presentation", marginal)
-        assert run("--pmf", "test/inferUniform.psi") == "p[r] = [r=Λ(pv4:ℝ). [0≤pv4∧pv4≤1]·λ[pv4]]"
+        assert run("--pmf", "test/inferUniform.psi") == "p[r] = [r=Λ(x:ℝ). [0≤x∧x≤1]·λ[x]]"
         dependent = Path(tmp) / "capture.psi"
         dependent.write_text("def main(){x:=uniform(0,1);return infer(()=>gauss(x,1));}", encoding="utf-8")
         # The returned law varies with the draw, so it is not a single atom.

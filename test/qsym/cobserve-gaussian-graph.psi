@@ -1,0 +1,8 @@
+// Conditioning on the sum produces a row with correlated returns.
+def main(){
+	x := gauss(0,1);
+	y := gauss(0,1);
+	cobserve(x+y,2);
+	return (x,y); // expected: (sqrt(π)⁻¹·exp(-(x-1)^2))·λ[x]·δ(-x+2)[y]
+}
+// qsym expectation: (1,1)

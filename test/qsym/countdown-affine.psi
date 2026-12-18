@@ -1,0 +1,2 @@
+def f(n:ℕ) ⇒ if n<3 then 1 else 2·f(n-3)+3;
+def main(n:ℕ) ⇒ f(n); // expected: δ(2^divN(n,3)+3·2^divN(n,3)-3)[r]

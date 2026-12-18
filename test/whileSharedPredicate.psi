@@ -1,0 +1,10 @@
+// A single uniform chooses between two transition kernels. The lower
+// quarter toggles on each heads, and the others always leave the bit unset.
+def main(){
+    u := uniform(-1,3);
+    odd := false;
+    while flip(1/2) {
+        if u<0 { odd = !odd; }
+    }
+    return odd; // expected: 11/12·δ(0)[odd]+1/12·δ(1)[odd]
+}

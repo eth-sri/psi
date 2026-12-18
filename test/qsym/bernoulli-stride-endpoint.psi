@@ -1,0 +1,4 @@
+def f(n:ℕ) ⇒ if n<3 then 0 else f(n-3)+flip(1);
+def main(n:ℕ) ⇒ f(n); // expected: δ(divN(n,3))[r]
+// qsym expectation: divN(n,3)
+// qsym pmf: [r=divN(n,3)]

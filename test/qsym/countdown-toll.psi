@@ -1,0 +1,3 @@
+// Sum the affine cost at the visited indices, including the last positive step.
+def f(n:ℕ) ⇒ if n<3 then 1 else f(n-3)+2·n+5;
+def main(n:ℕ) ⇒ f(n); // expected: δ(2·divN(divN(n,3)·(n+(n sub 3·divN(n,3))+3),2)+1+5·divN(n,3))[r]

@@ -70,9 +70,15 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             auto query=project(arena,result,checked,kind,normalize,x);
             if(path.length) projected = new ProjectedObservation(query,kind,slot);
             shown=title(kind==Query.measure ? syntax.format(arena,query) : formatProjection(arena,syntax,query));
+        } else if(presentation || success || raw) shown=syntax.format(arena,result);
+        else if(!checked && fd.retNames.length==1) {
+            shown="unnormalized outcomes[" ~ axis ~ given ~ "] = " ~ syntax.formatAt(arena,result,axis);
         } else {
-            auto residual=syntax.format(arena,result);
-            shown=presentation || success || raw ? residual : "unnormalized outcomes[" ~ axis ~ given ~ "] = " ~ residual;
+            // An error marker has type Distribution(T), even when the PSI
+            // return value has type T. Keep its whole law, and likewise for
+            // a product or unit without a single name for the carrier.
+            auto args=names.length ? "(" ~ names.join(",") ~ ")" : "";
+            shown="unnormalized outcomes" ~ args ~ " = " ~ syntax.format(arena,result);
         }
     } else if(success && law.literal.length) {
         auto view=result;

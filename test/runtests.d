@@ -128,7 +128,8 @@ Program parse(string code, bool legacy) {
 
 // Recognize a single explicit enumeration of atoms. A finite support
 // bound must be independent of the index. It can be implicit in the
-// binomial coefficient. An infinite series needs a discrete lattice.
+// binomial coefficient. Infinite series can use a lattice or a summable
+// geometric weight and an explicit map of the index.
 bool atomSeries(string output, bool pmf) {
 	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
 	auto header = output.matchFirst(regex(`^(?:\[[^\[\]∑δ]+\]·)?∑\((` ~ name ~ `):ℕ\)\. `));
@@ -156,6 +157,17 @@ bool atomSeries(string output, bool pmf) {
 		return !choose.empty && scalarExpression(choose[1],index) &&
 			(!choose[2].length || scalarExpression(choose[2], "", true)) &&
 			scalarExpression(row[2]) && usesIndex(row[2]);
+	}
+	// The weights c·q^i or q^(i+b) have finite total mass for 0<q<1.
+	// The map need not be injective. Scan it as a scalar expression so
+	// an arbitrary suspended computation inside a Dirac cannot pass.
+	auto geometric = row[1].matchFirst(regex(
+		`^(?:[1-9][0-9]*(?:/[1-9][0-9]*)?·)?\(([1-9][0-9]*)/([1-9][0-9]*)\)\^` ~
+		`(?:` ~ index ~ `|\(` ~ index ~ `\+[0-9]+\))$`));
+	if (!geometric.empty) {
+		auto num = geometric[1], den = geometric[2];
+		bool proper = num.length < den.length || (num.length == den.length && num < den);
+		return proper && usesIndex(row[2]) && scalarExpression(row[2]);
 	}
 	if (pmf) return false;
 	enum denominator = `(?:/[1-9][0-9]*)?`;
@@ -197,7 +209,7 @@ bool scalarExpression(string input, string excluded = "", bool factor = false,
 					// An application must be a known scalar operation of
 					// the right arity. Check all arguments for the binder.
 					switch (value.hit) {
-					case "divN", "choose", "min", "max":
+					case "divN", "logN", "choose", "min", "max":
 						if (!expression(depth+1) || !take(",")) return false;
 						break;
 					case "floorN", "floor", "ceil", "abs", "sqrt", "log", "exp",

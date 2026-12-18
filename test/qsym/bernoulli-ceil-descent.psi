@@ -1,0 +1,4 @@
+def f(n:ℕ,p:ℝ) ⇒ if n<2 then 0 else f((1+n) div 2,p)+flip(p);
+def main(n:ℕ,p:ℝ) ⇒ f(n,p); // expected: [n<2∨(0≤p∧p≤1)]·∑(k:ℕ). [k≤[2≤n]·(logN(2,n sub 1)+1)]·choose([2≤n]·(logN(2,n sub 1)+1),k)·p^k·(1-p)^([2≤n]·(logN(2,n sub 1)+1)-k)·δ(k)[r]
+// qsym raw-error: [2≤n∧(p<0∨1<p)]
+// qsym expectation: if n<2∨(0≤p∧p≤1) then p·([2≤n]·(logN(2,n sub 1)+1)) else ⊥
