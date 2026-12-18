@@ -440,6 +440,11 @@ mixin template QObserve(){
 		auto id=cast(Identifier)graph.binding.e1;
 		local[destination(id,graph.binding.replacements)]=x;
 		auto mask=law.support(x);
+		struct Write {
+			Declaration dest;
+			string name, value;
+		}
+		Write[] writes;
 		foreach(step;graph.steps){
 			if(step.guard){
 				auto test=observedPredicate(step.guard.e,local);
@@ -449,6 +454,9 @@ mixin template QObserve(){
 				auto value=observedScalar(step.value,local);
 				if(!value.term) return null;
 				local[step.dest]=value.term;
+				// The graph may substitute early, but a write binds a value
+				// in the following statement. Retain the strict assignment.
+				writes~=Write(step.dest,fresh(),value.term);
 			}
 		}
 		auto map=observedScalar(graph.operand,local);
@@ -460,7 +468,11 @@ mixin template QObserve(){
 		string at(string y){
 			auto fibre="(maskedGraphD("~binder~"("~mask~"),"~binder~map.term~"))("~y~")";
 			auto kernel="weightD("~binder~law.weight(x)~","~fibre~")";
-			return "bindD("~kernel~","~binder~next(local)~")";
+			foreach(w;writes) local[w.dest]=w.name;
+			auto rest=next(local);
+			foreach_reverse(w;writes)
+				rest="(λ("~w.name~":ℝ)."~rest~")("~w.value~")";
+			return "bindD("~kernel~","~binder~rest~")";
 		}
 		if(!graph.named.name && !graphTargetExpression(target)){
 			auto n=observedScalar(target,env);
