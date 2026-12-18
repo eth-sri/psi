@@ -243,14 +243,14 @@ def checkedLog (value : Option ℝ) : Checked ℝ :=
   check (some positive) (draw (ret (Functions.logR.apply (some x))))
 
 /-- The Poisson sampler checks the rate, then chooses a natural count.
-    Its factorial is Γ(n+1), evaluated as a partial operation. -/
+    Its factorial is a product over the natural indices below the count. -/
 def poisson (rate : Option ℝ) : Checked ℕ :=
   assign rate fun r =>
   assign (Value.le (realOfNat (bit (some false))) (some r)) fun valid =>
   check (some valid) <| draw ⟨sumNatValue (some fun n =>
     let numerator := mulR (Functions.expR.apply (negR (some r)))
       (Functions.powRN.apply (some r) (some n))
-    let factorial := Functions.gammaR.apply (realOfNat (addN (some 1) (some n)))
+    let factorial := realOfNat ((naturalProduct (fun j => addN (some 1) (some j))).bind (· n))
     scaleValue (divR numerator factorial) (diracValue (some n)))⟩
 
 /-- Check an input probability once before constructing its sampler or
@@ -302,18 +302,30 @@ def binomial (size probability : Option ℝ) : Checked ℕ :=
   sampleChecked valid fun accepted => check (some accepted) <|
     draw ⟨rangeValue (addN (Functions.floorN.apply n) (some 1)) (some fun i =>
       let one := some ((1 : ℤ) : ℝ)
-      let gamma := Functions.gammaR.apply
       let remaining := Functions.subN.apply (Functions.floorN.apply n) (some i)
-      let factorial := gamma (realOfNat (addN (some 1) (some i)))
-      let tail := gamma (addR (addR one n) (toReal (toRat (negZ (toInt (some i))))))
-      let choose := divR (gamma (addR one n)) (mulR factorial tail)
+      let choose := realOfNat (Binding.chooseValue (Functions.floorN.apply n) (some i))
       let weight := mulR (mulR choose (Functions.powRN.apply p (some i)))
         (Functions.powRN.apply (subR one p) remaining)
       scaleValue weight (diracValue (some i)))⟩
 
+/-- A real product uses the same integer literal for the empty product
+    as the PSI translation. The cast matters for definitional equality. -/
+private def sourceProduct (g : ℕ → Option ℝ) : Option (ℕ → Option ℝ) :=
+  Recursion.fixedValue (some fun (f : ℕ → Option ℝ) => some fun k =>
+    let pred := Functions.subN.apply (some k) (some 1)
+    Binding.conditionalValue (Functions.nonzeroN.apply (some k))
+      (Value.mul (pred.bind f) (pred.bind g)) (some ((1 : ℤ) : ℝ)))
+
+private theorem sourceProduct_eq (g : ℕ → Option ℝ) :
+    sourceProduct g = realProduct g := by
+  unfold sourceProduct
+  simp only [Int.cast_one]
+  exact realProduct_fold g
+
 /-- Number of failures before r successes, extended to positive real r
-    via the ratio of gamma functions in the prelude. -/
-def negBinomial (shape probability : Option ℝ) : Checked ℕ :=
+    via the finite rising product for its generalized binomial coefficient. -/
+private def withNegBinomial (shape probability : Option ℝ)
+    (use : Program ℕ → Checked α) : Checked α :=
   assign (fields 2 [shape, probability]) fun args =>
   let r := fieldAt (some args) 0
   let p := fieldAt (some args) 1
@@ -325,14 +337,24 @@ def negBinomial (shape probability : Option ℝ) : Checked ℕ :=
     assign (Value.le p (realOfNat (bit (some true)))) fun upper =>
     ok (Value.and (some bounds) (some upper))
   sampleChecked valid fun accepted => check (some accepted) <|
-    draw ⟨sumNatValue (some fun i =>
-      let gamma := Functions.gammaR.apply
-      let factorial := gamma (realOfNat (addN (some 1) (some i)))
-      let ratio := divR (gamma (addR r (realOfNat (some i)))) (mulR (gamma r) factorial)
+    use ⟨sumNatValue (some fun i =>
+      let shape := Functions.floorN.apply r
+      let offset := Functions.subN.apply shape (some 1)
+      let count := realOfNat (Binding.chooseValue (addN (some i) offset) offset)
+      let rising := (sourceProduct fun j =>
+        divR (addR r (realOfNat (some j))) (realOfNat (addN (some 1) (some j)))).bind fun f => f i
+      let integral := eqR r (realOfNat shape)
+      let ratio := addR (Value.mask integral count) (Value.mask (Value.not integral) rising)
       let failure := subR (some ((1 : ℤ) : ℝ)) p
       let weight := mulR (mulR ratio (Functions.powerR.apply p r))
         (Functions.powRN.apply failure (some i))
       scaleValue weight (diracValue (some i)))⟩
+
+def negBinomial (shape probability : Option ℝ) : Checked ℕ :=
+  withNegBinomial shape probability draw
+
+def negBinomialLaw (shape probability : Option ℝ) : Checked (Law ℕ) :=
+  withNegBinomial shape probability fun d => inferLaw fun _ => draw d
 
 /-- The discrete uniform prelude evaluates the size of the interval, checks
     it is nonempty, then samples a counting measure restricted to that same

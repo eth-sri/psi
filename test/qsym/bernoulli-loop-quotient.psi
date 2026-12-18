@@ -1,5 +1,5 @@
 def main(k:ℕ){
     r:=0;
     for i in 0..k div 2{ r+=flip(1/2); }
-    return r; // expected: ∑(k₁:ℕ). [k₁≤divN(k,2)]·choose(divN(k,2),k₁)·(1/2)^divN(k,2)·δ(k₁)[r]
+    return r; // expected: ∑(k₁:ℕ). choose(divN(k,2),k₁)·(1/2)^divN(k,2)·δ(k₁)[r]
 }

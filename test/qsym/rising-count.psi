@@ -1,0 +1,6 @@
+// A nonintegral waiting-time shape has a finite product at every count.
+def main(){
+    return negBinomial(3/2,1/4); // expected: ∑(i:ℕ). (1/4)^(3/2)·(3/4)^i·(∏(j<i). (3/2+j)/(1+j))·δ(i)[r]
+}
+
+// qsym expectation: 9/2

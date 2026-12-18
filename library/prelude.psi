@@ -139,20 +139,20 @@ def UniformInt(a:ℝ,b:ℝ)pure:Distribution[ℤ]{
 
 def binomial(n:ℝ,p:ℝ):ℕ{
 	assert(0<=p&p<=1 & n>=0 & inℤ(n));
-	return sampleFrom("(x;n,p)=>∑_ξ₁(-p+1)^(-ξ₁+n)·(∫dξ₂[-ξ₂≤0]·ξ₂^n·⅟e^ξ₂·λ[ξ₂])·[-n+ξ₁≤0]·[-ξ₁≤0]·p^ξ₁·δ(ξ₁)[x]·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^(-ξ₁+n)·⅟e^ξ₂·λ[ξ₂])·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^ξ₁·⅟e^ξ₂·λ[ξ₂])",n,p):ℕ;
+	return sampleFrom("(x;n,p)=>∑_i[0≤i]·[i≤n]·choose(n,i)·p^i·(1-p)^(n-i)·δ(i)[x]",n,p):ℕ;
 }
 def Binomial(n:ℝ,p:ℝ)pure:Distribution[ℕ]{
 	assert(0<=p&p<=1 & n>=0 & inℤ(n));
-	return infer(() ⇒ sampleFrom("(x;n,p)=>∑_ξ₁(-p+1)^(-ξ₁+n)·(∫dξ₂[-ξ₂≤0]·ξ₂^n·⅟e^ξ₂·λ[ξ₂])·[-n+ξ₁≤0]·[-ξ₁≤0]·p^ξ₁·δ(ξ₁)[x]·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^(-ξ₁+n)·⅟e^ξ₂·λ[ξ₂])·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^ξ₁·⅟e^ξ₂·λ[ξ₂])",n,p):ℕ);
+	return infer(() ⇒ sampleFrom("(x;n,p)=>∑_i[0≤i]·[i≤n]·choose(n,i)·p^i·(1-p)^(n-i)·δ(i)[x]",n,p):ℕ);
 }
 
 def negBinomial(r:ℝ,p:ℝ):ℕ{
 	assert(r>0 & 0<=p&p<=1);
-	return sampleFrom("(x;r,p)=>∑_ξ₁(-p+1)^ξ₁·(∫dξ₂[-ξ₂≤0]·ξ₂^(-1+r+ξ₁)·⅟e^ξ₂·λ[ξ₂])·[-ξ₁≤0]·p^r·δ(ξ₁)[x]·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^(-1+r)·⅟e^ξ₂·λ[ξ₂])·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^ξ₁·⅟e^ξ₂·λ[ξ₂])",r,p):ℕ;
+	return sampleFrom("(x;r,p)=>∑_i[0≤i]·(∏(j<i).(r+j)/(1+j))·p^r·(1-p)^i·δ(i)[x]",r,p):ℕ;
 }
 def NegBinomial(r:ℝ,p:ℝ)pure:Distribution[ℕ]{
 	assert(r>0 & 0<=p&p<=1);
-	return infer(() ⇒ sampleFrom("(x;r,p)=>∑_ξ₁(-p+1)^ξ₁·(∫dξ₂[-ξ₂≤0]·ξ₂^(-1+r+ξ₁)·⅟e^ξ₂·λ[ξ₂])·[-ξ₁≤0]·p^r·δ(ξ₁)[x]·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^(-1+r)·⅟e^ξ₂·λ[ξ₂])·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^ξ₁·⅟e^ξ₂·λ[ξ₂])",r,p):ℕ);
+	return infer(() ⇒ sampleFrom("(x;r,p)=>∑_i[0≤i]·(∏(j<i).(r+j)/(1+j))·p^r·(1-p)^i·δ(i)[x]",r,p):ℕ);
 }
 
 def geometric(p:ℝ):ℕ{
@@ -166,11 +166,11 @@ def Geometric(p:ℝ)pure:Distribution[ℕ]{
 
 def poisson(λ:ℝ):ℕ{
 	assert(λ>=0);
-	return sampleFrom("(x;l)=>(∑_ξ₁[-ξ₁≤0]·δ(ξ₁)[x]·l^ξ₁·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^ξ₁·⅟e^ξ₂·λ[ξ₂]))·⅟e^l",λ):ℕ;
+	return sampleFrom("(x;l)=>∑_i[0≤i]·l^i·⅟(i!)·⅟e^l·δ(i)[x]",λ):ℕ;
 }
 def Poisson(λ:ℝ)pure:Distribution[ℕ]{
 	assert(λ>=0);
-	return infer(() ⇒ sampleFrom("(x;l)=>(∑_ξ₁[-ξ₁≤0]·δ(ξ₁)[x]·l^ξ₁·⅟(∫dξ₂[-ξ₂≤0]·ξ₂^ξ₁·⅟e^ξ₂·λ[ξ₂]))·⅟e^l",λ):ℕ);
+	return infer(() ⇒ sampleFrom("(x;l)=>∑_i[0≤i]·l^i·⅟(i!)·⅟e^l·δ(i)[x]",λ):ℕ);
 }
 
 def beta(α:ℝ,β:ℝ):ℝ{

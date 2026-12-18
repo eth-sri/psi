@@ -1,0 +1,3 @@
+// The check fails before sampling when the rate is negative.
+def main(l:ℝ) ⇒ poisson(l); // expected: [0≤l]·∑(i:ℕ). exp(-l)·l^i/i!·δ(i)[r]
+// qsym expectation: if 0≤l then l else ⊥

@@ -673,14 +673,27 @@ mixin template QExpressions(){
 				auto i=fresh();
 				string weight, size;
 				if(kind==Token.geometric) weight=arg(0)~"*(1-"~arg(0)~")^"~i;
-				else if(kind==Token.poisson) weight="exp(-"~arg(0)~")*"~arg(0)~"^"~i~"/tgamma(1+"~i~")";
+				else if(kind==Token.poisson){
+					auto j=fresh();
+					auto factorial="(prodN("~i~",λ("~j~":ℕ).1+"~j~"):ℝ)";
+					weight="exp(-"~arg(0)~")*"~arg(0)~"^"~i~"/"~factorial;
+				}
 				else{
 					auto n=arg(0), p=arg(1);
 					if(kind==Token.binomial){
 						size=n;
-						weight="tgamma(1+"~n~")/(tgamma(1+"~i~")*tgamma(1+"~n~"-"~i~"))*"~
-							p~"^"~i~"*(1-"~p~")^(floorN("~n~") sub "~i~")";
-					}else weight="tgamma("~n~"+"~i~")/(tgamma("~n~")*tgamma(1+"~i~"))*"~p~"^"~n~"*(1-"~p~")^"~i;
+						weight="(choose(floorN("~n~"),"~i~"):ℝ)*"~p~"^"~i~
+							"*(1-"~p~")^(floorN("~n~") sub "~i~")";
+					}else{
+						auto j=fresh();
+						// Integer shapes count placements of the previous successes.
+						// The rising product extends that coefficient to real shapes.
+						auto shape="floorN("~n~")", offset="("~shape~" sub 1)";
+						auto count="(choose("~i~"+"~offset~","~offset~"):ℝ)";
+						auto rising="prodN("~i~",λ("~j~":ℕ).("~n~"+"~j~")/((1+"~j~"):ℝ))";
+						auto coefficient="(if "~n~"="~shape~" then "~count~" else "~rising~")";
+						weight=coefficient~"*"~p~"^"~n~"*(1-"~p~")^"~i;
+					}
 				}
 				auto atom="scaleD("~weight~","~ret(i)~")";
 				if(size) return raw("rangeD(floorN("~size~")+1,λ("~i~":ℕ)."~atom~")");

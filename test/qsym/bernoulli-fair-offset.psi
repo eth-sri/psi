@@ -1,0 +1,3 @@
+def draw(n:ℕ) ⇒ if n=0 then 0 else 2·draw(n-1)+(1+flip(1/2));
+def main(n:ℕ) ⇒ draw(n+1); // expected: ∑(k:ℕ). [k<2^(n+1)]·(1/2)^(n+1)·δ((2^(n+1)-1)+k)[r]
+// qsym expectation: 3/2·(2^(n+1)-1)

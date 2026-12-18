@@ -1,4 +1,4 @@
 // Failures before the third success.
 def main(){
-    return negBinomial(3,1/2); // expected: ∑(i:ℕ). 1/8·binom(i+2,2)·(1/2)^i·δ(i)[r]
+    return negBinomial(3,1/2); // expected: ∑(i:ℕ). 1/8·choose(i+2,i)·(1/2)^i·δ(i)[r]
 }

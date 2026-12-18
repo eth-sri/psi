@@ -3,5 +3,5 @@ def main(){
     xs:=generate(1000);
     r:=0;
     for x in xs{ r+=x; }
-    return r; // expected: ∑(k:ℕ). [k≤1000]·choose(1000,k)·(1/2)^1000·δ(k)[r]
+    return r; // expected: ∑(k:ℕ). choose(1000,k)·(1/2)^1000·δ(k)[r]
 }

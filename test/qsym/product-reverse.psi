@@ -1,0 +1,1 @@
+def main(n:ℕ) ⇒ [flip(1-i/n) for i in 0..n]; // expected: ∏(i<n). (i/n·δ(0)[r[i]]+(n-i)/n·δ(1)[r[i]])

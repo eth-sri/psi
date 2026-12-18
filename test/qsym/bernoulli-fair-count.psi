@@ -1,4 +1,4 @@
 def draw(n:ℕ) ⇒ if n=0 then 0 else draw(n-1)+flip(1/2);
-def main(n:ℕ) ⇒ draw(n); // expected: ∑(k:ℕ). [k≤n]·choose(n,k)·(1/2)^n·δ(k)[r]
+def main(n:ℕ) ⇒ draw(n); // expected: ∑(k:ℕ). choose(n,k)·(1/2)^n·δ(k)[r]
 // qsym expectation: 1/2·n
-// qsym pmf: [r∈ℕ∧r≤n]·choose(n,r)·(1/2)^n
+// qsym pmf: [r∈ℕ]·choose(n,r)·(1/2)^n

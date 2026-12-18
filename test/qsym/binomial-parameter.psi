@@ -1,0 +1,4 @@
+// The prelude checks p even when the number of trials is zero.
+def main(n:ℕ,p:ℝ) ⇒ binomial(n,p); // expected: [0≤p∧p≤1]·∑(k:ℕ). [k≤n]·choose(n,k)·p^k·(1-p)^(n-k)·δ(k)[r]
+// qsym expectation: if 0≤p∧p≤1 then p·n else ⊥
+// qsym pmf: [0≤p∧p≤1]·[r∈ℕ∧r≤n]·choose(n,r)·p^r·(1-p)^(n-r)

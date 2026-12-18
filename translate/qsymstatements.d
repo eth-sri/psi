@@ -355,8 +355,13 @@ mixin template QStatements(){
 				return "("~tupleValue(values)~":"~typeName(part.type,env)~")";
 			}
 			auto fits=nl&&nr?"("~nl~"+"~nr~")="~n:(nl?nl:nr)~"≤"~n;
-			auto result=bindPattern(cat.e1,piece(cat.e1,"0",mid),cat.e1.type,binding,env,(Env inner)=>
-				bindPattern(cat.e2,piece(cat.e2,mid,n),cat.e2.type,binding,inner,next));
+			// Evaluate both split results before any assignments. A partial
+			// lookup in a discarded component must still be evaluated.
+			auto first=fresh(), second=fresh();
+			auto body=bindPattern(cat.e1,first,cat.e1.type,binding,env,(Env inner)=>
+				bindPattern(cat.e2,second,cat.e2.type,binding,inner,next));
+			auto result="(λ("~first~":"~typeName(cat.e1.type,env)~").(λ("~second~":"~
+				typeName(cat.e2.type,env)~")."~body~")("~piece(cat.e2,mid,n)~"))("~piece(cat.e1,"0",mid)~")";
 			return guardBounds(fits,result,answerType);
 		}
 		auto tuple=cast(TupleExp)lhs;

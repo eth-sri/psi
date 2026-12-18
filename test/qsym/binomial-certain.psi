@@ -1,0 +1,2 @@
+def main(n:ℕ) ⇒ binomial(n,1); // expected: δ(n)[r]
+// qsym expectation: n

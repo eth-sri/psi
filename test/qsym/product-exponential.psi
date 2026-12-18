@@ -1,0 +1,1 @@
+def main(n:ℕ) ⇒ [exponential(1) for i in 0..n]; // expected: ∏(i<n). ([0≤r[i]]·exp(-r[i])·λ[r[i]])

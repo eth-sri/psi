@@ -1,6 +1,6 @@
 def main(n:ℕ) {
     r:=0;
     for i in 0..(floor(n/2) coerce ℕ) { r+=flip(1/2); }
-    return r; // expected: ∑(k:ℕ). [k≤divN(n,2)]·choose(divN(n,2),k)·(1/2)^divN(n,2)·δ(k)[r]
+    return r; // expected: ∑(k:ℕ). choose(divN(n,2),k)·(1/2)^divN(n,2)·δ(k)[r]
 }
 // qsym expectation: 1/2·divN(n,2)

@@ -136,7 +136,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             input.promotedState ? "integer loop state" : input.wideInteger ? "integer literals" : input.promotedProjection ? "widened projections" : "signed powers";
         source.declarations~="\n/- The unsimplified qsym term, including " ~ detail ~ ". -/\n" ~
             readableLean(arena,result,true).definition;
-        auto prove=input.ranges && input.rowSplits ? "unfold source\n  psi_split_range_translation" :
+        auto prove=input.ranges && input.rowSplits ?
+            "simp only [" ~ (["source"] ~ input.stateHelpers).join(", ") ~ "]\n  psi_split_range_translation" :
             input.ranges ? "psi_range_translation" :
             input.countedLoop ? "psi_repeat_translation" :
             input.promotedState ?

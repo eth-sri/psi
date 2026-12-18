@@ -1,0 +1,11 @@
+def main(n:ℕ) {
+    xs:=[flip(1/2) for _ in 0..n];
+    r:=0;
+    rest:=(xs:𝔹[]);
+    for _ in 0..n{
+        [x]~rest:=rest;
+        r+=x+x;
+    }
+    ():=(rest:𝔹[]);
+    return r; // expected: ∑(k:ℕ). choose(n,k)·(1/2)^n·δ(2·k)[r]
+}

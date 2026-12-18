@@ -1,0 +1,1 @@
+def main(n:ℕ) ⇒ [uniform(-2,3) for i in 0..n]; // expected: ∏(i<n). (([-2≤r[i]∧r[i]≤3]·(1/5))·λ[r[i]])

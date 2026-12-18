@@ -2,7 +2,7 @@
 // Run from the project root or from test/.
 import core.thread : Thread;
 import core.time : seconds, msecs;
-import std.algorithm : canFind, max, min, sort, startsWith;
+import std.algorithm : canFind, endsWith, max, min, sort, startsWith;
 import std.conv : text, to;
 import std.datetime.stopwatch : StopWatch;
 import std.exception : enforce;
@@ -127,8 +127,8 @@ Program parse(string code, bool legacy) {
 }
 
 // Recognize a single explicit enumeration of atoms. A finite support
-// bound must be independent of the index. Without one, only a lattice
-// with a nonzero rational step is locally finite by construction.
+// bound must be independent of the index. It can be implicit in the
+// binomial coefficient. An infinite series needs a discrete lattice.
 bool atomSeries(string output, bool pmf) {
 	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
 	auto header = output.matchFirst(regex(`^(?:\[[^\[\]∑δ]+\]·)?∑\((` ~ name ~ `):ℕ\)\. `));
@@ -137,15 +137,26 @@ bool atomSeries(string output, bool pmf) {
 	auto point = pmf ? `\[` ~ name ~ `=([^\[\]∑δ]+)\]` :
 		`δ\(([^∑δ\[\]]+)\)\[` ~ name ~ `\]`;
 	auto row = header.post.matchFirst(regex(`^([^∑δ]+)·` ~ point ~ "$"));
-	if (row.empty) return false;
+	if (row.empty || row[2].canFind("∏")) return false;
+	// A coefficient can contain a product over the indices before
+	// this atom. Check the binder and every scalar factor.
+	if (row[1].canFind("∏") && !scalarExpression(row[1], "", true, "", index)) return false;
 	bool usesIndex(string expression) {
 		foreach (token; expression.matchAll(regex(name)))
 			if (token.hit == index) return true;
 		return false;
 	}
 	auto bound = row[1].matchFirst(regex(`^\[(` ~ name ~ `)[<≤]([\p{L}\p{N}_'+·^(),/-]+)\](?:·|$)`));
-	if (!bound.empty && bound[1] == index)
-		return productLength(bound[2],index) && usesIndex(row[2]);
+	if (!bound.empty)
+		return bound[1] == index && scalarExpression(bound[2],index) && usesIndex(row[2]);
+	// choose(n,k) has finite support in k. A coefficient buried inside
+	// a sum, a denominator or a function does not bound the other terms.
+	if (row[1].startsWith("choose(")) {
+		auto choose = row[1].matchFirst(regex(`^choose\((.+?),` ~ index ~ `\)(?:·(.+))?$`));
+		return !choose.empty && scalarExpression(choose[1],index) &&
+			(!choose[2].length || scalarExpression(choose[2], "", true)) &&
+			scalarExpression(row[2]) && usesIndex(row[2]);
+	}
 	if (pmf) return false;
 	enum denominator = `(?:/[1-9][0-9]*)?`;
 	auto lattice = row[2].matchFirst(regex(`^(?:-?[0-9]+` ~ denominator ~ `[+-]|-)?` ~
@@ -153,10 +164,11 @@ bool atomSeries(string output, bool pmf) {
 	return !lattice.empty && lattice[1] == index;
 }
 
-// Recognize the total arithmetic printed for a row length. Only the
-// syntax is checked here. The product proof establishes its domain.
-// Keep the binder out of its own bound, including inside a quotient.
-bool productLength(string input, string index) {
+// A length cannot use its own binder. A weight can depend on the
+// current index, but sums in it must be parenthesized so that it is
+// a factor of the atom. The certificate establishes definedness.
+bool scalarExpression(string input, string excluded = "", bool factor = false,
+		string coordinate = "", string productBound = "") {
 	auto token = regex(`^(?:[0-9]+|[\p{L}_][\p{L}\p{N}_']*)`);
 	bool take(string part) {
 		if (!input.startsWith(part)) return false;
@@ -167,11 +179,19 @@ bool productLength(string input, string index) {
 		if (depth >= 256) return false;
 		do {
 			take("-");
-			if (take("(")) {
+			if (coordinate.length && input.startsWith(coordinate))
+				input = input[coordinate.length..$];
+			else if (take("(")) {
+				if (productBound.length && take("∏(")) {
+					auto index = input.matchFirst(regex(`^[\p{L}_][\p{L}\p{N}_']*`));
+					if (index.empty || index.hit == productBound) return false;
+					input = index.post;
+					if (!take("<" ~ productBound ~ "). ")) return false;
+				}
 				if (!expression(depth+1) || !take(")")) return false;
 			} else {
 				auto value = input.matchFirst(token);
-				if (value.empty || value.hit == index) return false;
+				if (value.empty || value.hit == excluded) return false;
 				input = value.post;
 				if (take("(")) {
 					// An application must be a known scalar operation of
@@ -189,31 +209,75 @@ bool productLength(string input, string index) {
 					if (!expression(depth+1) || !take(")")) return false;
 				}
 			}
-		} while (take("+") || take("-") || take("·") || take("/") || take("^"));
+			if (coordinate.length) take("⁻¹");
+			if (input.startsWith("/0")) return false;
+		} while (take("·") || take("/") || take("^") ||
+			((depth || !factor) && (take("+") || take("-"))));
 		return true;
 	}
 	return expression(0) && !input.length;
 }
 
-// An explicit finite product of atomic factors is already a law.
-// Keep the residual check on every factor and require the pointwise
-// form to use the index actually bound by the product.
+// Check that every factor in the product uses the same output and
+// coordinate. The residual check still scans all scalar expressions.
 bool atomProduct(string output, bool pmf) {
 	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
 	auto header = output.matchFirst(regex(`^(?:\(|\[[^\[\]∏]+\]·)?∏\((` ~ name ~ `)<([^.]+)\)\. `));
-	if (header.empty || !productLength(header[2],header[1])) return false;
+	if (header.empty || !scalarExpression(header[2],header[1])) return false;
 	auto index = header[1];
-	auto weight = `(?:[0-9]+(?:/[1-9][0-9]*)?·)?`;
 	auto value = `-?[0-9]+(?:/[1-9][0-9]*)?`;
 	auto axes = name ~ `(?:,` ~ name ~ `)*`;
 	auto position = `\[` ~ index ~ `\]`;
-	auto atom = `δ\(` ~ value ~ `\)`;
+	auto coordinate = "(" ~ name ~ ")" ~ position;
 	auto tuple = output.startsWith("(");
-	if (pmf) atom = `\[(?:` ~ name ~ `|\(` ~ axes ~ `\))` ~ position ~ "=" ~ value ~ `\]`;
-	else if (!tuple) atom ~= `\[` ~ name ~ position ~ `\]`;
-	auto factor = weight ~ atom;
-	auto end = tuple ? `\)\[` ~ axes ~ `\]` : "";
-	return !header.post.matchFirst(regex(`^\(` ~ factor ~ `(?:\+` ~ factor ~ `)*\)` ~ end ~ "$")).empty;
+	auto rest = header.post;
+	if (!rest.startsWith("(")) return false;
+	rest = rest[1..$];
+	if (!tuple && !pmf && rest.canFind("·λ[")) {
+		auto measure = rest.matchFirst(regex(`·λ\[` ~ coordinate ~ `\]\)$`));
+		if (measure.empty || measure[1] == index) return false;
+		auto x = measure[1] ~ "[" ~ index ~ "]";
+		auto pdf = measure.pre;
+		if (pdf.startsWith("([") && pdf.endsWith(")")) pdf = pdf[1..$-1];
+		if (pdf.startsWith("[")) {
+			auto lower = pdf.matchFirst(regex(`^\[([^≤\[\]]+)≤` ~ coordinate));
+			if (lower.empty || lower[2] != measure[1] || !scalarExpression(lower[1])) return false;
+			auto upper = lower.post.matchFirst(regex(`^∧` ~ coordinate ~ `≤([^≤\[\]]+)\]`));
+			if (!upper.empty)
+				return upper[1] == measure[1] && scalarExpression(upper[2]) &&
+					(!upper.post.length || (upper.post.startsWith("·") &&
+						scalarExpression(upper.post["·".length..$], "", true)));
+			if (!lower.post.startsWith("]·")) return false;
+			pdf = lower.post["]·".length..$];
+		}
+		return pdf.canFind(x) && scalarExpression(pdf, "", true, x);
+	}
+	auto atom = `δ\(` ~ value ~ `\)`;
+	if (pmf) atom = `\[(` ~ name ~ `|\(` ~ axes ~ `\))` ~ position ~ "=" ~ value ~ `\]`;
+	else if (!tuple) atom ~= `\[` ~ coordinate ~ `\]`;
+	auto pattern = regex(atom);
+	string axis;
+	if (pmf) {
+		auto length = output.matchFirst(regex(`^\[(` ~ name ~ `)\.length=([^\]]+)\]·`));
+		if (!length.empty) {
+			if (length[2] != header[2]) return false;
+			axis = length[1];
+		}
+	}
+	while (true) {
+		auto term = rest.matchFirst(pattern);
+		if (term.empty) return false;
+		if (term.pre.length && (!term.pre.endsWith("·") ||
+				!scalarExpression(term.pre[0..$-"·".length], "", true))) return false;
+		if (pmf || !tuple) {
+			if (term[1] == index || (axis.length && axis != term[1])) return false;
+			axis = term[1];
+		}
+		rest = term.post;
+		if (!rest.startsWith("+")) break;
+		rest = rest[1..$];
+	}
+	return tuple ? !rest.matchFirst(regex(`^\)\)\[` ~ axes ~ `\]$`)).empty : rest == ")";
 }
 
 bool residual(string output, string view) {
@@ -226,7 +290,7 @@ bool residual(string output, string view) {
 	if (sum >= 0 && (view == "expected" || view == "qsym expected" ||
 		view == "qsym success" || view == "qsym pmf") && atomSeries(output, view == "qsym pmf"))
 		// Still scan the guard, bound, weight, atom and axis.
-		output = output[0 .. sum] ~ output[sum + "∑".length .. $];
+		output = output[0 .. sum] ~ output[sum + "∑".length .. $].replace("∏","");
 	// A conditional mean can be absent on the entire failure event.
 	// Exact annotation matching has already checked the final branch.
 	if (view == "qsym expectation" && !output.matchFirst(regex(`^if .+ then .+ else ⊥$`)).empty)

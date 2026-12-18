@@ -16,26 +16,9 @@ private theorem prependState (x : α) (y : Option β) (k : α × β → Option �
 private theorem assignSome (x : α) (k : α → Program β) :
     assign (some x) k = k x := rfl
 
--- Independent partial values may be evaluated in either order. In
--- particular a residual row can stay with the next iteration's state.
-private theorem delaySegment [RowChoice α] (xs : Option (Row α)) (i n : Option ℕ)
-    (v : Option β) (k : Row α → β → Program γ) :
-    assign (rowSegment xs i n) (fun row => assign v (k row)) =
-      assign v fun x => assign (rowSegment xs i n) fun row => k row x := by
-  cases rowSegment xs i n <;> cases v <;> rfl
-
-private theorem packLeft (x : Option α) (y : Option β) (k : α × β → Program γ) :
-    assign x (fun a => assign (consField (some a) y) k) =
-      assign (consField x y) k := by
-  cases x <;> rfl
-
-private theorem projectField {n : ℕ} (x : Option (Fields n α)) (i : ℕ) (h : i < n)
-    (k : α → Program β) :
-    assign x (fun a => assign (fieldAt (some a) i h) k) =
-      assign (readField x i h) k := by
-  rw [readField_eq]
-  cases x <;> rfl
-
+-- Both sides of a split are evaluated before the pattern is bound.
+-- Keep their assignments in source order. Only the total projections
+-- and a direct application to a field need simplification.
 private theorem applyRight (f : Function2 α β γ) (x : Option α) (y : Option β)
     (k : γ → Program δ) :
     assign y (fun b => assign (f.apply x (some b)) k) =
@@ -49,8 +32,7 @@ macro "psi_split_range_translation" : tactic => `(tactic| (
     readCounter, Option.map, Value.mask, counterAdvance, integralEndpoint]
   conv_rhs => simp only [rangeAdvance, prependState]
   conv_lhs =>
-    simp only [assignSome, delaySegment, packLeft]
-    try simp only [projectField]
+    simp only [assignSome]
     try simp only [addN, addZ, addQ, mulN, mulZ, mulQ, applyRight]
   rfl))
 

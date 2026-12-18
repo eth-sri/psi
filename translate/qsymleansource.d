@@ -246,11 +246,15 @@ private final class SourceWriter {
     // Track literal declaration values by lexical identity. A branch's
     // local dimension can already be known while its merged value is not.
     LiteralExp[Declaration] dimensions;
-    bool[Declaration] openedArrays;
-    bool openedArray(Declaration d) {
-        for(; d; d=d.splitFrom) if(d in openedArrays) return true;
-        return false;
+    // A vector stored as a row still uses finite stages when carried by
+    // a range. An opened array has the same carrier but uses a kernel.
+    enum Storage { ordinary, array, compactVector }
+    Storage[Declaration] openedArrays;
+    Storage storage(Declaration d) {
+        for(; d; d=d.splitFrom) if(auto kind=d in openedArrays) return *kind;
+        return Storage.ordinary;
     }
+    bool openedArray(Declaration d) { return storage(d)!=Storage.ordinary; }
     bool aliasesRow(Expression e, Expression wanted=null) {
         auto id=cast(Identifier)withoutIdentityAnnotations(e);
         if(!id) return false;
@@ -1078,7 +1082,7 @@ private final class SourceWriter {
             auto outer=openedArrays;
             openedArrays=outer.dup;
             scope(exit) openedArrays=outer;
-            foreach(p;rows) openedArrays[p]=true;
+            foreach(p;rows) openedArrays[p]=Storage.array;
             if(partial && !binding) {
                 body=point("closure " ~ paren(functionBody(indices,captures,true)));
                 functions.remove(indices);
@@ -1191,6 +1195,7 @@ private final class SourceWriter {
             }
             auto body=functionBody(fd,inner,true);
             functions.remove(fd);
+            stateHelpers~=name;
             helpers~=name ~ params ~ " : " ~ carrier(fd.ftype.dom) ~ " → "
                 ~ (checked?"Checked ":"Program ") ~ carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
         }
@@ -1257,6 +1262,12 @@ private final class SourceWriter {
             auto infer="inferLaw (α := " ~ carrier(arrow.cod) ~ ") ";
             if(auto f=functionValue(c.arg,env)) return infer ~ paren(f);
             return read(c.arg,env,resultType,(v)=>infer ~ "fun _ => applyClosure " ~ paren(v) ~ " (some ())");
+        }
+        if(op=="NegBinomial") {
+            auto args=cast(TupleExp)c.arg;
+            if(!args || args.e.length!=2) throw unsupported(c);
+            return argument(args.e[0],ℝ(),env,resultType,(x)=>argument(args.e[1],ℝ(),env,resultType,(y)=>
+                "negBinomialLaw " ~ paren(x) ~ " " ~ paren(y)));
         }
         if(op=="Flip" || op=="Bernoulli" || op=="Geometric" || op=="Gauss" ||
            op=="Gamma" || op=="Beta" || op=="Exponential" || op=="Laplace") {
@@ -1802,7 +1813,7 @@ private final class SourceWriter {
         auto dest=id.meaning;
         foreach(change;changes)
             if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
-        if(openedArray(id.meaning)) openedArrays[dest]=true;
+        if(openedArray(id.meaning)) openedArrays[dest]=storage(id.meaning);
         // Components assigned together can share one destination.
         // Read the most recent write and its carrier, while all pattern
         // values still come from the single evaluated RHS.
@@ -2247,7 +2258,7 @@ private final class SourceWriter {
             if(auto id=cast(Identifier)rhs) if(auto width=id.meaning in dimensions)
                 dimensions[d]=*width;
             if(compactRow(rhs)) {
-                openedArrays[d]=true;
+                openedArrays[d]=Storage.compactVector;
                 if(auto comp=cast(VectorForExp)rhs) return comprehension(comp,env,resultType,name,next(inner));
                 auto c=cast(CallExp)rhs;
                 auto fd=rowProducer(c);
@@ -2256,7 +2267,11 @@ private final class SourceWriter {
                 return argument(c.arg,fd.ftype.dom,env,resultType,(v)=>
                     sequence("assign " ~ paren(v) ~ " " ~ callee,name,rest,resultType));
             }
-            if(cast(ArrayTy)rhs.type || aliasesRow(rhs)) openedArrays[d]=true;
+            if(cast(ArrayTy)rhs.type || aliasesRow(rhs)) {
+                auto id=cast(Identifier)withoutIdentityAnnotations(rhs);
+                openedArrays[d]=id && !cast(ArrayTy)rhs.type && storage(id.meaning)==Storage.compactVector ?
+                    Storage.compactVector : Storage.array;
+            }
             if(def) inner[d]=openLocals(name,def.witnesses,def.opened,inner);
             else if(auto assignment=cast(AssignExp)a)
                 inner[d]=openLocals(name,assignment.witnesses,assignment.opened,inner);
@@ -2356,10 +2371,11 @@ private final class SourceWriter {
             foreach(outgoing;block.blscope_.mergedVars)
                 if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) {
                     auto ty=typeForDecl(d);
-                    auto source=cast(VectorTy)shape(typeForDecl(d.splitFrom),d.splitFrom);
+                    auto from=shape(typeForDecl(d.splitFrom),d.splitFrom);
+                    auto source=cast(VectorTy)from;
                     // An opened array has a vector type but still travels
                     // through an ordinary range as its original array.
-                    if(index && rowRange && source && !source.isTupleTy && !openedArray(d.splitFrom))
+                    if(index && rowRange && (source && !source.isTupleTy || storage(d.splitFrom)==Storage.compactVector))
                         staged=true;
                     auto name=local(d.getName);
                     before[d.splitFrom]=before[d]=name;
@@ -2368,7 +2384,7 @@ private final class SourceWriter {
                     exits~=outgoing;
                     types~=ty;
                     names~=name;
-                    initial~=widenValue("some " ~ seed,typeForDecl(d.splitFrom),ty);
+                    initial~=widenValue("some " ~ seed,from,ty);
                     break;
                 }
         // A receiver can be mutated even when it is not split by the

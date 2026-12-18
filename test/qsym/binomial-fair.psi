@@ -1,0 +1,2 @@
+def main(n:ℕ) ⇒ binomial(n,1/2); // expected: ∑(k:ℕ). choose(n,k)·(1/2)^n·δ(k)[r]
+// qsym pmf: [r∈ℕ]·choose(n,r)·(1/2)^n
