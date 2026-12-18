@@ -3,7 +3,7 @@
 module qsymleansource;
 
 import ast.declaration, ast.expression, ast.type;
-import ast.semantic_ : BuiltIn, isBuiltInCall, isPreludeCall, isOpAssignExp, typeForDecl;
+import ast.semantic_ : BuiltIn, isBuiltIn, isBuiltInCall, isPreludeCall, isOpAssignExp, typeForDecl;
 import std.array : join, replace;
 import std.conv : text;
 import std.exception : enforce;
@@ -332,9 +332,20 @@ private final class SourceWriter {
         return null;
     }
 
-    string point(string v) { return (checked?"ok ":"ret ") ~ paren(v); }
+    // Sequencing an explicit return is strict assignment. In particular,
+    // a partial scalar such as the error probability of an earlier law
+    // must be evaluated even if the continuation ignores it.
+    private string[string] returnedValues;
+
+    string point(string v) {
+        auto p=(checked?"ok ":"ret ") ~ paren(v);
+        returnedValues[p]=v;
+        return p;
+    }
 
     string sequence(string source, string binder, string rest, Expression resultType) {
+        if(auto v=source in returnedValues)
+            return "assign " ~ paren(*v) ~ " fun " ~ binder ~ " =>\n" ~ rest;
         auto op=checked?"sampleChecked":resultType is ℝ()?"sampleReal":"sample";
         return op ~ " " ~ paren(source) ~ " fun " ~ binder ~ " =>\n" ~ rest;
     }
@@ -465,6 +476,7 @@ private final class SourceWriter {
                     }
                 return "some " ~ name;
             }
+            if(isBuiltIn(id)==BuiltIn.π) return "some Functions.pi";
             // Only an initializer made available by the checker may be
             // read outside the local environment. Preserve global names.
             if(auto init=id.getInitializer()) {
