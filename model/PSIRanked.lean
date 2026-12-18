@@ -119,10 +119,12 @@ private theorem floorDivSmaller (n : ℕ) (d : ℝ) (hn : 0 < n) (hd : 1 < d) :
   rw [← div_eq_mul_inv]
   exact div_lt_self (by positivity) hd
 
+private theorem natDiv_eq (x y : ℕ) : Nat.div x y = x / y := rfl
+
 macro "psi_expose_calls" : tactic => `(tactic| (
     simp [unfoldCalls, check, eqZ, toInt, nonzeroZ, subZ, addZ, mulZ, Functions.castNZ,
       Functions.nonzeroZ, Functions.addZ, Functions.mulZ, Functions.leN, Functions.ltN,
-      Functions.subN, Function2.apply, Function1.apply, Value.not, andSome, branchSome,
+      Functions.subN, Functions.divN, natDiv_eq, Function2.apply, Function1.apply, Value.not, andSome, branchSome,
       assignSome, fields, PSI.fieldValues, consField, evaluatedChecked, bindCheckedOk, bindCheckedFault,
       sampleCheckedIf, realOfNat, toRat, toReal, Functions.castZQ, Functions.castQR, addR, Value.add,
       mulQ, Functions.mulQ, Functions.invQ, Functions.floorN, Functions.leZ, Value.mask]

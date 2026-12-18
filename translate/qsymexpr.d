@@ -533,7 +533,9 @@ mixin template QExpressions(){
 			result="mul"~kind~"("~lhs~","~rhs~")";
 		}else if(op) result="("~x~op~y~")";
 		else if(cast(IDivExp)b){
-			result=(isSubtype(b.type,ℕt())?"floorN(":"floor(")~x~"/"~y~")";
+			if(isSubtype(b.type,ℕt()) && isSubtype(b.e1.type,ℕt()) && isSubtype(b.e2.type,ℕt()))
+				result="divN("~x~","~y~")";
+			else result=(isSubtype(b.type,ℕt())?"floorN(":"floor(")~x~"/"~y~")";
 		}else if(cast(ModExp)b){
 			result="("~x~"-floor("~x~"/"~y~")*"~y~")";
 			if(isSubtype(b.type,ℕt())) result="floorN("~result~")";

@@ -779,6 +779,8 @@ private final class SourceWriter {
             auto op=t is ℕt()?"modN ":"modZ ";
             return op ~ paren(castValue(x,b.e1.type,ℤt())) ~ " " ~ paren(castValue(y,b.e2.type,ℤt()));
         }
+        if(cast(IDivExp)b && t is ℕt() && isSubtype(b.e1.type,ℕt()) && isSubtype(b.e2.type,ℕt()))
+            return "Functions.divN.apply " ~ paren(castValue(x,b.e1.type,ℕt())) ~ " " ~ paren(castValue(y,b.e2.type,ℕt()));
         if(cast(IDivExp)b || cast(DivExp)b && t is ℝ() && b.e2.type !is ℝ()) {
             // Form the reciprocal in the divisor's own field. Promotion
             // to the common field happens at the multiplication.
@@ -1956,6 +1958,12 @@ private final class SourceWriter {
         }
         if(auto r=cast(ReturnExp)e) {
             auto writes=updating(current);
+            // The entry returns the evaluated row, carrying its length
+            // outside the argument's scope. Sequence this conversion just
+            // as for a row selected by a conditional.
+            if(!writes && r.e && cast(CatExp)forwarded(r.e) && cast(VectorTy)r.e.type &&
+                    rowElement(r.e.type) && rowElement(resultType) && !hasReceiverCall(r.e))
+                return read(r.e,env,resultType,(v)=>point(widenValue(v,r.e.type,resultType)));
             if(!writes && !hasReceiverCall(r.e)) return r.e?program(r.e,env,resultType):point("some ()");
             if(!r.e) return updatedAnswer("some ()",env);
             return effect(r.e,env,resultType,(v,after) {

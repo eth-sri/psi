@@ -142,6 +142,8 @@ final class Translator {
             if (cast(AddExp)b) op = "+";
             else if (cast(MulExp)b) op = "*";
             else if (cast(PowExp)b) op = "^";
+            else if (cast(IDivExp)b && isSubtype(b.e1.type,ℕt()) && isSubtype(b.e2.type,ℕt()))
+                return "divN(" ~ dimension(b.e1, env) ~ "," ~ dimension(b.e2, env) ~ ")";
             if (op) return "(" ~ dimension(b.e1, env) ~ op ~ dimension(b.e2, env) ~ ")";
         }
         throw new Exception(text("unsupported vector length ", e, " at ", e.loc));

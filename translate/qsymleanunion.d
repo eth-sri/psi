@@ -139,7 +139,8 @@ mixin template LeanUnions() {
         if(auto f=cast(FieldExp)e) if(f.f.name=="length" && !f.f.meaning)
             if(auto v=value(f,env)) return v;
         if(auto b=cast(ABinaryExp)e) {
-            auto op=cast(AddExp)b?"addN":cast(MulExp)b?"mulN":cast(PowExp)b?"Functions.powNN.apply":null;
+            auto op=cast(AddExp)b?"addN":cast(MulExp)b?"mulN":cast(PowExp)b?"Functions.powNN.apply":
+                cast(IDivExp)b && isSubtype(b.e1.type,ℕt()) && isSubtype(b.e2.type,ℕt())?"Functions.divN.apply":null;
             if(op) return op ~ " " ~ paren(witnessValue(b.e1,env)) ~ " " ~ paren(witnessValue(b.e2,env));
         }
         throw unsupported(e);
