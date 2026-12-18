@@ -153,13 +153,42 @@ bool atomSeries(string output, bool pmf) {
 	return !lattice.empty && lattice[1] == index;
 }
 
+// Recognize the total arithmetic printed for a row length. Only the
+// syntax is checked here. The product proof establishes its domain.
+// Keep the binder out of its own bound, including inside a quotient.
+bool productLength(string input, string index) {
+	auto token = regex(`^(?:[0-9]+|[\p{L}_][\p{L}\p{N}_']*)`);
+	bool take(string part) {
+		if (!input.startsWith(part)) return false;
+		input = input[part.length .. $];
+		return true;
+	}
+	bool expression(uint depth) {
+		if (depth >= 256) return false;
+		do {
+			if (take("(")) {
+				if (!expression(depth+1) || !take(")")) return false;
+			} else if (take("divN(")) {
+				if (!expression(depth+1) || !take(",") ||
+					!expression(depth+1) || !take(")")) return false;
+			} else {
+				auto value = input.matchFirst(token);
+				if (value.empty || value.hit == index) return false;
+				input = value.post;
+			}
+		} while (take("+") || take("·") || take("^"));
+		return true;
+	}
+	return expression(0) && !input.length;
+}
+
 // An explicit finite product of atomic factors is already a law.
 // Keep the residual check on every factor and require the pointwise
 // form to use the index actually bound by the product.
 bool atomProduct(string output, bool pmf) {
 	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
-	auto header = output.matchFirst(regex(`^(?:\(|\[[^\[\]∏]+\]·)?∏\((` ~ name ~ `)<(` ~ name ~ `|[0-9]+)\)\. `));
-	if (header.empty || header[1] == header[2]) return false;
+	auto header = output.matchFirst(regex(`^(?:\(|\[[^\[\]∏]+\]·)?∏\((` ~ name ~ `)<([^.]+)\)\. `));
+	if (header.empty || !productLength(header[2],header[1])) return false;
 	auto index = header[1];
 	auto weight = `(?:[0-9]+(?:/[1-9][0-9]*)?·)?`;
 	auto value = `-?[0-9]+(?:/[1-9][0-9]*)?`;

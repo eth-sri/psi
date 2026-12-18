@@ -278,6 +278,8 @@ return x; // expected: different legacy spelling
     closed = [
         ("expected", "(∏(i<2). (1/2·δ(0)+1/2·δ(1)))[x,y]"),
         ("expected", "∏(i<n). (1/2·δ(0)[r[i]]+1/2·δ(1)[r[i]])"),
+        ("expected", "∏(i<n+divN(n,m+1)). (δ(0)[r[i]])"),
+        ("expected", "∏(k<n·(n+2)^m). (δ(1)[r[k]])"),
         ("qsym pmf", "[r.length=n]·∏(i<n). (1/3·[r[i]=0]+2/3·[r[i]=1])"),
         ("expected", "∑(i:ℕ). (1/2)^(i+1)·δ(7+i)[r]"),
         ("expected", "∑(i:ℕ). 1/3·(2/3)^i·δ(-3/2+1/2·i)[r]"),
@@ -292,6 +294,12 @@ return x; // expected: different legacy spelling
     rejected = [
         ("expected", "∏(i<n). (1/2·δ(0)[r[i]]+1/2·δ(1)[r[j]])"),
         ("expected", "∏(i<i). (δ(0)[r[i]])"),
+        ("expected", "∏(i<n+divN(i,2)). (δ(0)[r[i]])"),
+        ("expected", "∏(i<divN(n,2). (δ(0)[r[i]])"),
+        ("expected", "∏(i<k+f(n)). (δ(0)[r[i]])"),
+        ("expected", "∏(i<divN(n,2)). (δ(0)[r[j]])"),
+        ("expected", "∏(i<n+guard(b,n)). (δ(0)[r[i]])"),
+        ("expected", "δ(∑(j:ℕ). [j<n]·u(j))[r]"),
         ("expected", "(∏(i<2). (δ(0)+bindD(d,f)))[x,y]"),
         ("expected", "∏(i<n). f(i)"),
         ("expected", "∑(i:ℕ). f(i)·δ(2-0·i)[r]"),
