@@ -15,7 +15,7 @@ struct Source {
     string declarations;
     string run;
     string[] rankProofs;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
@@ -70,7 +70,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -86,7 +86,7 @@ private final class SourceWriter {
     import qsymleanrecords : LeanRecords;
     mixin LeanRecords!();
 
-    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions;
+    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows;
     bool slices;
     string[] helpers;
     string[] rankProofs;
@@ -298,6 +298,17 @@ private final class SourceWriter {
             auto output=point(widenValue("some " ~ result,a.cod,b.cod));
             return "closure fun " ~ paren(arg ~ " : " ~ carrier(b.dom)) ~ " =>\n  " ~
                 indent(sequence(call,result,output,b.cod));
+        }
+        // A tuple has no single element type. Widen its components
+        // individually, after evaluating the tuple as a single value.
+        if(auto target=rowElement(to)) if(auto inputs=from.isTupleTy) {
+            tupleRows=unions=true;
+            string[] values;
+            foreach(i;0..inputs.length) {
+                visit();
+                values~=widenValue(projection(inputs,v,i),inputs[i],target);
+            }
+            return "tupleRow [" ~ values.join(", ") ~ "]";
         }
         // An opened array keeps its row representation when a loop or
         // branch widens its elements. Only the element conversion changes.
@@ -2413,7 +2424,7 @@ private final class SourceWriter {
         if(auto l=cast(LetExp)e) if(auto src=l.isForward(true))
             return argument(src,wanted,env,answer,next);
         if(rowElement(wanted)) if(auto call=readProducer(e,env,answer,next,wanted)) return call;
-        if(auto slice=cast(SliceExp)e) if(checked && rowElement(wanted)) {
+        if(auto slice=cast(SliceExp)e) if(checked && rowElement(wanted) && !slice.type.isTupleTy) {
             return sliceProgram(slice,wanted,env,answer,next);
         }
         if(auto u=cast(UnionTy)wanted) if(!cast(UnionTy)e.type)

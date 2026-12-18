@@ -116,6 +116,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     string model=import("model/PSI.lean")[header.length..$];
     if(input.continuous) model~="\n" ~ import("model/PSIContinuous.lean");
     if(input.unions) model~="\n" ~ import("model/PSIUnion.lean");
+    if(input.tupleRows) model~="\n" ~ import("model/PSITupleRow.lean");
     if(input.slices) model~="\n" ~ import("model/PSISlice.lean");
     if(input.literals) model~="\n" ~ import("model/PSILiteral.lean");
     if(input.recursive) model~="\n" ~ import("model/PSIRecursion.lean");
