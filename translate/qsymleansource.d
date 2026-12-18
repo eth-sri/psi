@@ -861,7 +861,7 @@ private final class SourceWriter {
             }
         }
         auto lambda=cast(LambdaExp)e;
-        auto outer=lambda?lambda.fd:null;
+        auto outer=lambda?lambda.fd:cast(FunctionDef)e;
         if(!outer || !outer.isSquare || !outer.body_ || outer.body_.s.length!=1) throw unsupported(e);
         auto ret=cast(ReturnExp)outer.body_.s[0];
         auto inner=ret?cast(LambdaExp)ret.e:null;
@@ -873,11 +873,16 @@ private final class SourceWriter {
         foreach(p;outer.params) {
             if(!cast(TypeTy)p.vtype) throw unsupported(e);
             auto binder=local(p.getName);
+            foreach(name;typeBinders) if(name==binder) {
+                binder=local(p.getName,text("type",++serial));
+                break;
+            }
             typeBinders[p]=binder;
             if(p.name && p.name.meaning) typeBinders[p.name.meaning]=binder;
             args~=typeParameter(binder);
         }
-        return "fun" ~ args ~ " =>\n  " ~ indent(functionValue(inner,env));
+        auto body=functionValue(inner,env);
+        return args.length ? "fun" ~ args ~ " =>\n  " ~ indent(body) : body;
     }
 
     string bindTypeFunction(Expression e,Locals env,Expression answer,string name,string rest) {
@@ -910,9 +915,14 @@ private final class SourceWriter {
                     argument(c.arg,pair[1],env,answer,(xs)=>
                         "assign " ~ paren(product(pair,[n,xs])) ~ " " ~ bound));
             }
-            auto actual=staticTypeValue(inst.arg);
-            if(!actual) throw unsupported(c);
-            auto f=bound ~ " " ~ carrier(unfoldTypeVariables(actual));
+            auto tuple=cast(TupleExp)inst.arg;
+            auto types=tuple ? tuple.e : [inst.arg];
+            auto f=bound;
+            foreach(t;types) {
+                auto actual=staticTypeValue(t);
+                if(!actual) throw unsupported(c);
+                f~=" " ~ carrier(unfoldTypeVariables(actual));
+            }
             return argument(c.arg,arrow.dom,env,answer,(v)=>"assign " ~ paren(v) ~ " " ~ paren(f));
         }
         if(!arrow || !outer || !outer.isSquare || !outer.body_ || outer.body_.s.length!=1 ||
@@ -920,11 +930,14 @@ private final class SourceWriter {
         auto ret=cast(ReturnExp)outer.body_.s[0];
         auto lambda=ret?cast(LambdaExp)ret.e:null;
         auto fd=lambda?lambda.fd:null;
-        if(!fd || !fd.params.length || !fd.body_ || fd.isSquare) return null;
+        if(!fd || !fd.body_ || fd.isSquare) return null;
         auto tuple=cast(TupleExp)inst.arg;
         auto args=outer.isTuple && tuple?tuple.e:[inst.arg];
         if(args.length!=outer.params.length) return null;
         string actuals;
+        string[] types;
+        bool sharedLayout;
+        bool[string] used;
         foreach(i,p;outer.params) {
             if(!cast(TypeTy)p.vtype) return null;
             auto t=staticTypeValue(args[i]);
@@ -933,7 +946,34 @@ private final class SourceWriter {
             string actual;
             if(!cast(VectorTy)t) if(auto alias_=cast(Identifier)args[i])
                 actual=lookup(alias_.meaning,env);
-            actuals~=" " ~ (actual.length?actual:carrier(t));
+            if(!actual) actual=carrier(t);
+            types~=actual;
+            if(actual in used) sharedLayout=true;
+            used[actual]=true;
+            actuals~=" " ~ actual;
+        }
+        // Products are represented by a pair prefix and a homogeneous
+        // suffix. Instantiating two different formals with the same
+        // carrier can join their fields into a single vector. In that case
+        // lay out the function at this application, including its body.
+        if(sharedLayout) {
+            string definition;
+            auto name=local(outer.getName,text("inst",++serial));
+            {
+                auto saved=typeBinders;
+                typeBinders=saved.dup;
+                scope(exit) typeBinders=saved;
+                foreach(i,p;outer.params) {
+                    typeBinders[p]=types[i];
+                    if(p.name && p.name.meaning) typeBinders[p.name.meaning]=types[i];
+                }
+                foreach(d;fd.capturedDecls) if(!lookup(d,typeBinders)) throw unsupported(c);
+                definition="let " ~ name ~ " : " ~ carrier(fd.ftype.dom) ~ " → " ~
+                    (checked?"Checked ":"Program ") ~ carrier(fd.ret) ~ " :=\n  " ~
+                    indent(functionValue(lambda,null)) ~ "\n";
+            }
+            auto call=argument(c.arg,arrow.dom,env,answer,(v)=>"assign " ~ paren(v) ~ " " ~ name);
+            return "\n  " ~ indent(definition ~ call);
         }
         auto name=local(outer.getName,"call");
         if(auto prior=outer in functions) {
@@ -951,7 +991,7 @@ private final class SourceWriter {
                 binders~=typeParameter(binder);
             }
             foreach(d;fd.capturedDecls) if(!lookup(d,typeBinders)) throw unsupported(c);
-            auto body=functionBody(fd);
+            auto body=functionValue(lambda,null);
             helpers~=name ~ binders ~ " : " ~ carrier(fd.ftype.dom) ~ " → "
                 ~ (checked?"Checked ":"Program ") ~ carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
             functions[outer]=name;
@@ -1950,6 +1990,11 @@ private final class SourceWriter {
             if(fd in functions) throw unsupported(fd);
             auto name=local(fd.getName,text("local_",++serial));
             scope(exit) functions.remove(fd);
+            if(fd.isSquare && !valueFamily(fd)) {
+                auto inner=env.dup;
+                inner[fd]=name;
+                return bindTypeFunction(fd,env,resultType,name,next(inner));
+            }
             auto body=functionBody(fd,env,true);
             functions[fd]=name;
             auto arrow=fd.params.length?carrier(fd.ftype.dom) ~ " → ":"";
