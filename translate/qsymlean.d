@@ -122,8 +122,9 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.recursive) model~="\n" ~ import("model/PSIRecursion.lean");
     if(input.rankProofs.length) model~="\n" ~ import("model/PSIRanked.lean");
     if(input.bitwise) model~="\n" ~ import("model/PSIBits.lean");
-    if(input.ranges || input.fixedComprehensions) model~="\n" ~ import("model/PSIIterator.lean");
-    if(input.ranges) model~="\n" ~ import("model/PSIRange.lean");
+    if(input.ranges || input.rowSplits || input.fixedComprehensions) model~="\n" ~ import("model/PSIIterator.lean");
+    if(input.ranges || input.rowSplits) model~="\n" ~ import("model/PSIRange.lean");
+    if(input.rowSplits) model~="\n" ~ import("model/PSIRowSplit.lean");
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
     if(input.rankProofs.length) source.translationProof="by\n  first\n  | rfl\n" ~ input.rankProofs.join("\n");
     if(input.countedLoop || input.ranges || input.wideInteger || input.signedPower || input.promotedProjection) {
@@ -134,7 +135,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             input.wideInteger ? "integer literals" : input.promotedProjection ? "widened projections" : "signed powers";
         source.declarations~="\n/- The unsimplified qsym term, including " ~ detail ~ ". -/\n" ~
             readableLean(arena,result,true).definition;
-        auto prove=input.ranges ? "psi_range_translation" :
+        auto prove=input.ranges && input.rowSplits ? "unfold source\n  psi_split_range_translation" :
+            input.ranges ? "psi_range_translation" :
             input.countedLoop ? "psi_repeat_translation" :
             input.promotedProjection ?
             "unfold source\n  simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,\n" ~

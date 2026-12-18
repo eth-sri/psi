@@ -15,7 +15,7 @@ struct Source {
     string declarations;
     string run;
     string[] rankProofs;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
@@ -70,7 +70,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -86,7 +86,7 @@ private final class SourceWriter {
     import qsymleanrecords : LeanRecords;
     mixin LeanRecords!();
 
-    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows;
+    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits;
     bool slices;
     string[] helpers;
     string[] rankProofs;
@@ -1828,6 +1828,39 @@ private final class SourceWriter {
         auto tuple=cast(TupleExp)target;
         auto vector=cast(VectorExp)target;
         auto fields=ty.isTupleTy;
+        // A split of an open row needs a fixed width on at least one side.
+        // Check the shape once before projecting or changing any destination.
+        if(!fields) if(auto split=cast(CatExp)target) if(auto elem=rowElement(ty)) {
+            auto left=split.e1.type.isTupleTy, right=split.e2.type.isTupleTy;
+            if(!checked || !left && !right) throw unsupported(split);
+            rowSplits=unions=true;
+            auto size="rowLength " ~ paren(value);
+            auto count=text("some ",left?left.length:right.length);
+            auto boundary=left?count:"Functions.subN.apply " ~ paren(size) ~ " " ~ paren(count);
+            string piece(Expression part, string first, string end) {
+                if(auto fixed=part.type.isTupleTy) {
+                    string[] values;
+                    foreach(i;0..fixed.length) {
+                        visit();
+                        auto item="readEntry " ~ paren(value) ~ " (addN " ~ paren(first) ~ text(" (some ",i,"))");
+                        values~=widenValue(item,elem,fixed[i]);
+                    }
+                    return product(fixed,values);
+                }
+                if(!cast(ArrayTy)part.type || !isEqual(rowElement(part.type),elem,null))
+                    throw unsupported(part);
+                return "rowSegment " ~ paren(value) ~ " " ~ paren(first) ~
+                    " (Functions.subN.apply " ~ paren(end) ~ " " ~ paren(first) ~ ")";
+            }
+            auto a=piece(split.e1,"some 0",boundary);
+            auto b=piece(split.e2,boundary,size);
+            auto fit=left && right
+                ? text("eqZ (toInt (addN (some ",left.length,") (some ",right.length,"))) (toInt ",paren(size),")")
+                : "Functions.leN.apply " ~ paren(count) ~ " " ~ paren(size);
+            return "check " ~ paren(fit) ~ " <|\n" ~
+                pattern(split.e1,split.e1.type,a,binding,env,resultType,(Locals inner)=>
+                    pattern(split.e2,split.e2.type,b,binding,inner,resultType,next));
+        }
         if(auto split=cast(CatExp)target) if(fields) {
             auto left=split.e1.type.isTupleTy, right=split.e2.type.isTupleTy;
             if(!left || !right || !left.length || !right.length ||
@@ -1841,8 +1874,10 @@ private final class SourceWriter {
         if(!fields) {
             auto elem=rowElement(ty);
             auto count=tuple?tuple.e.length:vector.e.length;
-            if(!checked || !elem || !count) throw unsupported(target);
+            if(!checked || !elem) throw unsupported(target);
             unions=true;
+            if(!count)
+                return "check (Value.not (nonzeroZ (toInt (rowLength " ~ paren(value) ~ ")))) <|\n" ~ next(env);
             auto fixed=vectorTy(elem,count);
             auto row=fresh();
             string[] values;
