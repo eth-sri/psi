@@ -31,6 +31,14 @@ mixin template QVectors() {
         auto vec = cast(VectorTy)e.type;
         if (!vec) return null;
         if (tupleFields(vec,env)) {
+            // A fixed result type at the call site does not change the
+            // producer's row representation. Retain that representation
+            // across local bindings, just as at a row argument boundary.
+            import qsymshape : compactRow;
+            if (compactRow(e)) {
+                if (auto comp = cast(VectorForExp)e) return arrayComprehension(comp,env,use);
+                if (auto application = vectorApplication(call,env,use)) return application;
+            }
             // Substitution may fix a concatenation's total length while its
             // producers still return a runtime row. Materialize only at the
             // consumer boundary, preserving left-to-right evaluation.

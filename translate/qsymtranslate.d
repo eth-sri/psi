@@ -4,6 +4,7 @@ import ast.declaration;
 import ast.expression;
 import ast.semantic_ : isPreludeSymbol;
 import ast.type;
+import qsymshape : groupedRow;
 import qsymarrays : QArrays;
 import qsymdata : QData;
 import qsymvectors : QVectors;
@@ -553,7 +554,7 @@ final class Translator {
         // A symbolic result length belongs to the value, just as for a
         // row returned to a dependent caller. Its type must be closed
         // once the entry's parameters go out of scope.
-        bool row = entry && runtimeRow(fd.ret,inner) && !openedVector(fd.ret);
+        bool row = entry && (runtimeRow(fd.ret,inner) || groupedRow(fd)) && !openedVector(fd.ret);
         auto output = row ? vectorStorage(fd.ret) : fd.ret;
         answerType = typeName(output, inner);
         if (row) {

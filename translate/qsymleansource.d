@@ -4,6 +4,7 @@ module qsymleansource;
 
 import ast.declaration, ast.expression, ast.type;
 import ast.semantic_ : BuiltIn, isBuiltIn, isBuiltInCall, isPreludeCall, isOpAssignExp, typeForDecl;
+import qsymshape : rowProducer, groupedRow, compactRow;
 import std.array : join, replace;
 import std.conv : text;
 import std.exception : enforce;
@@ -15,14 +16,15 @@ struct Source {
     string declarations;
     string run;
     string[] rankProofs;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
     auto p = new SourceWriter;
     p.checked = checked;
-    auto body = p.functionBody(fd);
-    auto ty = p.carrier(fd.ret);
+    auto output = groupedRow(fd) ? arrayTy((cast(VectorTy)fd.ret).next) : fd.ret;
+    auto body = p.functionBody(fd,null,false,null,null,output);
+    auto ty = p.carrier(output);
     auto value = checked ? "Checked " : "Program ";
     auto run = "source.run";
     if (checked && success) run = fd.ret is ℝ() ? "(successesReal source).run" : "(successes source).run";
@@ -70,7 +72,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -86,7 +88,7 @@ private final class SourceWriter {
     import qsymleanrecords : LeanRecords;
     mixin LeanRecords!();
 
-    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits;
+    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets;
     bool slices;
     string[] helpers;
     string[] rankProofs;
@@ -665,16 +667,6 @@ private final class SourceWriter {
         if(auto u=cast(UNotExp)e) if(auto v=atomic(u.e,env)) return "Value.not " ~ paren(v);
         return null;
     }
-    FunctionDef rowProducer(Expression e) {
-        auto c=cast(CallExp)e;
-        if(!c || c.isSquare || !cast(VectorTy)c.type || isPreludeCall(c)) return null;
-        auto id=cast(Identifier)c.e;
-        auto fd=id && id.meaning ? cast(FunctionDef)id.meaning.canonicalSource : null;
-        if(!fd || fd.isSquare || !fd.body_ || !fd.params.length || !cast(VectorTy)fd.ret || fd.ret.isTupleTy)
-            return null;
-        return fd;
-    }
-
     // Evaluate the argument before sampling the returned row. Even if
     // this call has a fixed length, a row consumer can use it directly.
     string readProducer(Expression e, Locals env, Expression answer, Then next, Expression target=null) {
@@ -717,6 +709,21 @@ private final class SourceWriter {
 
     string binary(ABinaryExp b,string x,string y) {
         if(cast(CatExp)b) {
+            // Both operands have been evaluated by read. A syntactically
+            // empty side contributes no entries. Preserve the other carrier
+            // (including its lookup outside the domain), widening as usual.
+            // Never strip a checked coercion or elide an operand's effects.
+            bool emptyOperand(Expression e) {
+                if(e.type is unit) return true;
+                while(auto a=cast(TypeAnnotationExp)e) {
+                    if(a.annotationType!=TypeAnnotationType.annotation) return false;
+                    e=a.e;
+                }
+                auto v=cast(VectorExp)e;
+                return v && !v.e.length;
+            }
+            if(emptyOperand(b.e1)) return widenValue(y,b.e2.type,b.type);
+            if(emptyOperand(b.e2)) return widenValue(x,b.e1.type,b.type);
             if(auto element=rowElement(b.type)) {
                 unions=true;
                 string convert(Expression e,string v) {
@@ -1157,7 +1164,9 @@ private final class SourceWriter {
             }
             return applyRow(0,null);
         }
-        if(binder || !fd.isTuple) return null;
+        // Fixed-width vectors have the same finite carrier as products.
+        // Instantiate their length indices at the argument boundary too.
+        if(binder || !fd.isTuple && !(cast(VectorTy)fd.ftype.dom && c.arg.type.isTupleTy)) return null;
         // The same consumer can be called with a mix of literal and
         // runtime indices. Keep the fixed fields at the checked widths.
         auto previous=dimensions;
@@ -1313,7 +1322,8 @@ private final class SourceWriter {
         auto r=v.fe.aggr.isRange;
         auto c=v.fe.aggr.isContainer;
         auto suffix=checked?"Checked":"";
-        if(v.type.isTupleTy) {
+        bool compact=compactRow(v) && (target || rowElement(answer));
+        if(v.type.isTupleTy && !compact) {
             fixedComprehensions=true;
             string collect(string entries) {
                 return "collectFields" ~ suffix ~ " " ~ paren(entries) ~ " " ~ body;
@@ -1325,7 +1335,7 @@ private final class SourceWriter {
             return read(c.e,env,answer,(xs)=>
                 collect("vectorEntries " ~ paren(widenValue(xs,c.e.type,input))));
         }
-        if(!rowElement(v.type)) throw unsupported(v);
+        if(!compact && !rowElement(v.type)) throw unsupported(v);
         unions=true;
         string result(string run) {
             if(target) return sequence(run,target,rest,answer);
@@ -1427,6 +1437,10 @@ private final class SourceWriter {
             return packedArgument(e,u,env,resultType,(v)=>point(v));
         if(auto a=cast(ArrayTy)resultType) if(cast(VectorTy)e.type)
             if(auto row=rowValue(e,a.next,env,resultType,(v)=>point(v))) return row;
+        if(rowElement(resultType) && e.type.isTupleTy) {
+            if(auto comp=cast(VectorForExp)e) if(compactRow(comp)) return comprehension(comp,env,resultType);
+            if(auto call=readProducer(e,env,resultType,&point,resultType)) return call;
+        }
         if(auto row=refinedRow(e,resultType,env,resultType,&point)) return row;
         if(auto o=cast(OpenExp)e) return openValue(o,env,resultType,(v)=>point(castValue(v,e.type,resultType)));
         if(auto v=atomic(e,env)) return point(widenValue(v,e.type,resultType));
@@ -1484,8 +1498,10 @@ private final class SourceWriter {
         }
         // An explicit let has a lexical scope. A draw in the prefix is
         // sampled once, and only the body sees the new bindings.
-        if(auto l=cast(LetExp)e)
+        if(auto l=cast(LetExp)e) {
+            checkedLets |= checked;
             return statements(l.s.s,env.dup,resultType,(inner)=>program(l.e,inner,resultType,true));
+        }
         if(auto s=cast(SliceExp)e) {
             if(auto xs=value(e,env)) return point(xs);
             if(checked && rowElement(s.type)) return sliceProgram(s,s.type,env,resultType);
@@ -1545,7 +1561,11 @@ private final class SourceWriter {
             }
         }
         if(auto c=cast(CallExp)e) {
-            if(rowElement(resultType)) if(auto call=readProducer(c,env,resultType,&point)) return call;
+            // A strict local binding already consumes the call's kernel.
+            // The extra read and return belong to a row used as a result,
+            // just as for an application with a dependent tuple argument.
+            if(!strictLet && rowElement(resultType))
+                if(auto call=readProducer(c,env,resultType,&point)) return call;
             if(auto v=cast(VectorTy)resultType) if(auto t=v.isTupleTy)
                 if(auto init=fixedVector(c,v,t,env,resultType)) return init;
             if(auto v=cast(VectorTy)resultType) if(!v.isTupleTy)
@@ -2218,6 +2238,20 @@ private final class SourceWriter {
             inner[d]=name;
             if(auto literal=cast(LiteralExp)rhs) if(isNumericTy(literal.type)<=NumericType.ℕt && literal.asIntegerConstant())
                 dimensions[d]=literal;
+            // An immutable copy retains the width of its source declaration.
+            // This includes the bound captured at the start of a for-in.
+            if(auto id=cast(Identifier)rhs) if(auto width=id.meaning in dimensions)
+                dimensions[d]=*width;
+            if(compactRow(rhs)) {
+                openedArrays[d]=true;
+                if(auto comp=cast(VectorForExp)rhs) return comprehension(comp,env,resultType,name,next(inner));
+                auto c=cast(CallExp)rhs;
+                auto fd=rowProducer(c);
+                auto callee=functionName(fd,c);
+                auto rest=next(inner);
+                return argument(c.arg,fd.ftype.dom,env,resultType,(v)=>
+                    sequence("assign " ~ paren(v) ~ " " ~ callee,name,rest,resultType));
+            }
             if(cast(ArrayTy)rhs.type || aliasesRow(rhs)) openedArrays[d]=true;
             if(def) inner[d]=openLocals(name,def.witnesses,def.opened,inner);
             else if(auto assignment=cast(AssignExp)a)
@@ -2266,6 +2300,11 @@ private final class SourceWriter {
             }
             return bindLocal(rhs,env,resultType,name,rest);
         }
+        // A call used as a statement still samples its result. Discard
+        // just the bound value, retaining the call's observations, failure
+        // and probabilistic mass. Receiver updates were handled above.
+        if(auto call=cast(CallExp)e)
+            return sequence(program(call,env,call.type),fresh(),next(env),resultType);
         throw unsupported(e);
     }
 
@@ -2313,7 +2352,7 @@ private final class SourceWriter {
             foreach(outgoing;block.blscope_.mergedVars)
                 if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) {
                     auto ty=typeForDecl(d);
-                    auto source=cast(VectorTy)typeForDecl(d.splitFrom);
+                    auto source=cast(VectorTy)shape(typeForDecl(d.splitFrom),d.splitFrom);
                     // An opened array has a vector type but still travels
                     // through an ordinary range as its original array.
                     if(index && rowRange && source && !source.isTupleTy && !openedArray(d.splitFrom))
@@ -2465,7 +2504,15 @@ private final class SourceWriter {
         // Long half-open literal ranges, like ranges with a runtime
         // endpoint, use a recursive counter and packed loop state.
         if(!runtime && halfOpen) {
-            auto lo=r.left.asIntegerConstant(true),hi=r.right.asIntegerConstant(true);
+            // for-in captures its bounds in locals. Resolve their lexical
+            // widths for the counter representation, while still evaluating
+            // the actual endpoint expressions exactly once below.
+            auto width(Expression e) {
+                if(auto id=cast(Identifier)e) if(auto n=id.meaning in dimensions)
+                    return (*n).asIntegerConstant(true);
+                return e.asIntegerConstant(true);
+            }
+            auto lo=width(r.left),hi=width(r.right);
             if(lo && hi && hi.get()-lo.get()>10) runtime=true;
         }
         if(runtime && !halfOpen) throw unsupported(f);
@@ -2714,7 +2761,7 @@ private final class SourceWriter {
     }
 
     string functionBody(FunctionDef fd, Locals captures=null, bool localDefinition=false,
-                        FunctionDef indices=null, Expression state=null) {
+                        FunctionDef indices=null, Expression state=null, Expression output=null) {
         if(!fd.body_ || fd.isSquare && !valueFamily(fd)) throw unsupported(fd);
         // A nested value lambda can close over its type parameters.
         if(fd.context && !localDefinition && (!typeBinders.length || fd.context.vtype !is contextTy(true))) throw unsupported(fd);
@@ -2757,7 +2804,7 @@ private final class SourceWriter {
             if(fd.ret is unit) return updating(fd) ? updatedAnswer("some ()",env) : point("some ()");
             throw unsupported(fd);
         }
-        if(!body) body=queryScope(seq,initial,updating(fd) ? methodResultType(fd) : fd.ret,&finish);
+        if(!body) body=queryScope(seq,initial,updating(fd) ? methodResultType(fd) : (output?output:fd.ret),&finish);
         bool rec=callsSelf.get(fd,false);
         recursive|=rec;
         // A recursive row producer can be translated using finite stages.

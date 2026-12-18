@@ -3,6 +3,7 @@
 module qsymlean;
 
 import ast.declaration : FunctionDef;
+import qsymshape : compactProduct;
 import qsym.report : Report, queryReport, unnormalizedReport;
 import qsym.functional : FunctionSyntax, FunctionResult;
 import qsym.ir : Arena;
@@ -102,7 +103,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
                 }
                 shown=points.join("+");
                 import qsym.product : factoredProduct;
-                if (law.coordinates.length >= 16) if (auto compact=factoredProduct(arena,result,checked,normalize,fd.retNames,pmf,cdf))
+                if (law.coordinates.length >= compactProduct) if (auto compact=factoredProduct(arena,result,checked,normalize,fd.retNames,pmf,cdf))
                     if(compact.length < shown.length) shown=compact;
             } else shown=pmf||cdf ? report.pointView(axis,cdf) : report.measure(axis,true);
             enforce(shown.length,cdf?"no cumulative distribution available":
@@ -158,6 +159,12 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         // A projection can leave a different head constructor.
         source.model~="\n" ~ import("model/PSIApplication.lean");
         source.translationProof="by\n  try rewrite (config := { transparency := .default }) [PSI.openArgument]\n  rfl";
+    } else if(input.checkedLets && !input.rankProofs.length) {
+        // Nested checked lets repeat the continuation at each success
+        // marker. Expose the source binds before kernel conversion, while
+        // keeping distribution operations and the qsym proof DAG shared.
+        source.translationProof="by\n  simp only [source, sampleChecked, check, draw, evaluatedChecked, " ~
+            "sample, assign, ok, branch, fault, ret, Option.some_bind]\n  rfl";
     }
     auto code=observationCertificate(arena,syntax,result,projected ? Report.init : report,
         !projected && expectation,source,checked && !success,success || !normalize,errorOnly,projected);

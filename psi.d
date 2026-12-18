@@ -43,8 +43,14 @@ private void checkClosed(ref FunctionSyntax syntax){
 // Hide generated binder names without guessing from a user variable's spelling.
 private void nameResults(FunctionDef entry){
 	import ast.type : isUnionWitness;
+	import qsymshape : groupedRow;
 	import ast.semantic_ : finalizeRetNames;
 	if(!entry.body_) return;
+	if(groupedRow(entry)){
+		entry.retNames=["r"];
+		finalizeRetNames(entry);
+		return;
+	}
 	bool changed;
 	foreach(e;entry.body_.subexpressions) if(auto id=cast(Identifier)e)
 		if(id.meaning && isUnionWitness(id.meaning))
