@@ -78,20 +78,20 @@ mixin template QExpressions(){
 					return recordConstructor(fd,sig,env);
 				return functionValue(fd,env);
 			}
-			for(auto decl=id.meaning;decl;decl=decl.splitFrom)
-				if(auto value=decl in env){
-					enforce(*value !in templates,"first-class type abstraction requires a concrete instantiation");
-					enforce(*value !in sizedVectors,text("runtime-sized vector needs a length, index or array context at ",id.loc));
-					return *value;
+			string boundValue(string value){
+				if(auto closure=value in templates){
+					auto fn=closure.function_;
+					enforce(fn.isSquare && !genericClosure(fn,closure.captured).function_,
+						"first-class type abstraction requires a concrete instantiation");
+					return functionValue(fn,closure.captured);
 				}
-			if(id.meaning){
-				auto src=id.meaning.canonicalSource;
-				if(auto value=src in env){
-					enforce(*value !in templates,"first-class type abstraction requires a concrete instantiation");
-					enforce(*value !in sizedVectors,text("runtime-sized vector needs a length, index or array context at ",id.loc));
-					return *value;
-				}
+				enforce(value !in sizedVectors,text("runtime-sized vector needs a length, index or array context at ",id.loc));
+				return value;
 			}
+			for(auto decl=id.meaning;decl;decl=decl.splitFrom)
+				if(auto value=decl in env) return boundValue(*value);
+			if(id.meaning)
+				if(auto value=id.meaning.canonicalSource in env) return boundValue(*value);
 			if(isBuiltIn(id)==BuiltIn.π) return "π";
 			if(auto value=id.getInitializer()) return trivial(value,env);
 			return null;
@@ -319,6 +319,11 @@ mixin template QExpressions(){
 			if(auto id=cast(Identifier)c.e) if(!id.meaning && id.name=="array" &&
 					!c.isSquare && isSubtype(c.arg.type,ℕt()) && c.type==arrayTy(ℝ()))
 				return bindValue(c.arg,env,(n)=>point(arrayInit(coerceValue(n,c.arg.type,ℕt(),env),"(0:ℝ)","ℝ")));
+			// Keep the environments of a returned dimension abstraction
+			// separate, as for an immediately applied curried function.
+			if(auto fn=cast(FunTy)c.type) if(fn.isSquare)
+				if(auto closure=curriedClosure(c,env,(GenericClosure value)=>
+					point(functionValue(value.function_,value.captured)))) return closure;
 			if(auto vector=vectorApplication(c,env)) return vector;
 			if(auto vec=literalVector(c,env)) return vec;
 			if(auto vec=fixedResult(c,env)) return vec;

@@ -122,7 +122,11 @@ mixin template LeanUnions() {
             return "comparePrefix " ~ paren(length(a,false)) ~ " " ~ paren(length(b,false)) ~ " " ~
                 paren(end) ~ " fun " ~ i ~ " " ~ rest ~ " =>\n  " ~ indent(step(i,0,rest));
         }
-        auto l=Part(b.e1.type,x), r=Part(b.e2.type,y);
+        Expression storage(Expression e) {
+            auto id=cast(Identifier)withoutIdentityAnnotations(e);
+            return id?shape(e.type,id.meaning):e.type;
+        }
+        auto l=Part(storage(b.e1),x), r=Part(storage(b.e2),y);
         bool less=!cast(EqExp)b && !cast(NeqExp)b;
         auto result=cast(GtExp)b || cast(LeExp)b ? compare(r,l,less) : compare(l,r,less);
         return cast(NeqExp)b || cast(LeExp)b || cast(GeExp)b ? "Value.not " ~ paren(result) : result;

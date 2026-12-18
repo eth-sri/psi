@@ -29,7 +29,28 @@ mixin template QVectors() {
 
         auto call = cast(CallExp)e;
         auto vec = cast(VectorTy)e.type;
-        if (!vec || tupleFields(vec, env)) return null;
+        if (!vec) return null;
+        if (tupleFields(vec,env)) {
+            // Substitution may fix a concatenation's total length while its
+            // producers still return a runtime row. Materialize only at the
+            // consumer boundary, preserving left-to-right evaluation.
+            import ast.expression : CatExp;
+            auto cat = cast(CatExp)e;
+            if (!cat || hasReceiverCall(cat) ||
+                !(rowArgument(cat.e1,env) || rowArgument(cat.e2,env))) return null;
+            auto storage = arrayTy(vec.next);
+            auto previous = answerType, target = typeName(storage,env);
+            string joined;
+            {
+                answerType = target;
+                scope(exit) answerType = previous;
+                joined = bindAs(cat.e1,storage,env,(string left) =>
+                    bindAs(cat.e2,storage,env,(string right) =>
+                        point(arrayConcat(arrayCoercion(left,storage,storage,env),
+                            arrayCoercion(right,storage,storage,env),typeName(vec.next,env)))));
+            }
+            return sequence(joined,target,previous,(string row) => use(row,env));
+        }
         // A cast refines the actual length, it never constructs extra
         // entries. Keep the operand's row until after checking its length.
         if (auto castTo = cast(TypeAnnotationExp)e)
@@ -194,14 +215,18 @@ mixin template QVectors() {
     }
 
     private bool rowArgument(Expression operand, Env env) {
-        import ast.expression : LetExp, SliceExp;
+        import ast.expression : CatExp, LetExp, SliceExp;
         while (auto let = cast(LetExp)operand) {
             auto source = let.isForward(true);
             if (!source) break;
             operand = source;
         }
+        if (auto cat = cast(CatExp)operand)
+            if (cast(VectorTy)operand.type && !hasReceiverCall(cat) &&
+                (rowArgument(cat.e1,env) || rowArgument(cat.e2,env))) return true;
         auto id = cast(Identifier)operand;
-        return openedVector(operand.type) || (cast(SliceExp)operand && !tupleFields(operand.type, env)) ||
+        return openedVector(operand.type) || projectedType(operand, env) !is operand.type ||
+               (cast(SliceExp)operand && !tupleFields(operand.type, env)) ||
                (id && splitValue(id.meaning, env) in sizedVectors) || dependentProducer(operand, env);
     }
 

@@ -10,18 +10,34 @@ def recursiveAt (body : (σ → Program α) → σ → Program α) (init : σ) :
     some fun state => (body (fun x => ⟨recCall x⟩) state).run)
   ⟨kernel.bind (· init)⟩
 
-/-- A half-open integer range with a runtime bound. Read both bounds once.
-    A fallthrough advances the index, and an early return skips the exit. -/
-def forUntil (lo hi : Option ℤ) (index : ℤ → ι)
+/-- A half-open integer range with a runtime bound. Only the storage of
+    the counter and carried variables depends on the tuple layout. -/
+private def forUntilPacked (pack : Option ℤ → σ → Option τ)
+    (counter : τ → ℤ) (locals : τ → σ) (lo hi : Option ℤ) (index : ℤ → ι)
     (body : ι → σ → (σ → Program α) → Program α)
     (initial : σ) (exit : σ → Program α) : Program α :=
   let first := negZ (Functions.floorR.apply (toReal (toRat (negZ lo))))
-  assign (consField first (some initial)) <| recursiveAt fun next state =>
-    let i := some state.1
+  assign (pack first initial) <| recursiveAt fun next state =>
+    let i := some (counter state)
     branch (Functions.ltZ.apply i hi)
-      (body (index state.1) state.2 fun after =>
-        assign (consField (addZ i (some 1)) (some after)) next)
-      (exit state.2)
+      (body (index (counter state)) (locals state) fun after =>
+        assign (pack (addZ i (some 1)) after) next)
+      (exit (locals state))
+
+def forUntil (lo hi : Option ℤ) (index : ℤ → ι)
+    (body : ι → σ → (σ → Program α) → Program α)
+    (initial : σ) (exit : σ → Program α) : Program α :=
+  forUntilPacked (fun i state => consField i (some state)) Prod.fst Prod.snd
+    lo hi index body initial exit
+
+/-- An integer counter followed solely by integers is a homogeneous
+    tuple, with the counter occupying field zero. -/
+def forUntilInts {n : ℕ} (lo hi : Option ℤ) (index : ℤ → ι)
+    (body : ι → Fields n ℤ → (Fields n ℤ → Program α) → Program α)
+    (initial : Fields n ℤ) (exit : Fields n ℤ → Program α) : Program α :=
+  forUntilPacked (fun i state => Tensor.consValue i (some state))
+    (fun state => state ⟨0, Nat.zero_lt_succ n⟩) (fun state j => state j.succ)
+    lo hi index body initial exit
 
 /-- With no live variables, just the signed position crosses the back edge. -/
 def forCounter (lo hi : Option ℤ) (index : ℤ → ι)

@@ -168,7 +168,14 @@ final class Translator {
             return packType(fields);
         }
         if (auto arrow = cast(FunTy)ty) {
-            auto domain = typeName(arrow.dom, env);
+            auto domain = typeName(fieldStorage(arrow.dom, env), env);
+            // A returned dimension abstraction keeps its size argument. A
+            // consumer of that size takes the length and lookup together,
+            // so the closure type does not mention a caller-local binder.
+            if (auto consumer = cast(FunTy)arrow.cod)
+                if (arrow.isSquare && runtimeRow(consumer.dom, env) &&
+                    !consumer.cod.hasAnyFreeVar(arrow.names))
+                    return "(" ~ domain ~ "→" ~ kernelType(typeName(consumer, env)) ~ ")";
             if (arrow.cod.hasAnyFreeVar(arrow.names) && unionStorage(arrow.cod).hasAnyFreeVar(arrow.names)) {
                 if (arrow.params.length != 1 || domain != "ℕ")
                     throw new Exception(text("qsym dependent function types require a single natural parameter at ", ty.loc));
@@ -537,7 +544,8 @@ final class Translator {
                                                           : argAt(arg, i, fd.params.length);
         }
         foreach (p; fd.params) openPackage(inner[p],p.witnesses,p.opened,inner);
-        auto dom = typeName(fd.ftype.dom, env);
+        foreach (p; fd.params) inner[p] = fieldValue(inner[p], p.vtype, env);
+        auto dom = typeName(fieldStorage(fd.ftype.dom, env), env);
         auto previousAnswer = answerType;
         scope(exit) answerType = previousAnswer;
         // A symbolic result length belongs to the value, just as for a

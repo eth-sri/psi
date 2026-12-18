@@ -142,9 +142,16 @@ mixin template QUnions() {
         // Evaluate each operand once, in source order, even when the first
         // differing element or length already determines the answer.
         string operand(Expression e, Env scope_, string delegate(Operand,Env) use) {
-            if (auto v=cast(VectorTy)e.type)
+            if (auto v=cast(VectorTy)e.type) {
+                // A slice can be compared at a runtime width. Evaluate the
+                // same checked bounds as when passing it to an array consumer.
+                if (cast(SliceExp)e && runtimeRow(v, scope_)) {
+                    auto row=arrayTy(v.next);
+                    return bindAs(e,row,scope_,value => use(Operand(row,value),scope_));
+                }
                 if (auto result=sizedVector(e,scope_,(string row,Env after) =>
                     use(Operand(arrayTy(v.next),row),after))) return result;
+            }
             return bindValue(e,scope_,v => use(Operand(e.type,v),scope_));
         }
         return operand(b.e1,env,(l,after) => operand(b.e2,after,(r,last) {
