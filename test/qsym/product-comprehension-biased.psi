@@ -1,0 +1,2 @@
+def main(n:ℕ) ⇒ [flip(1/3) for _ in 0..n]; // expected: ∏(i<n). (2/3·δ(0)[r[i]]+1/3·δ(1)[r[i]])
+// qsym pmf: [r.length=n]·∏(i<n). (2/3·[r[i]=0]+1/3·[r[i]=1])
