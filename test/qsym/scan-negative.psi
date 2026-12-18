@@ -1,0 +1,9 @@
+def odd[n:ℕ](xs:𝔹^n){
+    t:=0;
+    for i in 0..n{
+        if xs[i]{ t=-1-t; }
+    }
+    return t= -1;
+}
+def generate(n:ℕ) ⇒ if n=0 then [] coerce _^n else generate(n-1)~[flip(1/2)];
+def main(n:ℕ) ⇒ odd(generate(n)); // expected: (1-get(((1,1),(1,1))^n@(0,1),0)/2^n)·δ(0)[r]+get(((1,1),(1,1))^n@(0,1),0)/2^n·δ(1)[r]
