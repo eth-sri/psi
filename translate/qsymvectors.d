@@ -232,6 +232,12 @@ mixin template QVectors() {
         if (auto cat = cast(CatExp)operand)
             if (cast(VectorTy)operand.type && !hasReceiverCall(cat) &&
                 (rowArgument(cat.e1,env) || rowArgument(cat.e2,env))) return true;
+        // A range comprehension has the same row carrier in argument
+        // position as it does in a local binding or in a return.
+        if (auto comp = cast(VectorForExp)operand) {
+            import qsymshape : compactRow;
+            if (comp.fe.aggr.isRange && (!tupleFields(comp.type,env) || compactRow(comp))) return true;
+        }
         auto id = cast(Identifier)operand;
         return openedVector(operand.type) || projectedType(operand, env) !is operand.type ||
                (cast(SliceExp)operand && !tupleFields(operand.type, env)) ||

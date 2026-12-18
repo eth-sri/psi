@@ -1131,7 +1131,7 @@ private final class SourceWriter {
         if(!fd || !fd.body_ || !fd.params.length) return null;
         bool producesRow=cast(VectorTy)fd.ret && rowElement(c.type);
         bool consumesRow=!fd.isTuple && cast(VectorTy)fd.params[0].vtype &&
-            (rowElement(c.arg.type) || rowProducer(c.arg));
+            (rowElement(c.arg.type) || rowProducer(c.arg) || compactRow(c.arg));
         if(producesRow || consumesRow) {
             // A producer or consumer of a dynamic row can recurse with
             // another length. Carry its natural witnesses in the state,
@@ -2566,7 +2566,16 @@ private final class SourceWriter {
         wanted=shape(wanted);
         if(auto l=cast(LetExp)e) if(auto src=l.isForward(true))
             return argument(src,wanted,env,answer,next);
-        if(rowElement(wanted)) if(auto call=readProducer(e,env,answer,next,wanted)) return call;
+        if(auto element=rowElement(wanted)) {
+            if(auto call=readProducer(e,env,answer,next,wanted)) return call;
+            // Pass the collected row to the callee in the collector's
+            // continuation, as for a local row binding.
+            if(auto comp=cast(VectorForExp)e) if(comp.fe.aggr.isRange &&
+                (rowElement(e.type) || compactRow(comp)) && isEqual(comp.fd.ret,element,null)) {
+                auto row=fresh();
+                return comprehension(comp,env,answer,row,next("some " ~ row));
+            }
+        }
         if(auto slice=cast(SliceExp)e) if(checked && rowElement(wanted) && !slice.type.isTupleTy) {
             return sliceProgram(slice,wanted,env,answer,next);
         }
