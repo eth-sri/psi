@@ -143,9 +143,9 @@ bool atomSeries(string output, bool pmf) {
 			if (token.hit == index) return true;
 		return false;
 	}
-	auto bound = row[1].matchFirst(regex(`^\[(` ~ name ~ `)[<≤]([\p{L}\p{N}_'+·^()-]+)\](?:·|$)`));
+	auto bound = row[1].matchFirst(regex(`^\[(` ~ name ~ `)[<≤]([\p{L}\p{N}_'+·^(),/-]+)\](?:·|$)`));
 	if (!bound.empty && bound[1] == index)
-		return !usesIndex(bound[2]) && usesIndex(row[2]);
+		return productLength(bound[2],index) && usesIndex(row[2]);
 	if (pmf) return false;
 	enum denominator = `(?:/[1-9][0-9]*)?`;
 	auto lattice = row[2].matchFirst(regex(`^(?:-?[0-9]+` ~ denominator ~ `[+-]|-)?` ~
@@ -166,17 +166,30 @@ bool productLength(string input, string index) {
 	bool expression(uint depth) {
 		if (depth >= 256) return false;
 		do {
+			take("-");
 			if (take("(")) {
 				if (!expression(depth+1) || !take(")")) return false;
-			} else if (take("divN(")) {
-				if (!expression(depth+1) || !take(",") ||
-					!expression(depth+1) || !take(")")) return false;
 			} else {
 				auto value = input.matchFirst(token);
 				if (value.empty || value.hit == index) return false;
 				input = value.post;
+				if (take("(")) {
+					// An application must be a known scalar operation of
+					// the right arity. Check all arguments for the binder.
+					switch (value.hit) {
+					case "divN", "choose", "min", "max":
+						if (!expression(depth+1) || !take(",")) return false;
+						break;
+					case "floorN", "floor", "ceil", "abs", "sqrt", "log", "exp",
+						"sin", "cos", "tan", "popcount":
+						break;
+					default:
+						return false;
+					}
+					if (!expression(depth+1) || !take(")")) return false;
+				}
 			}
-		} while (take("+") || take("·") || take("^"));
+		} while (take("+") || take("-") || take("·") || take("/") || take("^"));
 		return true;
 	}
 	return expression(0) && !input.length;
