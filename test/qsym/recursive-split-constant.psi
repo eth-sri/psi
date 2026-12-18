@@ -1,0 +1,2 @@
+def f(n:ℕ) ⇒ if n<2 then n else f((n+1) div 2)+f(n div 2)+5;
+def main(n:ℕ) ⇒ f(n); // expected: δ([n≠0]·(n+5·(n sub 1)))[r]

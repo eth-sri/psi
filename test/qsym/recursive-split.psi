@@ -1,0 +1,2 @@
+def f(n:ℕ) ⇒ if n<2 then n else f(n div 2)+f((n+1) div 2)+n;
+def main(n:ℕ) ⇒ f(n); // expected: δ([n≠0]·(n·(logN(2,n)+1)+2·(n sub 2^logN(2,n))))[r]

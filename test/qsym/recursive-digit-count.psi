@@ -1,0 +1,2 @@
+def f(n:ℕ) ⇒ if n=0 then 0 else f(n div 2)+1;
+def main(n:ℕ) ⇒ f(n); // expected: δ(logN(2,n)+[n≠0])[r]
