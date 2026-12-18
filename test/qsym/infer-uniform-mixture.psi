@@ -1,0 +1,1 @@
+def main() ⇒ infer(()⇒flip(1/2)+uniform(0,1)); // expected: δ(Λ(x:ℝ). 1/2·([0≤x∧x≤2]+[x=1])·λ[x])[r]

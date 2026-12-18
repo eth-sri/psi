@@ -1,0 +1,2 @@
+// The two affine images of the same uniform draw meet at 4.
+def main() ⇒ uniform(0,1)+flip(1/2)+3; // expected: 1/2·([3≤r∧r≤5]+[r=4])·λ[r]

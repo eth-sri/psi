@@ -1,5 +1,5 @@
 
 def main(p){
-	return binomial(3,p); // expected: if 0≤p∧p≤1 then (-p+1)^3·δ(0)[r]+3·p·(-p+1)^2·δ(1)[r]+3·(-p+1)·p^2·δ(2)[r]+p^3·δ(3)[r] else 0
+	return binomial(3,p); // expected: [0≤p∧p≤1]·((-p+1)^3·δ(0)[r]+3·p·(-p+1)^2·δ(1)[r]+3·(-p+1)·p^2·δ(2)[r]+p^3·δ(3)[r])
 }
-// qsym expectation: if 0≤p∧p≤1 then 3·p else 0
+// qsym expectation: [0≤p∧p≤1]·(3·p)

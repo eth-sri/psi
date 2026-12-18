@@ -1,0 +1,6 @@
+def main(){
+    x:=flip(1/2);
+    t:=uniform(0,1);
+    x+=t;
+    return x; // expected: 1/2·([0≤x∧x≤2]+[x=1])·λ[x]
+}
