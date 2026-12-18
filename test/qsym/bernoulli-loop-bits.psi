@@ -1,0 +1,5 @@
+def main(n:ℕ) {
+    r:=0;
+    for i in 0..n div 2 { r=2·r+flip(1/2); }
+    return r; // expected: ∑(k:ℕ). [k<2^divN(n,2)]·(1/2)^divN(n,2)·δ(k)[r]
+}

@@ -1,0 +1,5 @@
+def main(n:ℕ,p:ℝ) {
+    r:=0;
+    for i in 0..n { r=2·r+3·flip(p); }
+    return r; // expected: [n=0∨(0≤p∧p≤1)]·∑(k:ℕ). [k<2^n]·p^popcount(k)·(1-p)^(n-popcount(k))·δ(3·k)[r]
+}

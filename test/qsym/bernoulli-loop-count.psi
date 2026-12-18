@@ -1,0 +1,7 @@
+def main(n:ℕ) {
+    r:=0;
+    for i in 0..n { r+=flip(1/2); }
+    return r; // expected: ∑(k:ℕ). [k≤n]·choose(n,k)·(1/2)^n·δ(k)[r]
+    // qsym expectation: 1/2·n
+    // qsym pmf: [r∈ℕ∧r≤n]·choose(n,r)·(1/2)^n
+}
