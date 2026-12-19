@@ -1,0 +1,3 @@
+// On each residue class the successive arguments form a progression.
+def f(n:ℕ) ⇒ if n<2 then 0 else f(n-2)+n^2;
+def main(n:ℕ) ⇒ f(n); // expected: δ(floorN(2/3·divN(n,2)+2·divN(n,2)^2+4/3·divN(n,2)^3+(2·(n-2·divN(n,2))·(divN(n,2)+divN(n,2)^2)+divN(n,2)·(n-2·divN(n,2))^2)))[r]

@@ -71,13 +71,41 @@ def evaluators(expression):
     # Only integer literals, x, arithmetic and interval guards were admitted.
     native = compile(tree, "<psi --python>", "eval")
 
+    # Near the right endpoint the alternating terms can be enormous even
+    # when their sum is zero. Scale only the floating-point error allowance
+    # by their magnitudes. The rational result must still agree exactly.
+    def magnitude(node):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub)):
+            return ast.BinOp(magnitude(node.left), ast.Add(), magnitude(node.right))
+        return ast.Call(ast.Name("abs", ast.Load()), [node], [])
+
+    scale = compile(ast.fix_missing_locations(ast.Expression(magnitude(tree.body))), "<scale>", "eval")
+
     class RationalLiterals(ast.NodeTransformer):
         def visit_Constant(self, node):
             return ast.Call(ast.Name("Q", ast.Load()), [node], [])
 
     rational = compile(ast.fix_missing_locations(RationalLiterals().visit(tree)), "<exact>", "eval")
     return (lambda x: eval(native, {"__builtins__": {}, "x": float(x)}),
+            lambda x: eval(scale, {"__builtins__": {}, "x": float(x), "abs": abs}),
             lambda x: eval(rational, {"__builtins__": {}, "x": x, "Q": Q}))
+
+
+def quadrature(degree):
+    """Integrate on [0,1] exactly through the requested polynomial degree.
+
+    In Newton interpolation the k-th forward difference of the samples
+    multiplies binom(degree*t, k). Integrate that basis polynomial and
+    distribute its weight back over the samples at t = i / degree.
+    """
+    weights = [Q(0)] * (degree + 1)
+    basis = [Q(1)]
+    for k in range(degree + 1):
+        area = sum(a / j for j, a in enumerate(basis, 1))
+        for i in range(k + 1):
+            weights[i] += (-1)**(k-i) * math.comb(k, i) * area
+        basis = [(degree*u - k*v) / (k+1) for u, v in zip([0] + basis, basis + [0])]
+    return [(Q(i, degree), w) for i, w in enumerate(weights)]
 
 
 def check(source, lower, step, widths):
@@ -85,26 +113,26 @@ def check(source, lower, step, widths):
     result = export(source)
     if result.returncode:
         raise RuntimeError(result.stderr)
-    native, exact = evaluators(result.stdout)
+    native, scale, exact = evaluators(result.stdout)
 
     def sample(x, expected):
-        actual = exact(x)
-        if actual != expected or not math.isclose(native(x), float(expected), rel_tol=1e-11, abs_tol=1e-12):
-            raise AssertionError(f"{source} at {x}: expected {expected}, got {actual} ({native(x)})")
+        actual, approx = exact(x), native(x)
+        tolerance = 1e-12 + 1e-11 * scale(x)
+        if actual != expected or not math.isclose(approx, float(expected), abs_tol=tolerance, rel_tol=0):
+            raise AssertionError(f"{source} at {x}: expected {expected}, got {actual} ({approx})")
         return actual
 
-    # Seven-point closed Newton-Cotes is exact through degree seven. Our
-    # highest density degree is four. The second moment adds two powers.
-    weights = (41, 216, 27, 272, 27, 216, 41)
-    assert len(widths) - 1 + 2 <= 7
+    # Each convolution after the first raises the degree by one. The
+    # second moment adds another two powers. Keep the old seven nodes
+    # for low-degree cases and include both endpoints of every cell.
+    nodes = quadrature(max(6, len(widths) - 1 + 2))
     moments = [Q(0)] * 3
     for i, poly in enumerate(convolve(widths)):
-        for j, weight in enumerate(weights):
-            t = Q(j, 6)
+        for t, weight in nodes:
             x = lower + step * (i + t)
             value = sample(x, sum(a * t**k for k, a in enumerate(poly)) / step)
             for k in range(3):
-                moments[k] += step * Q(weight, 840) * value * x**k
+                moments[k] += step * weight * value * x**k
 
     for offset in (Q(1, 1000), 1, 10):
         sample(lower - step * offset, 0)
@@ -119,12 +147,14 @@ def check(source, lower, step, widths):
 def main():
     check(Path("test/colorado/cav-example-1.psi"), 0, 1, [1]*5)
     check(Path("test/qsym/affine-uniform-loop.psi"), -6, 2, [1]*3)
+    check(Path("test/qsym/spline-sum.psi"), 0, 1, [1]*11)
 
     with tempfile.TemporaryDirectory() as directory:
-        def loop(name, update, helpers=""):
+        def loop(name, update, helpers="", *, count=3, start=0, indexed=False):
             path = Path(directory) / (name + ".psi")
-            path.write_text(helpers + "\ndef main(){ x:=0; repeat 3{ x=" + update + "; } return x; }\n",
-                            encoding="utf-8")
+            header = f"for _ in 0..{count}" if indexed else f"repeat {count}"
+            program = f"def main(){{ x:={start}; {header}{{ x={update}; }} return x; }}"
+            path.write_text(f"{helpers}\n{program}\n", encoding="utf-8")
             return path
 
         helpers = "def step() ⇒ 1-2*uniform(-1,1);\ndef advance(x:ℝ) ⇒ x+step();"
@@ -132,6 +162,53 @@ def main():
         # The three innovations have coefficients -8, 4, -2 and 1/8, 1/4, 1/2 respectively.
         check(loop("reflected", "1-2*(x+uniform(0,1))"), -7, 2, [4, 2, 1])
         check(loop("fractional", "(x+uniform(0,1))/2-1"), Q(-7, 4), Q(1, 8), [1, 2, 4])
+
+        check(loop("counted", "x+uniform(0,1)", count=11), 0, 1, [1]*11)
+        check(loop("range", "x+1-2*uniform(-1,2)", count=12, start=7, indexed=True), -29, 6, [1]*12)
+        check(loop("alternating", "uniform(0,1)-x", count=33), -16, 1, [1]*33)
+
+        # Reflect an entire inner sum, then add a third independent draw.
+        tree = Path(directory) / "tree.psi"
+        tree.write_text("def main(){ x:=1-2*(uniform(0,1)+uniform(0,1))+uniform(0,1); return x; }\n",
+                        encoding="utf-8")
+        check(tree, -3, 1, [2, 2, 1])
+
+        # Check the independent-draw path as well as counted loops.
+        inline = Path(directory) / "inline.psi"
+        inline.write_text("def main(){ x:=0;" + " x+=uniform(0,1);"*33 + " return x; }\n",
+                          encoding="utf-8")
+        check(inline, 0, 1, [1]*33)
+
+        # The original CAV benchmark asks for 500 draws. Require the
+        # compact polynomial and its first moment without expanding it.
+        large = loop("large", "x+uniform(0,1)", count=500)
+
+        def raw(source, *flags):
+            return subprocess.run([PSI, "--raw", *flags, str(source)], cwd=ROOT,
+                                  text=True, capture_output=True, timeout=60, check=True).stdout.strip()
+
+        formula = raw(large)
+        assert formula == ("([0≤x∧x≤500]·(∑(k:ℕ). [k<500]·(-1)^k·choose(500,k)"
+                           "·max(x-k,0)^499)/499!)·λ[x]"), formula
+        assert raw(large, "--expectation") == "250"
+        print("large.psi: compact degree-499 density, mean 250")
+
+        # Unequal widths 1,2,...,2^39 give 2^40 distinct endpoints.
+        # The lower endpoint is fixed at zero. The normalizing factor
+        # is the product of the widths times the degree factorial.
+        doubled = loop("doubled", "2*x+uniform(0,1)", count=40)
+        formula = raw(doubled)
+        assert formula == ("((∑(b:𝔹^40). (-1)^(∑(i:ℕ). [i<40]·b[i])"
+                           "·max(x-(∑(i:ℕ). [i<40]·b[i]·2^i),0)^39)"
+                           "/(39!·2^(40·39/2)))·λ[x]"), formula
+        assert raw(doubled, "--expectation") == str(Q(2**40-1, 2))
+        print("doubled.psi: factored endpoint sum, mean (2^40-1)/2")
+
+        damping = Path(directory) / "damping.psi"
+        damping.write_text("def main(n:ℕ){ x:=0; repeat n{ x=x/2+uniform(0,1); } return x; }\n",
+                           encoding="utf-8")
+        assert raw(damping, "--expectation") == "1-(1/2)^n"
+        print("damping.psi: symbolic mean 1-(1/2)^n")
 
         # The output is a point mass at 7. It has no ordinary real density.
         result = export(loop("constant", "0*(x+uniform(0,1))+7"))

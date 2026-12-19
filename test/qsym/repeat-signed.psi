@@ -1,0 +1,6 @@
+// The count is evaluated once. Negative values give zero visits.
+def main(k:ℤ){
+    n := 0;
+    repeat k-2 { n+=1; }
+    return n; // expected: δ(floorN(max(0,k-2)))[n]
+}

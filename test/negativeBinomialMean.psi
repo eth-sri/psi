@@ -1,0 +1,2 @@
+// Sum the first moment of the Pascal column used for integral shapes.
+def main() ⇒ expectation(NegBinomial(3,1/2)); // expected: δ(3)[r]

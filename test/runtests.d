@@ -292,6 +292,30 @@ bool atomProduct(string output, bool pmf) {
 	return tuple ? !rest.matchFirst(regex(`^\)\)\[` ~ axes ~ `\]$`)).empty : rest == ")";
 }
 
+// A finite sum in a density can be a compact polynomial. Require
+// the indicator to multiply the entire summand. An unguarded term,
+// a dependent bound or a residual operator must still fail the scan.
+bool finiteDensitySum(string output) {
+	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
+	auto axis = output.matchFirst(regex(`·λ\[(` ~ name ~ `)\]$`));
+	if (axis.empty) return false;
+	auto head = output.matchFirst(regex(`\(∑\((` ~ name ~ `):ℕ\)\. \[(` ~ name ~ `)[<≤]([^\[\]]+)\]·`));
+	if (head.empty || head[1] != head[2] || head[1] == axis[1] ||
+			!scalarExpression(head[3],head[1])) return false;
+	size_t depth;
+	foreach (i, c; head.post) {
+		if (c == '(') ++depth;
+		if (c != ')') continue;
+		if (depth) { --depth; continue; }
+		auto body = head.post[0..i];
+		if (!scalarExpression(body, "", true)) return false;
+		foreach (token; body.matchAll(regex(name)))
+			if (token.hit == head[1]) return true;
+		return false;
+	}
+	return false;
+}
+
 bool residual(string output, string view) {
 	output = output.strip;
 	auto product = output.indexOf("∏");
@@ -303,6 +327,8 @@ bool residual(string output, string view) {
 		view == "qsym success" || view == "qsym pmf") && atomSeries(output, view == "qsym pmf"))
 		// Still scan the guard, bound, weight, atom and axis.
 		output = output[0 .. sum] ~ output[sum + "∑".length .. $].replace("∏","");
+	else if (sum >= 0 && view == "expected" && finiteDensitySum(output))
+		output = output[0 .. sum] ~ output[sum + "∑".length .. $];
 	// A conditional mean can be absent on the entire failure event.
 	// Exact annotation matching has already checked the final branch.
 	if (view == "qsym expectation" && !output.matchFirst(regex(`^if .+ then .+ else ⊥$`)).empty)

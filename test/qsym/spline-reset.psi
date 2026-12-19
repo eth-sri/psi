@@ -1,0 +1,9 @@
+// Each assignment overwrites the previous value. No sample is drawn at n=0.
+def main(n:ℕ){
+    x := 3;
+    repeat n{
+        x = uniform(-1,2);
+    }
+    return x; // expected: if n=0 then δ(3)[x] else ([-1≤x∧x≤2]·(1/3))·λ[x]
+}
+// qsym expectation: if n=0 then 3 else 1/2

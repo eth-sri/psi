@@ -1,0 +1,4 @@
+// Two recursive calls at the same smaller input, one weighted.
+// The seed depends on the residue class of n.
+def f(n:ℕ) ⇒ if 2≤n then f(n-2)+2·(f(n-2)+n) else n;
+def main(n:ℕ) ⇒ f(n); // expected: δ(3^divN(n,2)·(n sub 2·divN(n,2))+2·(n sub 2·divN(n,2))·divN(3^divN(n,2)-1,2)+4·divN(floorN(3·divN(3^divN(n,2)-1,2)-divN(n,2)),2))[r]

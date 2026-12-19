@@ -312,7 +312,15 @@ return x; // expected: different legacy spelling
         ("qsym pmf", "[r∈ℕ∧r<2^n]·(1/2)^n"),
         ("qsym expectation", mean),
     ]
+    closed += [
+        ("expected", "([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]"),
+    ]
     rejected = [
+        ("expected", "(∑(k:ℕ). [k<k]·max(x-k,0))·λ[x]"),
+        ("expected", "(∑(k:ℕ). [k<n]·max(x-k,0)+1)·λ[x]"),
+        ("expected", "(∑(k:ℕ). [k<n]·f(k))·λ[x]"),
+        ("expected", "(∑(k:ℕ). [k<n]·max(x-k,0))·λ[k]"),
+        ("expected", "(∑(k:ℕ). [k<n]·max(x-k,0))·massD(d)·λ[x]"),
         ("expected", "∑(i:ℕ). (∏(i<i). (i+1)/2)·δ(i)[r]"),
         ("expected", "∑(i:ℕ). (∏(j<j). (j+1)/2)·δ(i)[r]"),
         ("expected", "∑(i:ℕ). (∏(0<i). 1/2)·δ(i)[r]"),

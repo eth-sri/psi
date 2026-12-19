@@ -1,0 +1,7 @@
+// Discarding a million terms shifts the posterior without changing its scale.
+def main(){
+    x := geometric(1/2);
+    observe(x≥1000000);
+    return x; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(1000000+i)[x]
+}
+// qsym expectation: 1000001

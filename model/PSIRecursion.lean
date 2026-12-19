@@ -105,6 +105,16 @@ private theorem repeatInitial (n : ℕ) :
   simp [Function1.apply, Function2.apply, Functions.floorN, Functions.maxR, Functions.castNZ,
     Functions.castZQ, Functions.castQR]
 
+-- The count of a signed repeat is its nonnegative part, including
+-- zero visits for every negative value.
+private theorem repeatSigned (n : ℤ) :
+    Functions.floorN.apply (Functions.maxR.apply (some ((0:ℤ):ℝ))
+      (Functions.castQR.apply (Functions.castZQ.apply (some n)))) = some n.toNat := by
+  simp [Function1.apply, Function2.apply, Functions.floorN, Functions.maxR, Functions.castZQ,
+    Functions.castQR, ← Int.floor_toNat]
+  rw [← Int.cast_zero, ← Int.cast_max, Int.floor_intCast]
+  omega
+
 private theorem repeatDecrement (n : ℕ) :
     Functions.floorN.apply (Functions.castQR.apply (Functions.castZQ.apply
       (Functions.addZ.apply (Functions.castNZ.apply (some n))
@@ -126,7 +136,7 @@ private theorem readCounter {n : ℕ} (v : Fin (n+1) → ℕ) :
 macro "psi_repeat_translation" : tactic => `(tactic| (
   simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,
     Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd,
-    repeatInitial, repeatDecrement, Tensor.pairValue, Tensor.consValue, Tensor.nilValue,
+    repeatInitial, repeatSigned, repeatDecrement, Tensor.pairValue, Tensor.consValue, Tensor.nilValue,
     Option.some_bind, Option.map, readCounter, Value.mask]
   rfl
 ))

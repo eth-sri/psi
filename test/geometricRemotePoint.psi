@@ -1,0 +1,7 @@
+// args: --nonormalize
+// Even a constant outcome retains the tiny probability of the observation.
+def main(){
+    x := geometric(1/2);
+    observe(x≥1000000);
+    return 7; // expected: (1/2)^1000000·δ(7)[r]
+}

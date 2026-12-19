@@ -4,7 +4,7 @@ module qsymleansource;
 
 import ast.declaration, ast.expression, ast.type;
 import ast.semantic_ : BuiltIn, isBuiltIn, isBuiltInCall, isPreludeCall, isOpAssignExp, typeForDecl;
-import qsymshape : rowProducer, groupedRow, compactRow;
+import qsymshape : rowProducer, groupedRow, compactRow, loopUnrollThreshold;
 import std.array : join, replace;
 import std.conv : text;
 import std.exception : enforce;
@@ -16,7 +16,7 @@ struct Source {
     string declarations;
     string run;
     string[] rankProofs;
-    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState;
+    bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
 }
 
@@ -73,7 +73,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation)
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,helpers?p.stateHelpers:null);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -89,7 +89,7 @@ private final class SourceWriter {
     import qsymleanrecords : LeanRecords;
     mixin LeanRecords!();
 
-    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState;
+    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
     bool slices;
     string[] helpers;
@@ -2358,7 +2358,7 @@ private final class SourceWriter {
     bool[Declaration] rowIndices;
     Declaration[Declaration] rowBounds;
     string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
-                     Expression condition,string count,Declaration index=null,string rowRange=null,bool longRepeat=false) {
+                     Expression condition,string count,Declaration index=null,string rowRange=null,string runtimeCount=null) {
         if(!block.blscope_) throw unsupported(block);
         recursive=true;
         string prefix;
@@ -2399,15 +2399,15 @@ private final class SourceWriter {
             types~=shape(typeForDecl(d),d);
             initial~="some " ~ env[d];
         }
-        // A long repeat or one nested in a loop step retains a recursive counter.
+        // A runtime repeat or one nested in a loop step retains a recursive counter.
         // The exit resumes the outer continuation with all updated values.
-        bool nested=(insideStep || longRepeat) && count && !index;
+        bool nested=(runtimeCount || insideStep && count) && !index;
         string remaining, resume;
         if(nested) {
             remaining=fresh();
             resume=fresh();
             names=remaining~names;
-            initial=("some (" ~ count ~ " : ℕ)")~initial;
+            initial=(runtimeCount ? runtimeCount : "some (" ~ count ~ " : ℕ)")~initial;
             types=ℕt()~types;
         }
         // A loop with no live locals is a kernel over the unit state.
@@ -2473,10 +2473,16 @@ private final class SourceWriter {
             // suffix exactly when all carried values are integers.
             bool homogeneous=indexed;
             foreach(t;types) if(t !is ℤt()) homogeneous=false;
-            // A natural initializer is widened before entering the integer
-            // state vector. Expose that packing during Lean conversion.
-            if(homogeneous) foreach(d;entries)
-                if(typeForDecl(d) is ℕt()) promotedState=true;
+            // The source packs the initial locals before the counter.
+            // qsym packs the counter first. A numeric widening of the
+            // locals is total but requires a proof to commute these binds.
+            if(indexed && !staged) foreach(i,d;entries) {
+                auto from=isNumericTy(typeForDecl(d)), to=isNumericTy(types[i]);
+                if(from>=NumericType.ℕt && from<to) {
+                    promotedState=true;
+                    if(!homogeneous) promotedField=true;
+                }
+            }
             auto op=staged?"forRows " ~ rowRange:indexed?
                 (homogeneous?"forUntilInts ":"forUntil ") ~ rowRange:"forRange " ~ count;
             if(staged || indexed) op~=" " ~ projectIndex;
@@ -2492,13 +2498,31 @@ private final class SourceWriter {
         string name;
         if(auto id=cast(Identifier)r.num) if(id.type is ℕt()) {
             name=lookup(id.meaning,env);
-            bound=dimensions.get(id.meaning,null);
+            bound=name?dimensions.get(id.meaning,null):cast(LiteralExp)id.getInitializer();
         }
-        if(!bound) throw unsupported(r);
+        if(!bound) {
+            countedLoop=true;
+            // Evaluate the bound once, before any visit, even when the
+            // body exits early or modifies a variable used by the bound.
+            return read(r.num,env,resultType,(v){
+                auto initial=r.num.type is ℕt()?v:"Option.map Int.toNat " ~ paren(castValue(v,r.num.type,ℤt()));
+                return iteration(r.bdy,env,resultType,next,null,null,null,null,initial);
+            });
+        }
         auto count=bound.asIntegerConstant();
         if(!count || count.get()<0) throw unsupported(r);
-        countedLoop |= count.get()>1;
-        return iteration(r.bdy,env,resultType,next,null,name?name:text(count.get()),null,null,count.get()>10);
+        countedLoop |= count.get()>0;
+        string visits(string n) {
+            auto initial=count.get()>loopUnrollThreshold ? "some (" ~ n ~ " : ℕ)" : null;
+            return iteration(r.bdy,env,resultType,next,null,n,null,null,initial);
+        }
+        // A global literal contributes a known width but is still read
+        // through its source declaration.
+        if(!name && bound !is r.num) {
+            auto n=fresh();
+            return read(r.num,env,resultType,(v)=>"assign " ~ paren(v) ~ " fun " ~ n ~ " =>\n" ~ visits(n));
+        }
+        return visits(name?name:text(count.get()));
     }
 
     string ranged(ForExp f,Locals env,Expression resultType,Finish next) {
@@ -2537,7 +2561,7 @@ private final class SourceWriter {
                 return e.asIntegerConstant(true);
             }
             auto lo=width(r.left),hi=width(r.right);
-            if(lo && hi && hi.get()-lo.get()>10) runtime=true;
+            if(lo && hi && hi.get()-lo.get()>loopUnrollThreshold) runtime=true;
         }
         if(runtime && !halfOpen) throw unsupported(f);
         if(runtime && !checked) if(auto hi=cast(FieldExp)r.right)

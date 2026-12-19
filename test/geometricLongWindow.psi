@@ -1,0 +1,7 @@
+// The conditional probabilities depend only on the retained width.
+def main(){
+    x := geometric(1/2);
+    observe(1000≤x && x<1500);
+    return x; // expected: ∑(i:ℕ). [i<500]·1/(2·(1-(1/2)^500))·(1/2)^i·δ(1000+i)[x]
+}
+// qsym expectation: 1001-500·(1/2)^500/(1-(1/2)^500)

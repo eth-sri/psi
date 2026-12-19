@@ -1,0 +1,6 @@
+// Updating the bound does not change the number of iterations.
+def main(k:ℕ){
+    n := k;
+    repeat n { n+=1; }
+    return n; // expected: δ(2·k)[n]
+}

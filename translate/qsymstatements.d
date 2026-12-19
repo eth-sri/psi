@@ -568,11 +568,12 @@ mixin template QStatements(){
 
 	// Count visits only when the source bounds determine a small integer
 	// progression. Other ranges and a zero step keep the usual test.
-	private int shortLoopCount(Expression loop,Env env,int limit=10){
+	private int shortLoopCount(Expression loop,Env env){
+		import qsymshape : loopUnrollThreshold;
 		import util : ℤ, floordiv, floormod;
 		if(auto r=cast(RepeatExp)loop){
 			size_t n;
-			return staticNatural(r.num,env,n) && n<=limit ? cast(int)n : -1;
+			return staticNatural(r.num,env,n) && n<=loopUnrollThreshold ? cast(int)n : -1;
 		}
 		auto f=cast(ForExp)loop;
 		if(!f) return -1;
@@ -610,7 +611,7 @@ mixin template QStatements(){
 		auto adjust=floormod(anchor-l,step);
 		if(range.leftExclusive && adjust==0) adjust=step;
 		auto index=l+adjust;
-		foreach(int i;0..limit+1){
+		foreach(int i;0..loopUnrollThreshold+1){
 			if((step>0?index>u:index<u) || (range.rightExclusive && index==u)) return i;
 			index+=step;
 		}
@@ -648,7 +649,11 @@ mixin template QStatements(){
 			env=loopEntry(r.bdy,env);
 			auto count=smallRepeat(r);
 			if(count==0) return next(loopExit(r.bdy,env,enterBlock(r.bdy,env)));
-			if(count==1) return block(r.bdy,env,resultType,next);
+			// A single visit still enters the checked loop state. In
+			// particular an initially integral variable may become real.
+			// Scope queries without a back edge use their ordinary site.
+			if(count==1 && containsInScope(r.bdy,(e)=>isScopeQuery(e)))
+				return block(r.bdy,env,resultType,next);
 			return stateValue(r.num,env,(string n,Env after)=>loop(r.bdy,after,resultType,next,
 				"floorN(max(0,"~coerceValue(n,r.num.type,ℤt(),env)~"))","ℕ",
 				(string i)=>"("~i~" sub 1)",null,

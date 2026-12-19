@@ -1,0 +1,6 @@
+// The loop samples its count exactly once at entry.
+def main(){
+    n := 0;
+    repeat if flip(1/2) then 12 else 0 { n+=1; }
+    return n; // expected: 1/2·δ(0)[n]+1/2·δ(12)[n]
+}

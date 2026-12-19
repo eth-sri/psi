@@ -1,0 +1,2 @@
+// The cube-root normalizer is rational but the shape is non-integral.
+def main() ⇒ expectation(NegBinomial(2/3,1/8)); // expected: δ(14/3)[r]

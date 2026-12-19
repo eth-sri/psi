@@ -7,6 +7,11 @@ import ast.expression : CallExp, CatExp, Expression, Identifier, LetExp, ReturnE
 import ast.semantic_ : isPreludeCall;
 import ast.type : VectorTy;
 
+// A lowering preference shared by the qsym translation and the Lean
+// source embedding. A short literal loop can expand to a fold. Longer
+// and symbolic loops keep their counters in a recursive kernel.
+enum loopUnrollThreshold = 10;
+
 // A dependent vector producer returns a length and a lookup function.
 // This remains its calling convention at a constant argument.
 FunctionDef rowProducer(Expression e) {

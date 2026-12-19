@@ -1,0 +1,8 @@
+// Left-associated sums nest real binds. The assignment adds an identity map.
+def main(){
+    x := uniform(0,1)+uniform(0,1)+uniform(0,1)+uniform(0,1)
+        +uniform(0,1)+uniform(0,1)+uniform(0,1)+uniform(0,1)
+        +uniform(0,1)+uniform(0,1)+uniform(0,1);
+    return x; // expected: ([0≤x∧x≤11]·(1/3628800·x^10)+[1≤x∧x≤11]·(-11/3628800·(x-1)^10)+[2≤x∧x≤11]·(11/725760·(x-2)^10)+[3≤x∧x≤11]·(-11/241920·(x-3)^10)+[4≤x∧x≤11]·(11/120960·(x-4)^10)+[5≤x∧x≤11]·(-11/86400·(x-5)^10)+[6≤x∧x≤11]·(11/86400·(x-6)^10)+[7≤x∧x≤11]·(-11/120960·(x-7)^10)+[8≤x∧x≤11]·(11/241920·(x-8)^10)+[9≤x∧x≤11]·(-11/725760·(x-9)^10)+[10≤x∧x≤11]·(11/3628800·(x-10)^10))·λ[x]
+}
+// qsym expectation: 11/2

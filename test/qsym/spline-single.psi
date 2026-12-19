@@ -1,0 +1,8 @@
+// The initial integral value widens to a real even on a single visit.
+def main(){
+    x := 0;
+    repeat 1{
+        x = x + uniform(0,1);
+    }
+    return x; // expected: [0≤x∧x≤1]·λ[x]
+}

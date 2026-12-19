@@ -1,0 +1,8 @@
+def main(){
+    x := 0;
+    repeat 500{
+        x = x+uniform(0,1);
+    }
+    return x; // expected: ([0≤x∧x≤500]·(∑(k:ℕ). [k<500]·(-1)^k·choose(500,k)·max(x-k,0)^499)/499!)·λ[x]
+}
+// qsym expectation: 250
