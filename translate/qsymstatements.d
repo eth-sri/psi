@@ -648,7 +648,7 @@ mixin template QStatements(){
 		if(auto r=cast(RepeatExp)e){
 			env=loopEntry(r.bdy,env);
 			auto count=smallRepeat(r);
-			if(count==0) return next(loopExit(r.bdy,env,enterBlock(r.bdy,env)));
+			if(count==0) return next(loopExit(r.bdy,env,env));
 			// A single visit still enters the checked loop state. In
 			// particular an initially integral variable may become real.
 			// Scope queries without a back edge use their ordinary site.
@@ -667,9 +667,15 @@ mixin template QStatements(){
 	private Env loopExit(CompoundExp body,Env outer,Env live){
 		auto done=outer.dup;
 		foreach(d;body.blscope_.splitVars){
+			// Follow the value to its actual declaration. With zero visits
+			// the split slot has never been populated, and the outer value
+			// can still need widening to the merged type.
+			auto source=d;
+			while(source && source !in live) source=source.splitFrom;
+			if(!source) continue;
 			foreach(outgoing;body.blscope_.mergedVars)
 				if(outgoing.getId==d.getId)
-					if(auto v=splitValue(d,live)) done[outgoing.mergedInto]=coerceValue(v,typeForDecl(d),typeForDecl(outgoing.mergedInto),live);
+					done[outgoing.mergedInto]=coerceValue(live[source],typeForDecl(source),typeForDecl(outgoing.mergedInto),live);
 		}
 		return done;
 	}

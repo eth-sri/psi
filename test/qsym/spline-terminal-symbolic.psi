@@ -1,0 +1,10 @@
+// At length zero only the half-width uniform remains.
+def main(n:ℕ){
+    x := 0;
+    repeat n{
+        x = x+uniform(0,1);
+    }
+    return x+uniform(0,1/2); // expected: if n=0 then ([0≤r∧r≤1/2]·2)·λ[r] else ([0≤r∧r≤1/2+n]·(∑(k:ℕ). [k≤n]·(-1)^k·choose(n,k)·(max(r-k,0)^n-max(r-k-1/2,0)^n))/(n!·1/2))·λ[r]
+}
+
+// qsym expectation: 1/4+1/2·n

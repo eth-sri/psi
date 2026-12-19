@@ -1,0 +1,7 @@
+def main(){
+    x := 0;
+    repeat 0{
+        x = x+uniform(0,1);
+    }
+    return x+uniform(0,0.5); // expected: ([0≤r∧r≤1/2]·2)·λ[r]
+}

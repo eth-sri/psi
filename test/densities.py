@@ -56,7 +56,7 @@ def export(source):
     )
 
 
-def evaluators(expression):
+def evaluators(expression, axis):
     """Evaluate both the actual Python code and its exact rational counterpart."""
     tree = ast.parse(expression.strip(), mode="eval")
     allowed = (ast.Expression, ast.IfExp, ast.BoolOp, ast.And, ast.Compare,
@@ -64,7 +64,7 @@ def evaluators(expression):
                ast.Pow, ast.UnaryOp, ast.USub, ast.Constant, ast.Name, ast.Load)
     for node in ast.walk(tree):
         if (not isinstance(node, allowed)
-                or isinstance(node, ast.Name) and node.id != "x"
+                or isinstance(node, ast.Name) and node.id != axis
                 or isinstance(node, ast.Constant) and type(node.value) is not int):
             raise ValueError(f"Unexpected density syntax: {ast.dump(node)}")
 
@@ -86,9 +86,9 @@ def evaluators(expression):
             return ast.Call(ast.Name("Q", ast.Load()), [node], [])
 
     rational = compile(ast.fix_missing_locations(RationalLiterals().visit(tree)), "<exact>", "eval")
-    return (lambda x: eval(native, {"__builtins__": {}, "x": float(x)}),
-            lambda x: eval(scale, {"__builtins__": {}, "x": float(x), "abs": abs}),
-            lambda x: eval(rational, {"__builtins__": {}, "x": x, "Q": Q}))
+    return (lambda x: eval(native, {"__builtins__": {}, axis: float(x)}),
+            lambda x: eval(scale, {"__builtins__": {}, axis: float(x), "abs": abs}),
+            lambda x: eval(rational, {"__builtins__": {}, axis: x, "Q": Q}))
 
 
 def quadrature(degree):
@@ -108,12 +108,12 @@ def quadrature(degree):
     return [(Q(i, degree), w) for i, w in enumerate(weights)]
 
 
-def check(source, lower, step, widths):
+def check(source, lower, step, widths, axis="x"):
     """Check X = lower + step * sum(Uniform(0, w) for w in widths)."""
     result = export(source)
     if result.returncode:
         raise RuntimeError(result.stderr)
-    native, scale, exact = evaluators(result.stdout)
+    native, scale, exact = evaluators(result.stdout, axis)
 
     def sample(x, expected):
         actual, approx = exact(x), native(x)
@@ -149,6 +149,11 @@ def main():
     check(Path("test/qsym/affine-uniform-loop.psi"), -6, 2, [1]*3)
     check(Path("test/qsym/spline-sum.psi"), 0, 1, [1]*11)
 
+    # Integrate the original example in half-unit cells. The continuation
+    # contributes one independent half-width draw at the stopping rank.
+    check(Path("test/qsym/spline-terminal.psi"), 0, Q(1, 2), [2]*11 + [1], "r")
+    check(Path("test/qsym/spline-terminal-affine.psi"), -5, 1, [3]*12 + [4], "r")
+
     with tempfile.TemporaryDirectory() as directory:
         def loop(name, update, helpers="", *, count=3, start=0, indexed=False):
             path = Path(directory) / (name + ".psi")
@@ -166,6 +171,13 @@ def main():
         check(loop("counted", "x+uniform(0,1)", count=11), 0, 1, [1]*11)
         check(loop("range", "x+1-2*uniform(-1,2)", count=12, start=7, indexed=True), -29, 6, [1]*12)
         check(loop("alternating", "uniform(0,1)-x", count=33), -16, 1, [1]*33)
+
+        # The two occurrences of x use the same sample. Thus x+x
+        # contributes eleven widths of two, not twenty-two widths of one.
+        image = Path(directory) / "shared.psi"
+        image.write_text("def main(){ x:=0; for i in 0..11 { x+=uniform(0,1); } "
+                         "return x+x+uniform(0,1); }\n", encoding="utf-8")
+        check(image, 0, 1, [2]*11+[1], "r")
 
         # Reflect an entire inner sum, then add a third independent draw.
         tree = Path(directory) / "tree.psi"
@@ -192,6 +204,17 @@ def main():
                            "·max(x-k,0)^499)/499!)·λ[x]"), formula
         assert raw(large, "--expectation") == "250"
         print("large.psi: compact degree-499 density, mean 250")
+
+        # A different final width keeps the group k=n. Dropping that
+        # endpoint would give the wrong polynomial on the last half-cell.
+        extra = Path(directory) / "extra.psi"
+        extra.write_text("def main(){ x:=0; repeat 500 {x+=uniform(0,1);} "
+                         "return x+uniform(0,1/2); }\n", encoding="utf-8")
+        formula = raw(extra)
+        assert formula == ("([0≤r∧r≤1001/2]·(∑(k:ℕ). [k≤500]·(-1)^k·choose(500,k)"
+                           "·(max(r-k,0)^500-max(r-k-1/2,0)^500))/(500!·1/2))·λ[r]"), formula
+        assert raw(extra, "--expectation") == "1001/4"
+        print("extra.psi: compact mixed-width polynomial, mean 1001/4")
 
         # Unequal widths 1,2,...,2^39 give 2^40 distinct endpoints.
         # The lower endpoint is fixed at zero. The normalizing factor

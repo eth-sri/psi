@@ -10,7 +10,7 @@ import std.file : SpanMode, dirEntries, exists, mkdir, mkdirRecurse, readText, r
 import std.getopt : getopt, defaultGetoptPrinter;
 import std.path : absolutePath, baseName, buildNormalizedPath, dirSeparator, buildPath, dirName, relativePath;
 import std.process : spawnProcess, tryWait, wait, kill, Config;
-import std.regex : matchAll, matchFirst, regex;
+import std.regex : Regex, matchAll, matchFirst, regex;
 import std.stdio : File, stdin, stdout, stderr, writeln, writefln;
 import std.string : indexOf, replace, split, splitLines, strip;
 import std.typecons : Yes;
@@ -181,19 +181,98 @@ bool atomSeries(string output, bool pmf) {
 // a factor of the atom. The certificate establishes definedness.
 bool scalarExpression(string input, string excluded = "", bool factor = false,
 		string coordinate = "", string productBound = "") {
-	auto token = regex(`^(?:[0-9]+|[\p{L}_][\p{L}\p{N}_']*)`);
+	auto scan = ScalarReader(input);
+	scan.excluded = excluded;
+	scan.coordinate = coordinate;
+	scan.productBound = productBound;
+	return scan.expression(0, factor) && !scan.input.length;
+}
+
+private struct ScalarReader {
+	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
+	Regex!char token;
+	string input, excluded, coordinate, productBound;
+	string axis;
+
+	// Reserve binder names throughout a density to catch uses before
+	// the binder or after its closing parenthesis. A name can be reused
+	// in disjoint scopes, e.g. two independent sums over the same bits.
+	struct Binder {
+		string bound;
+		bool bits, strict, used;
+	}
+	Binder[string] binders;
+
+	this(string input) {
+		this.input = input;
+		token = regex(`^(?:[0-9]+|` ~ name ~ `)`);
+	}
+
 	bool take(string part) {
 		if (!input.startsWith(part)) return false;
 		input = input[part.length .. $];
 		return true;
 	}
-	bool expression(uint depth) {
+
+	bool boundedIndex(string length) {
+		if (!take("[")) return false;
+		auto id = input.matchFirst(token);
+		if (id.empty) return false;
+		auto i = id.hit in binders;
+		if (!i || !i.strict || i.bound != length) return false;
+		i.used = true;
+		input = id.post;
+		return take("]");
+	}
+
+	bool finiteSum(uint depth) {
+		auto id = input.matchFirst(token);
+		if (id.empty) return false;
+		auto binding = id.hit in binders;
+		if (!binding || binding.bound.length) return false;
+		input = id.post;
+		bool bits = take(":𝔹^");
+		bool strict;
+		if (!bits) {
+			if (!take(":ℕ). [" ~ id.hit)) return false;
+			strict = take("<");
+			if (!strict && !take("≤")) return false;
+		}
+		auto start = input;
+		if (!expression(depth)) return false;
+		auto bound = start[0..$-input.length];
+		if (bits && !bound.matchFirst(regex(`^\(*-[0-9]+\)*$`)).empty) return false;
+		if (!take(bits ? "). " : "]·")) return false;
+		*binding = Binder(bound,bits,strict);
+		scope(exit) *binding = Binder.init;
+		// The support indicator must multiply the entire summand.
+		// Parenthesized differences are fine, unguarded addends aren't.
+		return expression(depth,true) && binding.used;
+	}
+
+	bool expression(uint depth, bool factor = false) {
 		if (depth >= 256) return false;
 		do {
 			take("-");
 			if (coordinate.length && input.startsWith(coordinate))
 				input = input[coordinate.length..$];
-			else if (take("(")) {
+			else if (axis.length && take("(∑(")) {
+				if (!finiteSum(depth+1) || !take(")")) return false;
+			} else if (axis.length && take("[")) {
+				if (!expression(depth+1)) return false;
+				if (take("≤" ~ axis ~ "∧" ~ axis ~ "≤")) {
+					if (!expression(depth+1) || !take("]")) return false;
+				} else {
+					// A literal list of interval widths uses the same
+					// checked index as its bit vector.
+					size_t count = 1;
+					while (take(",")) {
+						if (!expression(depth+1)) return false;
+						++count;
+					}
+					if (!take("]") || !boundedIndex(text(count))) return false;
+				}
+			} else if (take("(")) {
 				if (productBound.length && take("∏(")) {
 					auto index = input.matchFirst(regex(`^[\p{L}_][\p{L}\p{N}_']*`));
 					if (index.empty || index.hit == productBound) return false;
@@ -205,7 +284,10 @@ bool scalarExpression(string input, string excluded = "", bool factor = false,
 				auto value = input.matchFirst(token);
 				if (value.empty || value.hit == excluded) return false;
 				input = value.post;
-				if (take("(")) {
+				if (auto b = value.hit in binders) {
+					if (!b.bound.length || (b.bits && !boundedIndex(b.bound))) return false;
+					b.used = true;
+				} else if (take("(")) {
 					// An application must be a known scalar operation of
 					// the right arity. Check all arguments for the binder.
 					switch (value.hit) {
@@ -221,13 +303,40 @@ bool scalarExpression(string input, string excluded = "", bool factor = false,
 					if (!expression(depth+1) || !take(")")) return false;
 				}
 			}
+			if (axis.length) take("!");
 			if (coordinate.length) take("⁻¹");
 			if (input.startsWith("/0")) return false;
+			if (axis.length && input.startsWith("·λ[")) break;
 		} while (take("·") || take("/") || take("^") ||
-			((depth || !factor) && (take("+") || take("-"))));
+			(!factor && (take("+") || take("-"))));
 		return true;
 	}
-	return expression(0) && !input.length;
+
+	bool density() {
+		auto measure = input.matchFirst(regex(`·λ\[(` ~ name ~ `)\]$`));
+		if (measure.empty) return false;
+		foreach (header; input.matchAll(regex(`∑\((` ~ name ~ `):`))) {
+			if (header[1] == measure[1]) return false;
+			binders[header[1]] = Binder.init;
+		}
+		// Check the whole output, including all branches for lengths
+		// where there are too few draws to form a continuous density.
+		while (take("if ")) {
+			if (!expression(0) || !take("=") || !expression(0) || !take(" then ")) return false;
+			if (take("δ(")) {
+				if (!expression(0) || !take(")[" ~ measure[1] ~ "]")) return false;
+			} else if (!densityBranch(measure[1])) return false;
+			if (!take(" else ")) return false;
+		}
+		return densityBranch(measure[1]) && !input.length;
+	}
+
+	bool densityBranch(string x) {
+		// Only the continuous branch admits extra summation syntax.
+		axis = x;
+		scope(exit) axis = null;
+		return expression(0) && take("·λ[" ~ x ~ "]");
+	}
 }
 
 // Check that every factor in the product uses the same output and
@@ -292,30 +401,6 @@ bool atomProduct(string output, bool pmf) {
 	return tuple ? !rest.matchFirst(regex(`^\)\)\[` ~ axes ~ `\]$`)).empty : rest == ")";
 }
 
-// A finite sum in a density can be a compact polynomial. Require
-// the indicator to multiply the entire summand. An unguarded term,
-// a dependent bound or a residual operator must still fail the scan.
-bool finiteDensitySum(string output) {
-	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
-	auto axis = output.matchFirst(regex(`·λ\[(` ~ name ~ `)\]$`));
-	if (axis.empty) return false;
-	auto head = output.matchFirst(regex(`\(∑\((` ~ name ~ `):ℕ\)\. \[(` ~ name ~ `)[<≤]([^\[\]]+)\]·`));
-	if (head.empty || head[1] != head[2] || head[1] == axis[1] ||
-			!scalarExpression(head[3],head[1])) return false;
-	size_t depth;
-	foreach (i, c; head.post) {
-		if (c == '(') ++depth;
-		if (c != ')') continue;
-		if (depth) { --depth; continue; }
-		auto body = head.post[0..i];
-		if (!scalarExpression(body, "", true)) return false;
-		foreach (token; body.matchAll(regex(name)))
-			if (token.hit == head[1]) return true;
-		return false;
-	}
-	return false;
-}
-
 bool residual(string output, string view) {
 	output = output.strip;
 	auto product = output.indexOf("∏");
@@ -327,8 +412,8 @@ bool residual(string output, string view) {
 		view == "qsym success" || view == "qsym pmf") && atomSeries(output, view == "qsym pmf"))
 		// Still scan the guard, bound, weight, atom and axis.
 		output = output[0 .. sum] ~ output[sum + "∑".length .. $].replace("∏","");
-	else if (sum >= 0 && view == "expected" && finiteDensitySum(output))
-		output = output[0 .. sum] ~ output[sum + "∑".length .. $];
+	else if (sum >= 0 && view == "expected" && ScalarReader(output).density())
+		output = output.replace("∑","");
 	// A conditional mean can be absent on the entire failure event.
 	// Exact annotation matching has already checked the final branch.
 	if (view == "qsym expectation" && !output.matchFirst(regex(`^if .+ then .+ else ⊥$`)).empty)

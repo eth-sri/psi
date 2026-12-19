@@ -1,0 +1,3 @@
+// Quadratic forcing needs a geometric weight on the reversed stride.
+def f(n:ℕ) ⇒ if n<2 then 0 else 2*f(n-2)+n^2;
+def main(n:ℕ) ⇒ f(n); // expected: δ(floorN(2^divN(n,2)·(4·(n-2·divN(n,2))+((n sub 2·divN(n,2))+2)^2+20+(-4·(n-2·divN(n,2))-((n sub 2·divN(n,2))+2)^2+divN(n,2)·(-4·(n-2·divN(n,2))-16-4·divN(n,2))-20)·(1/2)^divN(n,2))))[r]

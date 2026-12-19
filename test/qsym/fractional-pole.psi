@@ -1,0 +1,6 @@
+// A pole inside the interval splits the image into two disjoint rays.
+// Only the point x = 0 fails, and it has zero probability.
+def main(){
+    x := uniform(-1,1);
+    return 3*(1/x)+2; // expected: ([r≤-1∨5≤r]·(3/2·((r-2)^2)⁻¹))·λ[r]
+}

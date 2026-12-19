@@ -312,10 +312,51 @@ return x; // expected: different legacy spelling
         ("qsym pmf", "[r∈ℕ∧r<2^n]·(1/2)^n"),
         ("qsym expectation", mean),
     ]
+    ramp = "(∑(k:ℕ). [k≤n]·(-1)^k·choose(n,k)·(max(x-k,0)^n-max(x-k-1/2,0)^n))"
+    bits = ("(∑(b:𝔹^n). (-1)^(∑(i:ℕ). [i<n]·b[i])"
+            "·max(x-(∑(i:ℕ). [i<n]·b[i]·(1/2)^i),0)^(n-1))")
+    endpoints = "(∑(b:𝔹^3). (∑(i:ℕ). [i<3]·b[i]·[1,2,3][i]))"
+    nested = "(∑(k:ℕ). [k≤n+1]·(∑(j:ℕ). [j<k]·(x-j)^k))"
     closed += [
+        ("expected", "if n=0 then [0≤x∧x≤1/2]·2·λ[x] else "
+                     f"([0≤x∧x≤1/2+n]·{ramp}/(n!·1/2))·λ[x]"),
+        ("expected", f"if n=0 then {endpoints}·λ[x] else ({ramp}+{nested})·λ[x]"),
+        ("expected", "if n=0 then δ(0)[x] else if n=1 then [0≤x∧x≤1]·λ[x] else "
+                     f"({bits}/((n-1)!·(1/2)^(n·(n-1)/2)))·λ[x]"),
+        ("expected", f"(∑(k:ℕ). [k≤(n+1)]·choose(n+1,k)·{endpoints})·λ[x]"),
         ("expected", "([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]"),
     ]
     rejected = [
+        ("expected", f"{bits}·b[i]·λ[x]"),
+        ("expected", f"{bits}·i·λ[x]"),
+        ("expected", f"{ramp}·k·λ[x]"),
+        ("expected", f"k·{ramp}·λ[x]"),
+        ("expected", f"{ramp}·(∑(j:ℕ). j)·λ[x]"),
+        ("expected", f"if n=0 then {bits}·λ[y] else {bits}·λ[x]"),
+        ("expected", f"if n=0 then f(n)·λ[x] else {bits}·λ[x]"),
+        ("expected", f"if n=0 then δ({nested})[x] else 1·λ[x]"),
+        ("expected", f"if {nested}=0 then δ(1)[x] else 1·λ[x]"),
+        ("expected", "(∑(b:𝔹^(-1)). (∑(i:ℕ). [i<(-1)]·b[i]))·λ[x]"),
+        ("expected", f"if n=0 then {bits}·λ[x] else {ramp}·i·λ[x]"),
+        ("expected", f"{nested}·guard(k=0,n)·λ[x]"),
+        ("expected", nested.replace("[j<k]", "[j<j]") + "·λ[x]"),
+        ("expected", nested.replace("j", "k") + "·λ[x]"),
+        ("expected", nested.replace("[j<k]·", "") + "·λ[x]"),
+        ("expected", nested.replace("(x-j)^k", "(x-j)^k+1") + "·λ[x]"),
+        ("expected", nested.replace("n+1", "f(n)") + "·λ[x]"),
+        ("expected", ramp.replace("max(x-k,0)", "max(x-k,bindD(d,g))") + "·λ[x]"),
+        ("expected", bits.replace("𝔹^n", "𝔹^b") + "·λ[x]"),
+        ("expected", bits.replace("𝔹^n", "𝔹^m") + "·λ[x]"),
+        ("expected", bits.replace("[i<n]", "[i≤n]") + "·λ[x]"),
+        ("expected", bits.replace("[i<n]·", "") + "·λ[x]"),
+        ("expected", bits.replace("[i<n]", "[i<f(n)]") + "·λ[x]"),
+        ("expected", bits.replace("[i<n]", "[j<n]") + "·λ[x]"),
+        ("expected", bits.replace("b[i]", "b[j]", 1) + "·λ[x]"),
+        ("expected", bits.replace("b[i]", "b", 1) + "·λ[x]"),
+        ("expected", bits.replace("b[i]", "y[i]", 1) + "·λ[x]"),
+        ("expected", endpoints.replace("[1,2,3]", "[1,2]") + "·λ[x]"),
+        ("expected", endpoints.replace("[1,2,3]", "[1,f(2),3]") + "·λ[x]"),
+        ("expected", endpoints.replace("][i]", "][j]") + "·λ[x]"),
         ("expected", "(∑(k:ℕ). [k<k]·max(x-k,0))·λ[x]"),
         ("expected", "(∑(k:ℕ). [k<n]·max(x-k,0)+1)·λ[x]"),
         ("expected", "(∑(k:ℕ). [k<n]·f(k))·λ[x]"),
