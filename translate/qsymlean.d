@@ -16,7 +16,7 @@ import std.exception : enforce;
 // Named and raw views use the same observation, with or without proof export.
 string structuralView(FunctionDef fd, bool checked, bool success, bool presentation, bool expectation,
                       bool raw, bool errorOnly, Arena arena, ref FunctionSyntax syntax, FunctionResult result,
-                      Source input, string path, bool pmf, bool cdf, bool noNormalize) {
+                      Source input, string path, bool pmf, bool cdf, bool noNormalize, bool tryOnly=false) {
     import std.array : join;
     auto axis=fd.retNames.join(",");
     auto normalize = fd.getName=="main" && !noNormalize;
@@ -49,6 +49,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     string shown;
     if(!available || expectation && !law.mean.length ||
        cdf && !law.coordinates.length && !report.pointView(axis,true).length) {
+        if(tryOnly) return null;
         enforce(!pmf, "--pmf requires a discrete distribution with known point masses");
         // Never label a residual tagged kernel as a probability or return it
         // as an unlabelled normalized answer. Build the defining query in qsym.

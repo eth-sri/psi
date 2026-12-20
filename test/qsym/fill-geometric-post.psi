@@ -1,0 +1,9 @@
+def main(n:ℕ){
+    x := array(n,0);
+    k := 1;
+    for i in 0..n{
+        x[i] = flip(1/k);
+        k ·= 2;
+    }
+    return x; // expected: ∏(i<n). ((1-1/2^i)·δ(0)[x[i]]+1/2^i·δ(1)[x[i]])
+}

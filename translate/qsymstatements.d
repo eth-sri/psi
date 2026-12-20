@@ -689,6 +689,7 @@ mixin template QStatements(){
 	// Passing it inside a continuation to a composed step would make the
 	// syntactic admissibility check treat it as a possible inspection.
 	private bool insideLoopStep;
+	bool preferRowLoops, keptRowLoop;
 
 	// The semantic scope graph identifies the variables that flow around the
 	// back edge. Values captured from the enclosing scope need no state slot.
@@ -786,7 +787,10 @@ mixin template QStatements(){
 		bool returnsVector=cast(ForExp)sourceLoop && carriesArray && cast(VectorTy)resultType;
 		if(start && !insideLoopStep && !sourceStage && !countVisits && !carriesVector && !returnsVector && !boundedRecordTraversal(body)){
 			auto trips=shortLoopCount(sourceLoop,outer);
-			if(trips>=0){
+			import qsymshape : keepRowLoop;
+			if(trips>=2 && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType))
+				keptRowLoop=true;
+			else if(trips>=0){
 				// The repeat counter is positive on every back edge. A
 				// truncated subtraction would branch again at each step.
 				if(cast(RepeatExp)sourceLoop) increment=(string i)=>"floorN("~i~"-1)";

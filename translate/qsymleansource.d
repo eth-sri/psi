@@ -4,7 +4,7 @@ module qsymleansource;
 
 import ast.declaration, ast.expression, ast.type;
 import ast.semantic_ : BuiltIn, isBuiltIn, isBuiltInCall, isPreludeCall, isOpAssignExp, typeForDecl;
-import qsymshape : rowProducer, groupedRow, compactRow, loopUnrollThreshold;
+import qsymshape : rowProducer, groupedRow, compactRow, keepRowLoop, loopUnrollThreshold;
 import std.array : join, replace;
 import std.conv : text;
 import std.exception : enforce;
@@ -20,8 +20,9 @@ struct Source {
     string[] stateHelpers;
 }
 
-Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation) {
+Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
     auto p = new SourceWriter;
+    p.preferRowLoops = preferRowLoops;
     p.checked = checked;
     auto output = groupedRow(fd) ? arrayTy((cast(VectorTy)fd.ret).next) : fd.ret;
     auto body = p.functionBody(fd,null,false,null,null,output);
@@ -2354,7 +2355,7 @@ private final class SourceWriter {
 
     // Only updated locals travel around the back edge. Values read from the
     // enclosing scope remain captures, so repeated reads share a single draw.
-    bool insideStep;
+    bool insideStep, preferRowLoops;
     bool[Declaration] rowIndices;
     Declaration[Declaration] rowBounds;
     string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
@@ -2561,7 +2562,8 @@ private final class SourceWriter {
                 return e.asIntegerConstant(true);
             }
             auto lo=width(r.left),hi=width(r.right);
-            if(lo && hi && hi.get()-lo.get()>loopUnrollThreshold) runtime=true;
+            if(lo && hi && hi.get()-lo.get()>loopUnrollThreshold || preferRowLoops && keepRowLoop(f,resultType))
+                runtime=true;
         }
         if(runtime && !halfOpen) throw unsupported(f);
         if(runtime && !checked) if(auto hi=cast(FieldExp)r.right)

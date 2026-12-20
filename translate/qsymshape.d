@@ -3,7 +3,7 @@
 module qsymshape;
 
 import ast.declaration : FunctionDef;
-import ast.expression : CallExp, CatExp, Expression, Identifier, LetExp, ReturnExp, VectorForExp, withoutIdentityAnnotations;
+import ast.expression : CallExp, CatExp, Expression, ForExp, Identifier, LetExp, ReturnExp, VectorForExp, withoutIdentityAnnotations;
 import ast.semantic_ : isPreludeCall;
 import ast.type : VectorTy;
 
@@ -11,6 +11,25 @@ import ast.type : VectorTy;
 // source embedding. A short literal loop can expand to a fold. Longer
 // and symbolic loops keep their counters in a recursive kernel.
 enum loopUnrollThreshold = 10;
+
+// A fold can enumerate every Boolean row before qsym sees the update.
+// Preserve the range kernel on a first pass. All writes, bounds checks
+// and draws remain in the body, including any reads of earlier entries.
+bool keepRowLoop(ForExp loop, Expression resultType) {
+    import ast.expression : AssignExp, IndexExp;
+    import ast.type : ArrayTy, Bool;
+    import qsymobserve : unscopedStatement;
+    auto row=cast(ArrayTy)resultType;
+    if(!loop || !row || row.next !is Bool()) return false;
+    auto r=loop.aggr.isRange;
+    if(!r || r.step || r.leftExclusive || !r.rightExclusive) return false;
+    auto lo=r.left.asIntegerConstant(true), hi=r.right.asIntegerConstant(true);
+    if(!lo || lo.get()!=0 || hi && hi.get()<2) return false;
+    foreach(e;loop.bdy.s) if(auto a=cast(AssignExp)unscopedStatement(e))
+        if(auto write=cast(IndexExp)a.e1) if(auto i=cast(Identifier)write.a)
+            if(i.meaning is loop.loopVar) return true;
+    return false;
+}
 
 // A dependent vector producer returns a length and a lookup function.
 // This remains its calling convention at a constant argument.

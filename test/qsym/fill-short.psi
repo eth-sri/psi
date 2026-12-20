@@ -1,0 +1,7 @@
+def main(){
+    x := array(8,0);
+    for i in 0..8{
+        x[i] = flip(1/2);
+    }
+    return x; // expected: ∏(i<8). (1/2·δ(0)[x[i]]+1/2·δ(1)[x[i]])
+}

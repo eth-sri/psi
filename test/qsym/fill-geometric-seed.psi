@@ -1,0 +1,9 @@
+def main(n:ℕ){
+    x := array(n,0);
+    k := 3;
+    for i in 0..n{
+        k ·= 5;
+        x[i] = flip(2/k);
+    }
+    return x; // expected: ∏(i<n). ((1-2/(3·5^(i+1)))·δ(0)[x[i]]+2/(3·5^(i+1))·δ(1)[x[i]])
+}

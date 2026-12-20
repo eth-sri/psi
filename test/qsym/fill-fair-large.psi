@@ -1,0 +1,8 @@
+def main(){
+    x := array(1000,0);
+    for i in 0..1000{
+        x[i] = flip(1/2);
+    }
+    return x; // expected: ∏(i<1000). (1/2·δ(0)[x[i]]+1/2·δ(1)[x[i]])
+}
+// qsym pmf: [x.length=1000]·(1/2)^1000

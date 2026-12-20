@@ -1,0 +1,10 @@
+def main(){
+    x := array(1000,0);
+    k := 1;
+    for i in 0..1000{
+        k ·= 2;
+        x[i] = flip(1/k);
+    }
+    return x; // expected: ∏(i<1000). ((1-1/2^(i+1))·δ(0)[x[i]]+1/2^(i+1)·δ(1)[x[i]])
+}
+// qsym raw-error: 0

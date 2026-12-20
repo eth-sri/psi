@@ -61,17 +61,22 @@ private void nameResults(FunctionDef entry){
 	if(changed) finalizeRetNames(entry);
 }
 
-private void output(FunctionDef entry, string path, ref Command cmd){
+private void output(FunctionDef entry, string path, ref Command cmd, bool tryRows=true){
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
 		"--success and --error-mass require a nullary entry function");
-	nameResults(entry);
+	if(tryRows) nameResults(entry);
+	bool terminal=!cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages &&
+		!cmd.successOnly && !cmd.presentation;
+	bool applied=terminal || cmd.sourceProof && !cmd.presentation && !cmd.successOnly && !cmd.errorOnly;
 	auto compiler=new Translator;
+	compiler.preferRowLoops=tryRows && applied && !cmd.samples && !cmd.formats.active() &&
+		!cmd.cdf && !cmd.expectation && !astopt.trace;
 	// Source certificates start at the whole law. Its unnormalized error
 	// observation is the same projection as the standalone scalar query.
 	auto term=compiler.translate(entry,cmd.successOnly,cmd.errorOnly && !cmd.sourceProof,cmd.stages);
 	import qsymleansource : Source, leanSource;
 	Source input;
-	if(cmd.sourceProof) input=leanSource(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation);
+	if(cmd.sourceProof) input=leanSource(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,compiler.keptRowLoop);
 	auto session=Session.open();
 	FunctionSyntax syntax;
 	syntax.integration=cmd.integration;
@@ -83,11 +88,8 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 		return;
 	}
 	import qsymarguments : applyArguments, checkArguments, namedSyntax;
-	bool terminal=!cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages &&
-		!cmd.successOnly && !cmd.presentation;
 	string[string] aliases;
-	if(terminal || cmd.sourceProof && !cmd.presentation && !cmd.successOnly && !cmd.errorOnly)
-		term=applyArguments(syntax,term,entry,compiler,aliases);
+	if(applied) term=applyArguments(syntax,term,entry,compiler,aliases);
 	auto options=Options(DensityMode.preserve,cmd.leanPath.length!=0);
 	auto result=syntax.run(session.arena,term,[],options);
 	checkArguments(syntax,aliases);
@@ -105,8 +107,12 @@ private void output(FunctionDef entry, string path, ref Command cmd){
 	if(cmd.sourceProof || !cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages && !cmd.formats.active()){
 		import qsymlean : structuralView;
 		auto named=namedSyntax(syntax,aliases);
-		writeln(structuralView(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,cmd.expectation,cmd.raw,cmd.rawError||cmd.errorOnly,
-			session.arena,named,result,input,cmd.leanPath,cmd.pmf,cmd.cdf,cmd.noNormalize||cmd.errorOnly));
+		auto view=structuralView(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,cmd.expectation,cmd.raw,cmd.rawError||cmd.errorOnly,
+			session.arena,named,result,input,cmd.leanPath,cmd.pmf,cmd.cdf,cmd.noNormalize||cmd.errorOnly,compiler.keptRowLoop);
+		// If qsym could not observe the recursive row, retry the ordinary short
+		// fold, including its own source embedding for proof export.
+		if(compiler.keptRowLoop && !view) return output(entry,path,cmd,false);
+		writeln(view);
 		return;
 	}
 	if(cmd.leanPath.length) file.write(cmd.leanPath,syntax.exportCertificate(session.arena,result));

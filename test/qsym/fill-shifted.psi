@@ -1,0 +1,7 @@
+def main(n:ℕ){
+    x := array(n,0);
+    for i in 0..n{
+        x[i] = flip((i+1)/(n+1));
+    }
+    return x; // expected: ∏(i<n). ((1-(i+1)/(n+1))·δ(0)[x[i]]+(i+1)/(n+1)·δ(1)[x[i]])
+}
