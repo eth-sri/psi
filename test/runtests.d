@@ -294,7 +294,7 @@ private struct ScalarReader {
 					case "divN", "logN", "choose", "min", "max":
 						if (!expression(depth+1) || !take(",")) return false;
 						break;
-					case "floorN", "floor", "ceil", "abs", "sqrt", "log", "exp",
+					case "floorN", "floor", "ceil", "abs", "sqrt", "log", "exp", "erf",
 						"sin", "cos", "tan", "popcount":
 						break;
 					default:
@@ -323,27 +323,22 @@ private struct ScalarReader {
 		// where there are too few draws to form a continuous density.
 		while (take("if ")) {
 			if (!expression(0) || !take("=") || !expression(0) || !take(" then ")) return false;
-			if (!atomBranch(measure[1]) && !densityBranch(measure[1])) return false;
+			if (!measureBranch(measure[1],true)) return false;
 			if (!take(" else ")) return false;
 		}
-		return densityBranch(measure[1]) && !input.length;
+		return measureBranch(measure[1],false) && !input.length;
 	}
 
-	// At rank zero a mixture of affine walks can have several atoms.
-	// Consume every coordinate and weight. Keep the density summation
-	// grammar disabled here, including inside the arguments of δ.
-	bool atomBranch(string x) {
-		auto start = input;
-		do {
+	// A projection can contribute a point mass alongside a density at
+	// any rank. Sum binders have no scope in the atomic components.
+	bool measureBranch(string x, bool allowPureAtoms) {
+		while (true) {
 			auto weight = input.matchFirst(regex(`^[0-9]+(?:/[1-9][0-9]*)?·δ\(`));
 			if (!weight.empty) input = weight.post;
-			else if (!take("δ(")) { input = start; return false; }
-			if (!expression(0) || !take(")[" ~ x ~ "]")) { input = start; return false; }
-		} while (take("+"));
-		return true;
-	}
-
-	bool densityBranch(string x) {
+			else if (!take("δ(")) break;
+			if (!expression(0) || !take(")[" ~ x ~ "]")) return false;
+			if (!take("+")) return allowPureAtoms;
+		}
 		// Only the continuous branch admits extra summation syntax.
 		axis = x;
 		scope(exit) axis = null;

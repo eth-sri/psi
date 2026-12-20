@@ -1,0 +1,7 @@
+// Both independent draws contribute to the innovation variance.
+def main(n:ℕ){
+    x := 1;
+    for i in 0..n{ x = gauss(0,2)+2*x+gauss(0,1); }
+    return gauss(x,3); // expected: (sqrt(π·(2·4^n+4))⁻¹·exp(-(r-2^n)^2/(2·4^n+4)))·λ[r]
+}
+// qsym expectation: 2^n

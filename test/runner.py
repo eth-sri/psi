@@ -318,6 +318,9 @@ return x; // expected: different legacy spelling
     endpoints = "(∑(b:𝔹^3). (∑(i:ℕ). [i<3]·b[i]·[1,2,3][i]))"
     nested = "(∑(k:ℕ). [k≤n+1]·(∑(j:ℕ). [j<k]·(x-j)^k))"
     closed += [
+        ("expected", "(∑(k:ℕ). [k≤n]·erf((x-k)/sqrt(2)))·λ[x]"),
+        ("expected", f"1/2·δ(0)[x]+1/2·{ramp}·λ[x]"),
+        ("expected", f"if n=0 then 1/3·δ(1)[x]+2/3·{ramp}·λ[x] else δ(0)[x]+δ(1)[x]+{bits}·λ[x]"),
         ("expected", "if n=0 then [0≤x∧x≤1/2]·2·λ[x] else "
                      f"([0≤x∧x≤1/2+n]·{ramp}/(n!·1/2))·λ[x]"),
         ("expected", f"if n=0 then {endpoints}·λ[x] else ({ramp}+{nested})·λ[x]"),
@@ -328,6 +331,11 @@ return x; // expected: different legacy spelling
         ("expected", "([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]"),
     ]
     rejected = [
+        ("expected", f"1/0·δ(0)[x]+1/2·{ramp}·λ[x]"),
+        ("expected", f"1/2·δ(0)[y]+1/2·{ramp}·λ[x]"),
+        ("expected", f"1/2·δ(k)[x]+1/2·{ramp}·λ[x]"),
+        ("expected", f"1/2·δ({ramp})[x]+1/2·{ramp}·λ[x]"),
+        ("expected", f"1/2·δ(0)[x]+1/2·{ramp}·k·λ[x]"),
         ("expected", f"{bits}·b[i]·λ[x]"),
         ("expected", f"{bits}·i·λ[x]"),
         ("expected", f"{ramp}·k·λ[x]"),
@@ -364,6 +372,7 @@ return x; // expected: different legacy spelling
         ("expected", "(∑(k:ℕ). [k<k]·max(x-k,0))·λ[x]"),
         ("expected", "(∑(k:ℕ). [k<n]·max(x-k,0)+1)·λ[x]"),
         ("expected", "(∑(k:ℕ). [k<n]·f(k))·λ[x]"),
+        ("expected", "(∑(k:ℕ). [k<n]·erf(x,k))·λ[x]"),
         ("expected", "(∑(k:ℕ). [k<n]·max(x-k,0))·λ[k]"),
         ("expected", "(∑(k:ℕ). [k<n]·max(x-k,0))·massD(d)·λ[x]"),
         ("expected", "∑(i:ℕ). (∏(i<i). (i+1)/2)·δ(i)[r]"),

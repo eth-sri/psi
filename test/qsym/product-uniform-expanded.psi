@@ -1,0 +1,7 @@
+def main(){
+    x := uniform(0,1);
+    y := uniform(0,1);
+    return x*y+x+y+1; // expected: (([0<r∧r≤1]·-log(r))-([0<r∧r≤2]·(-2·log(1/2·r)))+([0<r∧r≤4]·-log(1/4·r)))·λ[r]
+}
+
+// qsym expectation: 9/4

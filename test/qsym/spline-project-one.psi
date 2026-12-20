@@ -1,0 +1,7 @@
+def main(){
+    x := 0;
+    repeat 1{ x += uniform(0,1); }
+    return flip(1/2)*x; // expected: 1/2·δ(0)[r]+1/2·[0≤r∧r≤1]·λ[r]
+}
+
+// qsym expectation: 1/4

@@ -1,0 +1,7 @@
+// Each iteration discards the previous value.
+def main(n:ℕ){
+    x := 3;
+    repeat n{ x = gauss(7,2); }
+    return x; // expected: if n=0 then δ(3)[x] else (sqrt(π)⁻¹·(1/2)·exp(-1/4·(x-7)^2))·λ[x]
+}
+// qsym expectation: if n=0 then 3 else 7

@@ -1,0 +1,7 @@
+// The final draw contributes its own variance even when n=0.
+def main(n:ℕ){
+    x := 1;
+    for i in 0..n{ x = gauss(2*x+1,2); }
+    return gauss(x+1,2); // expected: (sqrt(π·(4/3·4^n+8/3))⁻¹·exp(-(r-2^(n+1))^2/(4/3·4^n+8/3)))·λ[r]
+}
+// qsym expectation: 2^(n+1)

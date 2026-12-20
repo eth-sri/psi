@@ -1,0 +1,6 @@
+// The conditional draw is the exit itself. Its mean depends on the live sample.
+def main(){
+    z := gauss(1,2);
+    return if flip(1/3) then gauss(2*z+1,1) else z; // expected: (sqrt(π)⁻¹·(1/3)·exp(-1/4·(r-1)^2)+sqrt(2·π)⁻¹·(1/9)·exp(-1/18·(r-3)^2))·λ[r]
+}
+// qsym expectation: 5/3

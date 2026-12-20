@@ -142,6 +142,16 @@ private theorem castRealKnown (n : ℕ) :
     some (((n : ℤ) : ℚ) : ℝ) := by
   simp [Function1.apply, Functions.castNZ, Functions.castZQ, Functions.castQR]
 
+-- An assigned quotient can be substituted only after proving that the
+-- divisor is nonzero. A partial operation must stay in the source term.
+private theorem repeatInverse {x : ℝ} (hx : x ≠ 0) :
+    Value.inv (some x) = some x⁻¹ := by simp [Value.inv, hx]
+
+private theorem repeatQuotient {x y : ℝ} (hy : y ≠ 0) :
+    divR (some x) (some y) = some (x*y⁻¹) := by
+  rw [divR, repeatInverse hy]
+  rfl
+
 macro "psi_repeat_translation " program:ident : tactic => `(tactic| (
   simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,
     Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd,
@@ -151,7 +161,11 @@ macro "psi_repeat_translation " program:ident : tactic => `(tactic| (
   | rfl
   | unfold $program:ident
     simp only [realOfNat, toInt, toRat, toReal, castRealKnown, Option.some_bind, Option.map]
-    rfl
+    first
+    | rfl
+    | simp (disch := norm_num [literalReal]) only [assign, Distribution.IndependentProduct.divLength,
+        repeatQuotient, repeatInverse, Option.some_bind]
+      rfl
 ))
 
 end

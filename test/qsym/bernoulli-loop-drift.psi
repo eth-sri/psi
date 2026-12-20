@@ -1,0 +1,7 @@
+def main(n:ℕ,p:ℝ) {
+    x:=1;
+    for _ in 0..n { x=x+2+flip(p); }
+    return x; // expected: [n=0∨(0≤p∧p≤1)]·∑(k:ℕ). [k≤n]·choose(n,k)·p^k·(1-p)^(n-k)·δ(1+2·n+k)[x]
+}
+// qsym raw-error: [0<n∧(p<0∨1<p)]
+// qsym expectation: if n=0∨(0≤p∧p≤1) then 1+(2+p)·n else ⊥

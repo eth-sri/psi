@@ -1,0 +1,6 @@
+// A zero return coefficient gives a point mass alongside a continuous law.
+def main(){
+    z := gauss(1,2);
+    return z * flip(1/2); // expected: 1/2·δ(0)[r]+(sqrt(π)⁻¹·(1/4)·exp(-1/4·(r-1)^2))·λ[r]
+}
+// qsym expectation: 1/2

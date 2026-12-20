@@ -1,0 +1,7 @@
+def main(n:ℕ){
+    x := 3;
+    repeat (n div 2){ x = gauss(x/2,1); }
+    return x; // expected: if divN(n,2)=0 then δ(3)[x] else (sqrt(π·(-8/3·(1/4)^divN(n,2)+8/3))⁻¹·exp(-(x-3·(1/2)^divN(n,2))^2/(-8/3·(1/4)^divN(n,2)+8/3)))·λ[x]
+}
+
+// qsym expectation: 3·(1/2)^divN(n,2)

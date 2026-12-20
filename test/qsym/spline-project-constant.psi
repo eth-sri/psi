@@ -1,0 +1,7 @@
+def main(){
+    x := 0;
+    repeat 2{ x += uniform(0,1); }
+    return (x-x)+7; // expected: δ(7)[r]
+}
+
+// qsym expectation: 7

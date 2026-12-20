@@ -1,0 +1,6 @@
+def main(n:ℕ) {
+    x:=0;
+    repeat n { x+=flip(1/2); }
+    return x; // expected: ∑(k:ℕ). choose(n,k)·(1/2)^n·δ(k)[x]
+}
+// qsym expectation: 1/2·n

@@ -1,0 +1,7 @@
+// The variance is the sum of eleven independent unit variances.
+def main(){
+    x := 0;
+    repeat 11{ x = x + gauss(0,1); }
+    return x; // expected: (sqrt(22·π)⁻¹·exp(-1/22·x^2))·λ[x]
+}
+// qsym expectation: 0
