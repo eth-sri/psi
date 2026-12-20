@@ -1,0 +1,8 @@
+def main(n:ℕ){
+    r:=array(n,0);
+    for i in 0..n{
+        r[i]=uniformInt(0,4);
+    }
+    return r; // expected: ∏(i<n). (1/5·δ(0)[r[i]]+1/5·δ(1)[r[i]]+1/5·δ(2)[r[i]]+1/5·δ(3)[r[i]]+1/5·δ(4)[r[i]])
+}
+// qsym expectation: [2 for i in 0..n]

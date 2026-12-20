@@ -1,0 +1,8 @@
+def main(n:ℕ){
+    r:=vector(n,(0:ℝ,0:ℝ));
+    for i in 0..n{
+        u:=uniform(0,1);
+        r[i]=(u,u);
+    }
+    return r; // expected: ∏(i<n). (([0≤r[i]₁∧r[i]₁≤1])·λ[r[i]₁]·δ(r[i]₁)[r[i]₂])
+}

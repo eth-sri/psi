@@ -155,11 +155,15 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.rowSplits) model~="\n" ~ import("model/PSIRowSplit.lean");
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
     if(input.rankProofs.length) source.translationProof="by\n  first\n  | rfl\n" ~ input.rankProofs.join("\n");
-    if(input.countedLoop || input.ranges || input.wideInteger || input.signedPower || input.promotedProjection || input.promotedState) {
+    // Avoid unfolding one fixed point while comparing the next one.
+    // This selects a translation proof, independently of the cell laws.
+    bool rowKernel = input.recursive && report.composition !is null && report.composition.cells.length;
+    if(rowKernel) source.model~="\n" ~ import("model/PSIApplication.lean") ~ "\n" ~ import("model/PSIRowApplication.lean");
+    if(input.countedLoop || input.ranges || input.wideInteger || input.signedPower || input.promotedProjection || input.promotedState || rowKernel) {
         // Expose the original typed syntax to the translation proof. The change
         // below checks its identity with the certificate's input DAG.
         import qsym.readable : readableLean;
-        auto detail=input.countedLoop || input.ranges ? "loop counters" :
+        auto detail=rowKernel ? "indexed applications" : input.countedLoop || input.ranges ? "loop counters" :
             input.promotedState ? (input.promotedField?"widened loop state":"integer loop state") : input.wideInteger ? "integer literals" : input.promotedProjection ? "widened projections" : "signed powers";
         source.declarations~="\n/- The unsimplified qsym term, including " ~ detail ~ ". -/\n" ~
             readableLean(arena,result,true).definition;
@@ -167,6 +171,17 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             "simp only [" ~ (["source"] ~ input.stateHelpers).join(", ") ~ "]\n  psi_split_range_translation" :
             input.ranges ? "psi_range_translation" :
             input.countedLoop ? "psi_repeat_translation source" :
+            rowKernel ?
+            "simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons,\n" ~
+            "    Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add,\n" ~
+            "    Distribution.GeometricGrid.evalIntMul, Distribution.GeometricGrid.evalIntAdd, Readable.vector]\n" ~
+            "  simp only [" ~ (["source"] ~ input.stateHelpers).join(", ") ~ ", checkedArray, writeRow, sampleChecked, check, draw, evaluatedChecked,\n" ~
+            "    forUntil, PSI.forUntilPacked, recursiveAt, sample, assign, ok, branch, fault, ret, Option.some_bind]\n" ~
+            "  try simp only [PSI.applyKernel]\n" ~
+            "  simp only [PSI.replaceEntry, eqZ, subZ, nonzeroZ, naturalPosition, Functions.floorN, Functions.floorR,\n" ~
+            "    Functions.mulZ, Functions.addZ, realOfNat, toInt, toReal, toRat, negZ, mulZ, addZ, Function1.apply,\n" ~
+            "    Function2.apply, Functions.castNZ, Functions.castZQ, Functions.castQR, if_true, Tensor.pairValue,\n" ~
+            "    consField, Option.some_bind, Tensor.consValue, Tensor.nilValue, fields, PSI.fieldValues, Option.map]\n  rfl" :
             input.promotedState ?
             "conv_rhs => simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,\n" ~
             "    Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add,\n" ~
@@ -207,6 +222,14 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             "    Functions.powNN, Functions.addN, Functions.mulN, Function2.apply, Option.some_bind, if_true]\n  rfl";
         source.translationProof="by\n  change _ = (original γ).evalDirect ξ ρ\n" ~
             "  unfold original\n  " ~ prove;
+        if(rowKernel && report.composition.cells.length == 1) {
+            import std.string : replace;
+            // Small kernels often translate by conversion alone. Keep
+            // structural application available for dependent arguments.
+            source.translationProof="by\n  first\n  | try rewrite (config := { transparency := .default }) [PSI.openArgument]\n" ~
+                "    psi_row_convert\n  | change _ = (original γ).evalDirect ξ ρ\n    unfold original\n    " ~
+                prove.replace("\n","\n  ");
+        }
     } else if(fd.params.length && !presentation && input.recursive && !input.rankProofs.length) {
         // Expose the outer application before comparing fixed point bodies.
         // A projection can leave a different head constructor.

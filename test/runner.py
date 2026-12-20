@@ -279,7 +279,19 @@ return x; // expected: different legacy spelling
     second = "(∏(i<m). ([0≤s[i]∧s[i]≤1]·λ[s[i]]))"
     scalar = "([-1/2≤p∧p≤3/2]·1/2·λ[p])"
     deterministic = "(δ([(j+2) for j in 0..n])[t])"
+    density = "∏(i<n). (1/2·([0≤r[i]∧r[i]≤2]+[r[i]=1])·λ[r[i]])"
+    indexed = "∏(j<m). (((sqrt(2·π)⁻¹·exp(-1/2·(s[j]-j)^2):ℝ))·λ[s[j]])"
+    shared = "∏(i<n). (([0≤r[i]₁∧r[i]₁≤1])·λ[r[i]₁]·δ(r[i]₁)[r[i]₂])"
     closed = [
+        ("expected", density),
+        ("expected", indexed),
+        ("expected", shared),
+        ("expected", f"({density})·({indexed})"),
+        ("expected", f"({shared})·({indexed})"),
+        ("expected", "∏(i<n). (2/3·δ(i+2)[r[i]]+1/3·δ(i)[r[i]])"),
+        ("expected", "∏(i<n). (δ(false,i+2)[r[i]])"),
+        ("expected", "∏(i<n). (δ(i)[r[i]₁]·δ(2·r[i]₁)[r[i]₂]·δ(r[i]₁+r[i]₂)[r[i]₃])"),
+        ("expected", "∏(j<m). (([j≤s[j]∧s[j]<j+1]+[s[j]=j+2])·λ[s[j]])"),
         ("expected", f"{row}·{scalar}"),
         ("expected", f"{scalar}·{row}"),
         ("expected", f"{row}·{second}·{scalar}"),
@@ -341,6 +353,30 @@ return x; // expected: different legacy spelling
         ("expected", "([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]"),
     ]
     rejected = [
+        ("expected", density.replace("[r[i]=1]", "[s[i]=1]")),
+        ("expected", density.replace("[r[i]=1]", "[r[j]=1]")),
+        ("expected", density.replace("[r[i]=1]", "[r[i]=1/0]")),
+        ("expected", density.replace("[r[i]=1]", "[r[i]=f(i)]")),
+        ("expected", density.replace("[r[i]=1]", "[r[i]=massD(d)]")),
+        ("expected", density.replace("[r[i]=1]", "[r[i]=]")),
+        ("expected", indexed.replace(":ℝ", ":Distribution(ℝ)")),
+        ("expected", indexed.replace("s[j]-j", "s[j]-undefined(ℝ)")),
+        ("expected", shared.replace("δ(r[i]₁)", "δ(r[i]₂)")),
+        ("expected", shared.replace("δ(r[i]₁)", "δ(r[j]₁)")),
+        ("expected", shared.replace("δ(r[i]₁)", "δ(r[i])")),
+        ("expected", shared.replace("δ(r[i]₁)", "δ(f(r[i]₁))")),
+        ("expected", shared.replace("λ[r[i]₁]", "λ[r[i]₂]")),
+        ("expected", shared.replace("[r[i]₂]", "[s[i]₂]")),
+        ("expected", shared.replace("[r[i]₂]", "[r[i]₁]")),
+        ("expected", shared.replace("[r[i]₂]", "[r[i]₃]")),
+        ("expected", shared[:-1] + "+δ(r[i]₁)[r[i]₁]·δ(0)[r[i]₂])"),
+        ("expected", shared[:-1] + "+δ(1)[r[i]₁])"),
+        ("expected", "∏(i<n). (δ(r[i])[r[i]])"),
+        ("expected", "∏(i<n). (δ(i+guard(b,2))[r[i]])"),
+        ("expected", "∏(i<n). (δ(i+f(i))[r[i]])"),
+        ("expected", "∏(i<n). (δ(1/0)[r[i]])"),
+        ("expected", "∏(i<n). (δ(i+2)[r[i]]+δ(i)[r[j]])"),
+        ("expected", "∏(i<n). ((∫(x:ℝ). (δ(x,false)[r[i]])·([0≤x∧x≤1]·λ[x])))"),
         ("expected", f"{row}·{row}"),
         ("expected", f"{row}·{second[:-1]}"),
         ("expected", f"{row[1:]}·{second}"),

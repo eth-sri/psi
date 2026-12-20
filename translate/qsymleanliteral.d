@@ -81,6 +81,15 @@ mixin template LeanLiterals() {
                 }
             }
             auto a = valueOf(t.args[0], scope_);
+            if (t.op == "gaussianPrimitive") {
+                auto x = local("u", fresh());
+                auto tail = "Value.le (some " ~ x ~ ") " ~ paren(asReal(a));
+                auto square = "some (" ~ x ~ " ^ (2 : ℕ))";
+                auto f = "Functions.expR.apply (negR (" ~ square ~ "))";
+                auto weight = "fun " ~ x ~ " : ℝ => Value.mask (" ~ tail ~ ") (" ~ f ~ ")";
+                return Operand("Distribution.massValue (Distribution.weightValue (some " ~ weight ~
+                    ") Distribution.lebesgueValue)", ℝ(), a.valid);
+            }
             if (t.op == "iverson") return a;
             if (t.op == "neg") return Operand("negR " ~ paren(asReal(a)), ℝ(), a.valid);
             if (t.op == "sum" || t.op == "tabulate") {

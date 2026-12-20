@@ -141,7 +141,7 @@ bool atomSeries(string output, bool pmf) {
 	if (row.empty || row[2].canFind("∏")) return false;
 	// A coefficient can contain a product over the indices before
 	// this atom. Check the binder and every scalar factor.
-	if (row[1].canFind("∏") && !scalarExpression(row[1], "", true, "", index)) return false;
+	if (row[1].canFind("∏") && !scalarExpression(row[1], "", true, index)) return false;
 	bool usesIndex(string expression) {
 		foreach (token; expression.matchAll(regex(name)))
 			if (token.hit == index) return true;
@@ -180,10 +180,9 @@ bool atomSeries(string output, bool pmf) {
 // current index, but sums in it must be parenthesized so that it is
 // a factor of the atom. The certificate establishes definedness.
 bool scalarExpression(string input, string excluded = "", bool factor = false,
-		string coordinate = "", string productBound = "") {
+		string productBound = "") {
 	auto scan = ScalarReader(input);
 	scan.excluded = excluded;
-	scan.coordinate = coordinate;
 	scan.productBound = productBound;
 	return scan.expression(0, factor) && !scan.input.length;
 }
@@ -191,7 +190,7 @@ bool scalarExpression(string input, string excluded = "", bool factor = false,
 private struct ScalarReader {
 	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
 	Regex!char token;
-	string input, excluded, coordinate, productBound;
+	string input, excluded, productBound;
 	string axis;
 
 	// Reserve binder names throughout a density to catch uses before
@@ -250,13 +249,41 @@ private struct ScalarReader {
 		return expression(depth,true) && binding.used;
 	}
 
+	// In a product, only the current density coordinate and fields
+	// already drawn in this cell can be read. A Dirac location may
+	// depend on the latter, never on the value it defines.
+	string coordinate;
+	string[] previous;
+	bool readsCurrent;
+
+	bool cellReference() {
+		if (take(coordinate)) {
+			readsCurrent = true;
+			return true;
+		}
+		foreach_reverse (x; previous)
+			if (take(x)) return true;
+		return false;
+	}
+
+	bool indicator(uint depth) {
+		do {
+			if (!expression(depth) ||
+				!(take("≤") || take("<") || take("=") || take("≠")) ||
+				!expression(depth)) return false;
+		} while (take("∧") || take("∨"));
+		return take("]");
+	}
+
 	bool expression(uint depth, bool factor = false) {
 		if (depth >= 256) return false;
 		do {
 			take("-");
-			if (coordinate.length && input.startsWith(coordinate))
-				input = input[coordinate.length..$];
-			else if (axis.length && take("(∑(")) {
+			if (coordinate.length && take("[")) {
+				if (!indicator(depth+1)) return false;
+			} else if (coordinate.length && cellReference()) {
+				// The reference was consumed in its binding scope.
+			} else if (axis.length && take("(∑(")) {
 				if (!finiteSum(depth+1) || !take(")")) return false;
 			} else if (axis.length && take("[")) {
 				if (!expression(depth+1)) return false;
@@ -279,7 +306,10 @@ private struct ScalarReader {
 					input = index.post;
 					if (!take("<" ~ productBound ~ "). ")) return false;
 				}
-				if (!expression(depth+1) || !take(")")) return false;
+				if (!expression(depth+1)) return false;
+				if (coordinate.length && take(":") &&
+					!(take("ℕ") || take("ℤ") || take("ℚ") || take("ℝ") || take("ℂ") || take("𝔹"))) return false;
+				if (!take(")")) return false;
 			} else {
 				auto value = input.matchFirst(token);
 				if (value.empty || value.hit == excluded) return false;
@@ -306,11 +336,40 @@ private struct ScalarReader {
 			if (axis.length) take("!");
 			if (coordinate.length) take("⁻¹");
 			if (input.startsWith("/0")) return false;
-			if (axis.length && input.startsWith("·λ[")) break;
+			if ((axis.length || coordinate.length) && input.startsWith("·λ[")) break;
 			if (depth == 0 && factor && input.startsWith("·δ(")) break;
 		} while (take("·") || take("/") || take("^") ||
 			(!factor && (take("+") || take("-"))));
 		return true;
+	}
+
+	// Parse a sum of measures on a scalar cell or an ordered tuple of
+	// fields. All summands must cover the same fields in the same order.
+	bool cellMeasure(string row, bool fields) {
+		static string subscript(size_t j) {
+			immutable string[10] digits = ["₀","₁","₂","₃","₄","₅","₆","₇","₈","₉"];
+			return (j < 10 ? "" : subscript(j/10)) ~ digits[j%10];
+		}
+		size_t arity;
+		do {
+			previous = null;
+			do {
+				coordinate = row ~ (fields ? subscript(previous.length+1) : "");
+				readsCurrent = false;
+				if (!input.startsWith("δ(") && (!expression(0,true) || !take("·"))) return false;
+				if (take("δ(")) {
+					do {
+						if (!expression(0)) return false;
+					} while (take(","));
+					if (!take(")") || readsCurrent) return false;
+				} else if (!take("λ") || !readsCurrent) return false;
+				if (!take("[" ~ coordinate ~ "]")) return false;
+				previous ~= coordinate;
+			} while (fields && take("·"));
+			if (arity && previous.length != arity) return false;
+			arity = previous.length;
+		} while (take("+"));
+		return (!fields || arity > 1) && take(")") && !input.length;
 	}
 
 	bool density() {
@@ -368,28 +427,15 @@ bool atomProduct(string output, bool pmf) {
 	auto rest = header.post;
 	if (!rest.startsWith("(")) return false;
 	rest = rest[1..$];
-	if (!tuple && !pmf && rest.canFind("·λ[")) {
-		auto measure = rest.matchFirst(regex(`·λ\[` ~ coordinate ~ `\]\)$`));
-		if (measure.empty || measure[1] == index) return false;
-		auto x = measure[1] ~ "[" ~ index ~ "]";
-		auto pdf = measure.pre;
-		if (pdf.startsWith("([") && pdf.endsWith(")")) pdf = pdf[1..$-1];
-		if (pdf.startsWith("[")) {
-			auto lower = pdf.matchFirst(regex(`^\[([^≤\[\]]+)≤` ~ coordinate));
-			if (lower.empty || lower[2] != measure[1] || !scalarExpression(lower[1])) return false;
-			auto upper = lower.post.matchFirst(regex(`^∧` ~ coordinate ~ `≤([^≤\[\]]+)\]`));
-			if (!upper.empty)
-				return upper[1] == measure[1] && scalarExpression(upper[2]) &&
-					(!upper.post.length || (upper.post.startsWith("·") &&
-						scalarExpression(upper.post["·".length..$], "", true)));
-			if (!lower.post.startsWith("]·")) return false;
-			pdf = lower.post["]·".length..$];
-		}
-		return pdf.canFind(x) && scalarExpression(pdf, "", true, x);
+	if (!tuple && !pmf) {
+		auto last = rest.matchFirst(regex(`\[` ~ coordinate ~ `([₀-₉]*)\]\)$`));
+		if (last.empty || last[1] == index || !scalarExpression(header[2],last[1])) return false;
+		auto scan = ScalarReader(rest);
+		scan.excluded = last[1];
+		return scan.cellMeasure(last[1] ~ "[" ~ index ~ "]",last[2].length != 0);
 	}
 	auto atom = `δ\(` ~ value ~ `\)`;
 	if (pmf) atom = `\[(` ~ name ~ `|\(` ~ axes ~ `\))` ~ position ~ "=" ~ value ~ `\]`;
-	else if (!tuple) atom ~= `\[` ~ coordinate ~ `\]`;
 	auto pattern = regex(atom);
 	string axis;
 	if (pmf) {
@@ -404,7 +450,7 @@ bool atomProduct(string output, bool pmf) {
 		if (term.empty) return false;
 		if (term.pre.length && (!term.pre.endsWith("·") ||
 				!scalarExpression(term.pre[0..$-"·".length], "", true))) return false;
-		if (pmf || !tuple) {
+		if (pmf) {
 			if (term[1] == index || (axis.length && axis != term[1])) return false;
 			axis = term[1];
 		}
@@ -425,7 +471,7 @@ private bool jointProduct(string output) {
 	auto interval = regex(`^\[` ~ number ~ `≤(` ~ name ~ `)∧(` ~ name ~ `)≤` ~ number ~
 		`\]·(?:` ~ positive ~ `·)?λ\[(` ~ name ~ `)\]$`);
 	auto point = regex(`^δ\(\[([^\[\]]+) for (` ~ name ~ `) in 0\.\.([^\[\]]+)\]\)\[(` ~ name ~ `)\]$`);
-	auto coordinate = regex(`\[(` ~ name ~ `)\[(` ~ name ~ `)\]\]\)$`);
+	auto coordinate = regex(`\[(` ~ name ~ `)\[(` ~ name ~ `)\][₀-₉]*\]\)$`);
 	bool[string] axes, indices;
 	foreach (m; output.matchAll(regex(`∏\((` ~ name ~ `)<`))) indices[m[1]] = true;
 	foreach (m; output.matchAll(regex(` for (` ~ name ~ `) in 0\.\.`))) indices[m[1]] = true;

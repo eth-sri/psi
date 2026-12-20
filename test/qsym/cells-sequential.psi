@@ -1,0 +1,12 @@
+def main(n:ℕ){
+    r:=array(n,0);
+    for i in 0..n{
+        r[i]=uniform(0,1)+flip(1/2);
+    }
+    s:=array(n,0);
+    for j in 0..n{
+        s[j]=gauss(j,1);
+    }
+    return (r,s); // expected: (∏(i<n). (1/2·([0≤r[i]∧r[i]≤2]+[r[i]=1])·λ[r[i]]))·(∏(i<n). (((sqrt(2·π)⁻¹·exp(-1/2·(s[i]-i)^2):ℝ))·λ[s[i]]))
+}
+// qsym expectation: ([1 for i in 0..n],[i for i in 0..n])

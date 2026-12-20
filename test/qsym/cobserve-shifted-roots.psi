@@ -1,0 +1,6 @@
+def main(t:ℝ): ℝ {
+    y := gauss(0,2);
+    cobserve(y^2,t);
+    return y+3; // expected: guard(t≠0,if 0<t then 1/2·δ(-sqrt(t)+3)[r]+1/2·δ(sqrt(t)+3)[r] else 0)
+}
+// qsym raw-error: guard(t≠0,[t≤0])

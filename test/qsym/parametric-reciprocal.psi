@@ -1,0 +1,4 @@
+def main(x:ℝ) {
+    return uniform(0,1/x); // expected: if 0<x then ([0≤r∧r≤x⁻¹]·x)·λ[r] else 0
+}
+// qsym raw-error: [x≤0]

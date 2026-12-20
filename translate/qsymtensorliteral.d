@@ -36,6 +36,7 @@ class IndexedTerm {
 struct Reader {
     Lexer lexer;
     Token current;
+    bool hasPrimitive;
     this(string body) { lexer = Lexer(body.replace("↦", "=>")); current = lexer.next(); }
     void take(string expected) {
         enforce(current.text == expected, "expected '" ~ expected ~ "' in indexed sampleFrom literal, got '" ~ current.text ~ "'");
@@ -46,11 +47,32 @@ struct Reader {
         auto result = current.text; take(result); return result;
     }
 
+    // DGaussInt in sym is a single unary operator. Its printed differential
+    // is local to the operator, so it can never capture the argument.
+    bool gaussianPrimitive() {
+        if (current.text != "(") return false;
+        auto look = this;
+        foreach (op; ["(", "d", "/", "dx", ")", "-1", "[", "e", "^", "(", "-", "x", "2", ")", "]"]) {
+            if (look.current.text != op ||
+                (op == "-1" || op == "2") && look.current.kind != TokenKind.power) return false;
+            look.take(op);
+        }
+        if (look.current.text != "(") return false;
+        this = look;
+        hasPrimitive = true;
+        return true;
+    }
+
     IndexedTerm primary() {
         auto token = current;
         IndexedTerm term;
         if (token.kind == TokenKind.integer) { take(token.text); term = new IndexedTerm("number", token.text); }
         else if (token.kind == TokenKind.identifier) term = new IndexedTerm("var", name());
+        else if (gaussianPrimitive()) {
+            take("(");
+            term = new IndexedTerm("gaussianPrimitive", "", [comparison()]);
+            take(")");
+        }
         else if (token.text == "(") { take("("); term = comparison(); take(")"); }
         else if (token.text == "[") {
             take("[");
@@ -191,7 +213,7 @@ PointLiteral pointLiteral(SampleLiteral spec) {
         auto point = reader.comparison(); reader.take(")"); reader.take("[");
         auto axis = reader.comparison(); reader.take("]"); reader.take("");
         auto literal = PointLiteral(point, axis, indexed);
-        if (indexed || !literal.identity(spec.results[0])) return literal;
+        if (indexed || reader.hasPrimitive || !literal.identity(spec.results[0])) return literal;
     } catch (Exception e) {
         if (indexed) throw e;
     }
@@ -261,6 +283,11 @@ mixin template QTensorLiterals() {
                 return Value("exp(" ~ coerceValue(v.term, v.type, ℝ(), env) ~ ")", ℝ(), v.valid);
             }
             auto first = render(node.args[0], scope_);
+            if (node.op == "gaussianPrimitive") {
+                auto x = fresh(), end = coerceValue(first.term, first.type, ℝ(), env);
+                auto weight = "λ(" ~ x ~ ":ℝ).[" ~ x ~ "≤" ~ end ~ "]·exp(-" ~ x ~ "^2)";
+                return Value("massD(weightD(" ~ weight ~ ",lebesgueD()))", ℝ(), first.valid);
+            }
             if (node.op == "neg")
                 return Value("(-(" ~ coerceValue(first.term, first.type, ℝ(), env) ~ "))", ℝ(), first.valid);
             if (node.op == "iverson") {

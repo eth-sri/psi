@@ -1,0 +1,8 @@
+def main(n:ℕ){
+    r:=array(n,0);
+    for i in 0..n{
+        r[i]=if flip(1/3) {i} else {i+2};
+    }
+    return r; // expected: ∏(i<n). (2/3·δ(i+2)[r[i]]+1/3·δ(i)[r[i]])
+}
+// qsym expectation: [i+4/3 for i in 0..n]

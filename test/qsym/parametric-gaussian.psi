@@ -1,0 +1,6 @@
+def main(a:ℝ,b:ℝ) {
+    y:=gauss(a,b);
+    return y; // expected: if 0≤b then if b=0 then δ(a)[y] else (sqrt(2·π·b)⁻¹·exp(-(y-a)^2/(2·b)))·λ[y] else 0
+}
+// qsym expectation: if 0≤b then a else 0
+// qsym raw-error: [b<0]
