@@ -1,0 +1,2 @@
+def main(n:ℕ) ⇒ [uniform(-2,3) for i in 0..n];
+// qsym expectation: [1/2 for i in 0..n]

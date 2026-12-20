@@ -70,7 +70,7 @@ private void output(FunctionDef entry, string path, ref Command cmd, bool tryRow
 	bool applied=terminal || cmd.sourceProof && !cmd.presentation && !cmd.successOnly && !cmd.errorOnly;
 	auto compiler=new Translator;
 	compiler.preferRowLoops=tryRows && applied && !cmd.samples && !cmd.formats.active() &&
-		!cmd.cdf && !cmd.expectation && !astopt.trace;
+		!cmd.cdf && !astopt.trace;
 	// Source certificates start at the whole law. Its unnormalized error
 	// observation is the same projection as the standalone scalar query.
 	auto term=compiler.translate(entry,cmd.successOnly,cmd.errorOnly && !cmd.sourceProof,cmd.stages);
@@ -108,7 +108,8 @@ private void output(FunctionDef entry, string path, ref Command cmd, bool tryRow
 		import qsymlean : structuralView;
 		auto named=namedSyntax(syntax,aliases);
 		auto view=structuralView(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,cmd.expectation,cmd.raw,cmd.rawError||cmd.errorOnly,
-			session.arena,named,result,input,cmd.leanPath,cmd.pmf,cmd.cdf,cmd.noNormalize||cmd.errorOnly,compiler.keptRowLoop);
+			session.arena,named,result,input,cmd.leanPath,cmd.pmf,cmd.cdf,cmd.noNormalize||cmd.errorOnly,
+			compiler.keptRowLoop,compiler.fill.name);
 		// If qsym could not observe the recursive row, retry the ordinary short
 		// fold, including its own source embedding for proof export.
 		if(compiler.keptRowLoop && !view) return output(entry,path,cmd,false);

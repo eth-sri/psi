@@ -94,6 +94,7 @@ struct GraphObservation {
 	GraphStep named;
 	CObserveExp site;
 	Expression operand, target;
+	bool joint;
 	size_t end;
 }
 
@@ -129,7 +130,8 @@ GraphObservation graphObservation(Expression[] seq){
 		if(auto o=cast(CObserveExp)e){
 			if(!result.steps.length) break;
 			auto l=uses(o.var), r=uses(o.val);
-			if(l==r) break;
+			if(!l && !r) break;
+			result.joint=l && r;
 			result.operand=l?o.var:o.val;
 			result.target=l?o.val:o.var;
 			// A later primitive already supplies its own continuous
@@ -223,6 +225,13 @@ mixin template QObserve(){
 				if(exponent<0) d*=factor; else n*=factor;
 				return literalScalar(Rational(n,d));
 			}
+		}
+		if(auto t=cast(IteExp)e){
+			if(!t.then || !t.othw || t.then.s.length!=1 || t.othw.s.length!=1) return Scalar.init;
+			auto test=observedPredicate(t.cond,env);
+			auto a=observedScalar(t.then.s[0],env), b=observedScalar(t.othw.s[0],env);
+			if(!test || !a.term || !b.term || a.constant || b.constant) return Scalar.init;
+			return Scalar("(if "~test~" then "~a.term~" else "~b.term~")");
 		}
 		auto ty=isNumericTy(e.type);
 		if(!ty || ty>NumericType.ℝ) return Scalar.init;
@@ -474,6 +483,12 @@ mixin template QObserve(){
 				rest="(λ("~w.name~":ℝ)."~rest~")("~w.value~")";
 			return "bindD("~kernel~","~binder~rest~")";
 		}
+		if(graph.joint){
+			auto t=observedScalar(target,local);
+			if(!t.term) return null;
+			map.term="("~map.term~"-"~t.term~")";
+			return at("(0:ℝ)");
+		}
 		if(!graph.named.name && !graphTargetExpression(target)){
 			auto n=observedScalar(target,env);
 			return n.term?at(n.term):null;
@@ -491,7 +506,49 @@ mixin template QObserve(){
 			~"scaleD(massD("~prior~"),"~fault(answerType)~") else bindD("~m~","~branch~")))";
 	}
 
-	private string observedAssignment(Expression binding,CObserveExp o,Env env,Fallthrough next){
+	// Certify an affine denominator by evaluating both endpoints of the
+	// closed support. A pole even at an endpoint invalidates this chart.
+	private bool separated(DefineExp def,Declaration axis,Expression e,Env env){
+		auto c=cast(CallExp)observationOperand(def.e2);
+		if(!c || isPreludeCall(c)!="uniform") return false;
+		auto args=cast(TupleExp)c.arg;
+		if(!args || args.e.length!=2) return false;
+		auto lo=observedScalar(args.e[0],env),hi=observedScalar(args.e[1],env);
+		if(!lo.constant || !hi.constant || lo.value>=hi.value) return false;
+		bool affine(Expression x,out Rational a,out Rational b){
+			x=observationOperand(x);
+			if(auto id=cast(Identifier)x){
+				if(!refersTo(id,axis)) return false;
+				a=Rational(1);
+				return true;
+			}
+			if(!refersTo(x,axis)){
+				auto k=observedScalar(x,env);
+				if(!k.constant) return false;
+				b=k.value;
+				return true;
+			}
+			if(auto neg=cast(UMinusExp)x){
+				if(!affine(neg.e,a,b)) return false;
+				a=-a; b=-b;
+				return true;
+			}
+			auto op=cast(ABinaryExp)x;
+			Rational d,f;
+			if(!op || !affine(op.e1,a,b) || !affine(op.e2,d,f)) return false;
+			if(cast(AddExp)op){ a=a+d; b=b+f; }
+			else if(cast(SubExp)op){ a=a-d; b=b-f; }
+			else if(cast(MulExp)op && (a.zero || d.zero)){ a=a*f+b*d; b=b*f; }
+			else return false;
+			return a.words<=128 && b.words<=128;
+		}
+		Rational a,b;
+		if(!affine(e,a,b)) return false;
+		auto lower=a*lo.value+b,upper=a*hi.value+b;
+		return lower*upper>Rational(0);
+	}
+
+	private string observedAssignment(Expression binding,CObserveExp o,Env env,Fallthrough next,DefineExp store=null){
 		auto def=cast(DefineExp)binding;
 		auto id=def?cast(Identifier)def.e1:null;
 		if(!id || id.type !is ℝ() || !freshExpression(def.e2)) return null;
@@ -510,6 +567,27 @@ mixin template QObserve(){
 		if(!r.term && cast(Identifier)observationOperand(operand) && !refersTo(target,dest) &&
 				!continuousSite(observationOperand(target)))
 			return observedPair(def,target,env,next);
+		string valid;
+		if(!l.term && r.term && !refersTo(target,dest)) if(auto frac=cast(DivExp)observationOperand(operand)){
+			auto n=observedScalar(frac.e1,local),d=observedScalar(frac.e2,local);
+			if(!n.term || !d.term || d.constant) return null;
+			auto ratio="("~n.term~"/"~d.term~")";
+			if(refersTo(frac.e2,dest)){
+				if(!separated(def,dest,frac.e2,env)) return null;
+				l.term="(if nonzeroR("~d.term~") then "~ratio~" else ("~r.term~"+(1:ℝ)))";
+			}else{
+				valid="nonzeroR("~d.term~")";
+				l.term=ratio;
+			}
+			if(store){
+				auto tail=next;
+				next=(Env after){
+					auto variable=fresh();
+					auto cont=bindPattern(store.e1,variable,ℝ(),store,after,tail);
+					return "(λ("~variable~":ℝ)."~cont~")("~ratio~")";
+				};
+			}
+		}
 		if(!l.term || !r.term) return null;
 		auto map=l.term, at=r.term;
 		if(refersTo(target,dest)){
@@ -525,7 +603,8 @@ mixin template QObserve(){
 		auto mask="λ("~x~":ℝ).("~law.support(x)~")";
 		auto fibre="(maskedGraphD("~mask~",λ("~x~":ℝ)."~map~"))("~at~")";
 		auto kernel="weightD(λ("~x~":ℝ)."~law.weight(x)~","~fibre~")";
-		return "bindD("~kernel~",λ("~x~":ℝ)."~resume(x)~")";
+		auto result="bindD("~kernel~",λ("~x~":ℝ)."~resume(x)~")";
+		return valid?"(if "~valid~" then "~result~" else "~fault(answerType)~")":result;
 	}
 
 	// A named, pure map is a let-binding. Rebuild it from the bound
@@ -535,6 +614,9 @@ mixin template QObserve(){
 		auto o=cast(CObserveExp)site;
 		auto id=cast(Identifier)mapping.e1;
 		if(!o || !id) return null;
+		// Retain the assignment as a strict let when a piecewise map
+		// is used again by the continuation.
+		if(cast(IteExp)observationOperand(mapping.e2)) return null;
 		auto dest=destination(id,mapping.replacements);
 		auto def=cast(DefineExp)binding;
 		auto lhs=def?cast(Identifier)def.e1:null;
@@ -554,6 +636,9 @@ mixin template QObserve(){
 			if(!use || !refersTo(use,dest)) continue;
 			auto target=reverse?o.var:o.val;
 			if(refersTo(target,dest)) return null;
+			if(auto frac=cast(DivExp)observationOperand(mapping.e2))
+				if(!observedScalar(frac.e2,env).constant)
+					return observedAssignment(binding,new CObserveExp(mapping.e2,target),env,next,mapping);
 			return observedAssignment(binding,new CObserveExp(mapping.e2,target),env,(Env after)=>
 				bindPattern(mapping.e1,observedScalar(mapping.e2,after).term,ℝ(),mapping,after,next));
 		}

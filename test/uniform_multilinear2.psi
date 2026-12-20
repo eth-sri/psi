@@ -1,5 +1,3 @@
-// skipped
-
 def mains(){
     x := uniform(0,1);
     y := uniform(0,1);
@@ -9,3 +7,5 @@ def mains(){
     a := x*y+z*w+k;
     return a;
 }
+
+// qsym expectation: 1

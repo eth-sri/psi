@@ -1,5 +1,3 @@
-// skipped
-
 
 def main() {
     assert(flip(0.999));
@@ -13,3 +11,6 @@ def main() {
     return 0.25*(X+Y+Z);
 //    return (X,Y);
 }
+
+// qsym expectation: 0
+// qsym raw-error: ((-1/2·exp(-5/2)+1/2)·(997002999/500000000)·(-exp(-5/2)+1)^2+2997001/1000000000)⁻¹·(2997001/1000000000)

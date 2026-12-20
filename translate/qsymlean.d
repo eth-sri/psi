@@ -16,9 +16,10 @@ import std.exception : enforce;
 // Named and raw views use the same observation, with or without proof export.
 string structuralView(FunctionDef fd, bool checked, bool success, bool presentation, bool expectation,
                       bool raw, bool errorOnly, Arena arena, ref FunctionSyntax syntax, FunctionResult result,
-                      Source input, string path, bool pmf, bool cdf, bool noNormalize, bool tryOnly=false) {
+                      Source input, string path, bool pmf, bool cdf, bool noNormalize, bool tryOnly=false,
+                      string rowAxis=null) {
     import std.array : join;
-    auto axis=fd.retNames.join(",");
+    auto axis=rowAxis?rowAxis:fd.retNames.join(",");
     auto normalize = fd.getName=="main" && !noNormalize;
     Report report;
     if(!presentation && success)
@@ -33,7 +34,13 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     }
     auto law=report.law;
     auto available=report.available;
+    if(report.relation=="Factored" && (pmf || errorOnly || cdf || expectation)) {
+        if(tryOnly) return null;
+        report=Report.init;
+        available=false;
+    }
     bool failure=law.error.length && law.error!="0";
+    if(tryOnly && rowAxis && failure) return null;
     string[] names;
     foreach(p;fd.params) names~=p.getName;
     auto given=names.length?"|"~names.join(","):"";
@@ -94,9 +101,14 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             shown=report.measure("");
         } else shown=syntax.formatOutcomes(arena,view);
     }
+    else if(report.relation=="Factored") {
+        auto d=report.measure(axis);
+        auto successful="bindD(d,λ(x). x)";
+        shown=title("let d="~d~" in "~(normalize ? "normalizeAgainst(d,"~successful~")" : successful));
+    }
     else if(available) {
         if(errorOnly) shown=failure?law.error:"0";
-        else if(expectation) shown=title(law.mean);
+        else if(expectation) shown=title(raw ? law.mean : report.conditionalMean(arena,syntax,result));
         else {
             if(law.coordinates.length) {
                 import qsymresults : formatPoint;
@@ -110,13 +122,15 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
                         break;
                     }
                     if(!axis.length && atom.factor.length) points~=atom.factor[0..$-"·".length];
+                    else if(!raw && !pmf && !cdf && report.guarded !is null && fd.retNames.length==1)
+                        points~="(" ~ law.successMass ~ ")·" ~ value;
                     else points~=atom.factor ~ value;
                 }
                 shown=points.join("+");
                 import qsym.product : factoredProduct;
                 if (law.coordinates.length >= compactProduct) if (auto compact=factoredProduct(arena,result,checked,normalize,fd.retNames,pmf,cdf))
                     if(compact.length < shown.length) shown=compact;
-            } else shown=pmf||cdf ? report.pointView(axis,cdf) : report.measure(axis,true);
+            } else shown=pmf||cdf ? report.pointView(axis,cdf) : report.measure(axis,true,!raw);
             enforce(shown.length,cdf?"no cumulative distribution available":
                 "--pmf requires a discrete distribution with known point masses");
             shown=title(shown);
@@ -128,10 +142,12 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     string model=import("model/PSI.lean")[header.length..$];
     if(input.continuous) model~="\n" ~ import("model/PSIContinuous.lean");
     if(input.unions) model~="\n" ~ import("model/PSIUnion.lean");
+    if(input.locations) model~="\n" ~ import("model/PSILocation.lean");
     if(input.tupleRows) model~="\n" ~ import("model/PSITupleRow.lean");
     if(input.slices) model~="\n" ~ import("model/PSISlice.lean");
     if(input.literals) model~="\n" ~ import("model/PSILiteral.lean");
     if(input.recursive) model~="\n" ~ import("model/PSIRecursion.lean");
+    if(input.retry) model~="\n" ~ import("model/PSIRetry.lean");
     if(input.rankProofs.length) model~="\n" ~ import("model/PSIRanked.lean");
     if(input.bitwise) model~="\n" ~ import("model/PSIBits.lean");
     if(input.ranges || input.rowSplits || input.fixedComprehensions) model~="\n" ~ import("model/PSIIterator.lean");
@@ -166,9 +182,20 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             "  simp only [toInt, toReal, toRat, negZ, mulZ, addZ, Function1.apply, Function2.apply, Functions.castNZ,\n" ~
             "    Option.some_bind, Tensor.consValue, Tensor.nilValue, fields, PSI.fieldValues, Option.map]\n  rfl") :
             input.promotedProjection ?
-            "unfold source\n  simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,\n" ~
-            "    realOfNat, toInt, toRat, toReal, Functions.castNZ, Functions.castZQ, Functions.castQR,\n" ~
-            "    Function1.apply, Option.some_bind, if_true]\n  rfl" :
+            "unfold source\n" ~
+            "  first\n" ~
+            "  | simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,\n" ~
+            "      Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add,\n" ~
+            "      Distribution.GeometricGrid.evalIntMul, Distribution.GeometricGrid.evalIntAdd,\n" ~
+            "      sample, assign, ret, sampleReal, branch, evaluated, PSI.closure, applyClosure, fieldAt,\n" ~
+            "      realOfNat, toInt, toRat, toReal, Functions.castNZ, Functions.castZQ, Functions.castQR,\n" ~
+            "      Function1.apply, Tensor.getValue, Tensor.pairValue, consField, Option.some_bind, if_true,\n" ~
+            "      Tensor.consValue, Tensor.nilValue, fields, PSI.fieldValues, Option.map]\n" ~
+            "    rfl\n" ~
+            "  | simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,\n" ~
+            "      realOfNat, toInt, toRat, toReal, Functions.castNZ, Functions.castZQ, Functions.castQR,\n" ~
+            "      Function1.apply, Option.some_bind, if_true]\n" ~
+            "    rfl" :
             // Evaluate the syntax under binders once, keeping signed powers
             // and their guards intact for kernel conversion.
             !input.wideInteger ?

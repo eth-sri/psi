@@ -1,0 +1,8 @@
+def main(n:ℕ,m:ℕ){
+    r:=vector(n,0);
+    for i in 0..n{ r[i]=flip(1/2); }
+    s:=vector(m,0);
+    for i in 0..m{ s[i]=uniform(2,4); }
+    return (r,s); // expected: (∏(i<n). (1/2·δ(0)[r[i]]+1/2·δ(1)[r[i]]))·(∏(i<m). ([2≤s[i]∧s[i]≤4]·1/2·λ[s[i]]))
+}
+// qsym expectation: ([1/2 for i in 0..n],[3 for i in 0..m])

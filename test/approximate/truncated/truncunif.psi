@@ -1,5 +1,3 @@
-//skipped
-
 def df() {
     return uniform(-0.5,0.5);
 }
@@ -18,3 +16,6 @@ def main(){
     
     return v;
 }
+
+// qsym expectation: 0
+// qsym raw-error: 2997001/1000000000

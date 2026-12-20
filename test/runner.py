@@ -275,7 +275,16 @@ return x; // expected: different legacy spelling
     guard = "[n=0∨(0≤p∧p≤1)]·"
     atom = "5·3^n+4·radix(3,n,k)"
     mean = "if n=0∨(0≤p∧p≤1) then p·n else ⊥"
+    row = "(∏(i<n). ((1-1/2^(i+1))·δ(0)[r[i]]+1/2^(i+1)·δ(1)[r[i]]))"
+    second = "(∏(i<m). ([0≤s[i]∧s[i]≤1]·λ[s[i]]))"
+    scalar = "([-1/2≤p∧p≤3/2]·1/2·λ[p])"
+    deterministic = "(δ([(j+2) for j in 0..n])[t])"
     closed = [
+        ("expected", f"{row}·{scalar}"),
+        ("expected", f"{scalar}·{row}"),
+        ("expected", f"{row}·{second}·{scalar}"),
+        ("expected", f"{second}·{deterministic}"),
+        ("expected", f"{row}·(∏(j<n). (δ(1)[s[j]]))"),
         ("expected", "∑(i:ℕ). (1/4)^(3/2)·(3/4)^i·(∏(j<i). (3/2+j)/(1+j))·δ(i)[r]"),
         ("expected", "∑(k:ℕ). (∏(j<k). (j+2)/(j+1))·(1/2)^k·δ(1+2·k)[r]"),
         ("expected", "(∏(i<2). (1/2·δ(0)+1/2·δ(1)))[x,y]"),
@@ -332,6 +341,23 @@ return x; // expected: different legacy spelling
         ("expected", "([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]"),
     ]
     rejected = [
+        ("expected", f"{row}·{row}"),
+        ("expected", f"{row}·{second[:-1]}"),
+        ("expected", f"{row[1:]}·{second}"),
+        ("expected", f"{row}·{scalar})"),
+        ("expected", f"{row}·{scalar}·"),
+        ("expected", f"{row}+{second}"),
+        ("expected", f"{row}·(mystery(n))"),
+        ("expected", f"{row}·(massD(d))·{second}"),
+        ("expected", f"{row}·(∏(j<i). (δ(0)[s[j]]))"),
+        ("expected", f"{row}·(∏(j<m). (f(j)·δ(0)[s[j]]))"),
+        ("expected", f"{row}·(∏(j<m). (δ(0)[s[i]]))"),
+        ("expected", f"{row}·([0≤p∧p≤1]·λ[q])"),
+        ("expected", f"{row}·([0≤p∧p≤1]·1/0·λ[p])"),
+        ("expected", f"{row}·(δ([f(j) for j in 0..n])[t])"),
+        ("expected", f"{row}·(δ([j for j in 0..j])[t])"),
+        ("qsym pmf", f"{row}·{second}"),
+        ("qsym expectation", f"{row}·{second}"),
         ("expected", f"1/0·δ(0)[x]+1/2·{ramp}·λ[x]"),
         ("expected", f"(1/2)^x·δ(0)[x]+{ramp}·λ[x]"),
         ("expected", f"(1/2)^k·δ(0)[x]+{ramp}·λ[x]"),

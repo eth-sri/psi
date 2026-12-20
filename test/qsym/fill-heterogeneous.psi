@@ -1,0 +1,7 @@
+def main(n:ℕ){
+    r:=vector(n,(2,true));
+    for i in 0..n{
+        r[i]=(3,false);
+    }
+    return r; // expected: δ([(3,0) for i in 0..n])[r]
+}

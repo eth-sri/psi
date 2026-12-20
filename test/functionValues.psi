@@ -1,5 +1,3 @@
-// skipped
-
 dat Dat{
     x: ℝ;
     def Dat(x){ this.x=x; }
@@ -11,5 +9,5 @@ dat Dat{
 def main(){
     d := Dat(4);
     y := d.query;
-    return y;
+    return y; // expected: δ(λ(pv7:Unit). δ(4:ℝ))[y]
 }

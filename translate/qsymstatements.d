@@ -785,9 +785,12 @@ mixin template QStatements(){
 		// Retain a growing row in the loop state. Substituting each
 		// continuation would duplicate the nested lookups at every step.
 		bool returnsVector=cast(ForExp)sourceLoop && carriesArray && cast(VectorTy)resultType;
+		import qsymshape : keepRowLoop;
+		bool rowKernel=carriesVector && !insideLoopStep && !sourceStage && !countVisits &&
+			!boundedRecordTraversal(body) && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType);
+		if(rowKernel) keptRowLoop=true;
 		if(start && !insideLoopStep && !sourceStage && !countVisits && !carriesVector && !returnsVector && !boundedRecordTraversal(body)){
 			auto trips=shortLoopCount(sourceLoop,outer);
-			import qsymshape : keepRowLoop;
 			if(trips>=2 && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType))
 				keptRowLoop=true;
 			else if(trips>=0){
@@ -830,7 +833,7 @@ mixin template QStatements(){
 		}else bodyTerm=test(current,ix,&again,&finish);
 		auto distType=kernelType(typeName(resultType,outer));
 		if(target.loop is sourceLoop) fuel=target.ordinal~"+1";
-		if(fuel && (countVisits || boundedRecordTraversal(body) || (carriesVector && !sourceStage))){
+		if(fuel && (countVisits || boundedRecordTraversal(body) || (carriesVector && !sourceStage && !rowKernel))){
 			auto fnType="("~stateType~"→"~distType~")";
 			return stagedCall(rec,"λ("~state~":"~stateType~")."~bodyTerm,fnType,
 				typeName(resultType,outer),stateType,fuel,pack(initial));

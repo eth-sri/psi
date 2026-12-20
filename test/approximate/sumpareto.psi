@@ -1,5 +1,3 @@
-//skipped
-
 def main() {
     s:=0;
     for i in [0..2) {
@@ -8,3 +6,5 @@ def main() {
     } // mathematica couldn't solve this integral even after 5 days. 
     return s;
 }
+
+// qsym expectation: 2322/161

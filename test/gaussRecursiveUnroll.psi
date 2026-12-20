@@ -1,5 +1,3 @@
-// skipped
-
 def base[a,b](x:a):b{
 	assert(false);
 }
@@ -14,3 +12,6 @@ def main(){
 	f := f_step(f_step(base[𝟙,ℝ]));
 	return 3/4*Expectation(f()>5);
 }
+
+// qsym expectation: 3/4·erfc(1/4·sqrt(2))
+// qsym raw-error: 1/4

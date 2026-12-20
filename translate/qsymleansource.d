@@ -4,7 +4,7 @@ module qsymleansource;
 
 import ast.declaration, ast.expression, ast.type;
 import ast.semantic_ : BuiltIn, isBuiltIn, isBuiltInCall, isPreludeCall, isOpAssignExp, typeForDecl;
-import qsymshape : rowProducer, groupedRow, compactRow, keepRowLoop, loopUnrollThreshold;
+import qsymshape : rowProducer, groupedRow, compactRow, keepRowLoop, loopUnrollThreshold, VectorFill, vectorFill;
 import std.array : join, replace;
 import std.conv : text;
 import std.exception : enforce;
@@ -18,13 +18,15 @@ struct Source {
     string[] rankProofs;
     bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
+    bool locations, retry;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
     auto p = new SourceWriter;
     p.preferRowLoops = preferRowLoops;
     p.checked = checked;
-    auto output = groupedRow(fd) ? arrayTy((cast(VectorTy)fd.ret).next) : fd.ret;
+    if(preferRowLoops) p.fill=vectorFill(fd);
+    auto output = p.fill.output ? p.fill.output : groupedRow(fd) ? arrayTy((cast(VectorTy)fd.ret).next) : fd.ret;
     auto body = p.functionBody(fd,null,false,null,null,output);
     auto ty = p.carrier(output);
     auto value = checked ? "Checked " : "Program ";
@@ -74,7 +76,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -90,7 +92,7 @@ private final class SourceWriter {
     import qsymleanrecords : LeanRecords;
     mixin LeanRecords!();
 
-    bool checked, continuous, recursive, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
+    bool checked, continuous, recursive, retry, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
     bool slices;
     string[] helpers;
@@ -448,7 +450,32 @@ private final class SourceWriter {
         }
     }
 
+    // The two fields of array[α](length, initial) share a vector when
+    // α is ℕ, but use a pair otherwise. Keep the primitive curried until
+    // the call has selected the concrete argument layout.
+    bool[Declaration] arrayFamilies;
+    bool arrayFamily(Expression e) {
+        import ast.semantic_ : isPreludeSymbol;
+        auto id=cast(Identifier)forwarded(e);
+        return id && (isPreludeSymbol(id)=="array" || id.meaning in arrayFamilies);
+    }
+
+    string arrayClosure(CallExp inst, Locals env) {
+        if(!checked || !inst.isSquare || !arrayFamily(inst.e)) return null;
+        auto params=cast(FunTy)inst.type;
+        if(!params || !cast(ArrayTy)params.cod) return null;
+        auto fields=params.dom.isTupleTy;
+        if(!fields || fields.length!=2) throw unsupported(inst);
+        unions=true;
+        auto op="checkedArray";
+        if(auto id=cast(Identifier)forwarded(inst.e))
+            if(auto bound=lookup(id.meaning,env)) op=bound ~ " " ~ carrier(fields[1]);
+        return "fun (pair : " ~ carrier(params.dom) ~ ") => " ~ op ~ " " ~
+            paren(projection(fields,"some pair",0)) ~ " " ~ paren(projection(fields,"some pair",1));
+    }
+
     string functionValue(Expression e, Locals env) {
+        if(auto inst=cast(CallExp)e) if(auto body=arrayClosure(inst,env)) return body;
         FunctionDef fd;
         string body;
         if(auto lambda=cast(LambdaExp)e) {
@@ -869,6 +896,7 @@ private final class SourceWriter {
                 // projection as named functions, including prelude values.
                 auto family="fun" ~ typeParameter("α") ~ " => ";
                 auto op=isPreludeSymbol(id);
+                if(op=="array") { unions=true; return "fun (α : Type) [choice : RowChoice α] => @checkedArray α choice"; }
                 if(op=="infer") return family ~ "inferFunction α";
                 if(op=="sample") return family ~ "fun (d : Law α) => sampleLaw (some d)";
                 if(op=="errorPr") return family ~ "fun (d : Law α) => ok (errorPr (some d))";
@@ -1451,8 +1479,11 @@ private final class SourceWriter {
         }
         if(auto u=cast(UnionTy)resultType) if(!cast(UnionTy)e.type)
             return packedArgument(e,u,env,resultType,(v)=>point(v));
-        if(auto a=cast(ArrayTy)resultType) if(cast(VectorTy)e.type)
+        if(auto a=cast(ArrayTy)resultType) if(cast(VectorTy)e.type) {
+            if(auto id=cast(Identifier)e) if(storage(id.meaning)==Storage.compactVector)
+                return point(widenValue(atomic(e,env),shape(e.type,id.meaning),resultType));
             if(auto row=rowValue(e,a.next,env,resultType,(v)=>point(v))) return row;
+        }
         if(rowElement(resultType) && e.type.isTupleTy) {
             if(auto comp=cast(VectorForExp)e) if(compactRow(comp)) return comprehension(comp,env,resultType);
             if(auto call=readProducer(e,env,resultType,&point,resultType)) return call;
@@ -1603,6 +1634,9 @@ private final class SourceWriter {
                         paren(projection(fields,"some pair",0)) ~ " " ~ paren(projection(fields,"some pair",1)));
                 }
             if(auto term=curriedRowCall(c,env,resultType)) return term;
+            if(auto inst=cast(CallExp)c.e) if(auto array=arrayClosure(inst,env))
+                return argument(c.arg,(cast(FunTy)inst.type).dom,env,resultType,(args)=>
+                    "assign " ~ paren(args) ~ " " ~ paren(array));
             if(auto term=typeApplication(c,env,resultType)) return term;
             if(auto term=indexedApplication(c,env,resultType)) return term;
             if(auto term=dependentTupleCall(c,env,resultType,strictLet)) return term;
@@ -1807,10 +1841,86 @@ private final class SourceWriter {
         return sequence(program(rhs,env,rhs.type,true),name,rest,answer);
     }
 
+    // Nested array and record writes select a single root and evaluate
+    // each subscript in order. The pending update is pure until the
+    // reconstructed root is bound. A simultaneous pattern may already
+    // have installed a newer version of the same root.
+    bool locations;
+    alias Cell=string delegate(string,Expression,Then);
+    string locate(Expression address, AAssignExp.Replacement[] changes, Locals env,
+                  Expression answer, Finish next, Cell use) {
+        visit();
+        if(auto a=cast(TypeAnnotationExp)address)
+            return locate(a.e,changes,env,answer,next,use);
+        if(auto id=cast(Identifier)address) {
+            auto dest=id.meaning;
+            foreach(change;changes)
+                if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
+            if(openedArray(id.meaning)) openedArrays[dest]=storage(id.meaning);
+            auto latest=dest in env;
+            auto old=latest?*latest:lookup(id.meaning,env);
+            auto ty=shape(typeForDecl(dest),dest);
+            if(!old || !latest && !isEqual(shape(id.type,id.meaning),ty,null))
+                throw unsupported(id);
+            return use("some " ~ old,ty,(v){
+                auto name=local(id.name,text("updated",++serial));
+                auto inner=env.dup;
+                inner[dest]=name;
+                if(updating(current) && isReceiver(id,current.context)) inner[current.context]=name;
+                return "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ next(inner);
+            });
+        }
+        string slot(ITupleTy fields,string xs,size_t position,Then store) {
+            return use(projection(fields,xs,position),fields[position],(v){
+                string[] values;
+                foreach(i;0..fields.length) {
+                    visit();
+                    values~=i==position?v:projection(fields,xs,i);
+                }
+                return store(product(fields,values));
+            });
+        }
+        if(auto f=cast(FieldExp)address) {
+            if(!recordOf(f.e.type)) throw unsupported(f);
+            return locate(f.e,changes,env,answer,next,(xs,ty,store)=>
+                slot(recordShape(ty).isTupleTy,xs,fieldNumber(f),store));
+        }
+        auto idx=cast(IndexExp)address;
+        if(!idx || hasReceiverCall(idx.a)) throw unsupported(address);
+        return locate(idx.e,changes,env,answer,next,(xs,ty,store){
+            auto fields=ty.isTupleTy;
+            auto position=fieldIndex(idx);
+            if(fields && position!=size_t.max) return slot(fields,xs,position,store);
+            auto vec=cast(VectorTy)ty;
+            auto elem=fields && vec ? vec.next : rowElement(ty);
+            if(!checked || !elem) throw unsupported(idx);
+            locations=unions=true;
+            auto signed=idx.a.type is ℤt();
+            auto op=(fields?"locateVector":"locateRow") ~ (signed?"Z ":" ");
+            return read(idx.a,env,answer,(i){
+                auto index=castValue(i,idx.a.type,signed?ℤt():ℕt());
+                auto cell=fresh(), put=fresh();
+                return op ~ paren(xs) ~ " " ~ paren(index) ~ " fun " ~ cell ~ " " ~ put ~ " =>\n" ~
+                    use(cell,elem,(v)=>store(put ~ " " ~ paren(v)));
+            });
+        });
+    }
+
+    string nestedWrite(Expression target, AAssignExp.Replacement[] changes, Locals env,
+                       Expression answer, Finish next, string value, Expression rhs, ABinaryExp op=null) {
+        return locate(target,changes,env,answer,next,(cell,ty,store){
+            if(!op) return store(widenValue(value,rhs,ty));
+            auto item=fresh();
+            return read(op.e2,env,answer,(v)=>
+                "assign " ~ paren(binary(op,cell,v)) ~ " fun " ~ item ~ " =>\n" ~
+                store(widenValue("some " ~ item,op.type,ty)));
+        });
+    }
+
     string writeIndex(IndexExp index, AAssignExp.Replacement[] changes, Locals env, Expression resultType,
                       Finish next, string replacement, Expression rhs, ABinaryExp operation=null) {
         auto id=cast(Identifier)index.e;
-        if(!id) throw unsupported(index);
+        if(!id) return nestedWrite(index,changes,env,resultType,next,replacement,rhs,operation);
         auto dest=id.meaning;
         foreach(change;changes)
             if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
@@ -2228,6 +2338,8 @@ private final class SourceWriter {
                 if(isOpAssignExp(a)) {
                     auto op=cast(ABinaryExp)assignmentValue(a);
                     if(!cast(AddExp)op && !cast(MulExp)op && !cast(SubExp)op) throw unsupported(a);
+                    if(!cast(Identifier)(cast(FieldExp)target).e)
+                        return nestedWrite(target,a.replacements,env,resultType,&next,null,null,op);
                     auto old=memberValue(cast(FieldExp)target,env);
                     if(!old) throw unsupported(target);
                     auto item=fresh();
@@ -2258,6 +2370,11 @@ private final class SourceWriter {
             // This includes the bound captured at the start of a for-in.
             if(auto id=cast(Identifier)rhs) if(auto width=id.meaning in dimensions)
                 dimensions[d]=*width;
+            if(fill.stores(rhs)) {
+                openedArrays[d]=Storage.compactVector;
+                return rowConstructor(rhs,(cast(VectorTy)rhs.type).next,env,resultType,(v)=>
+                    "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ next(inner));
+            }
             if(compactRow(rhs)) {
                 openedArrays[d]=Storage.compactVector;
                 if(auto comp=cast(VectorForExp)rhs) return comprehension(comp,env,resultType,name,next(inner));
@@ -2293,9 +2410,11 @@ private final class SourceWriter {
                         "assign " ~ paren(length) ~ " fun " ~ n ~ " =>\n" ~ rest);
                 }
             }
-            if(auto arrow=cast(FunTy)rhs.type) if(arrow.isSquare)
+            if(auto arrow=cast(FunTy)rhs.type) if(arrow.isSquare) {
+                if(checked && arrayFamily(rhs)) arrayFamilies[d]=true;
                 if(auto call=cast(CallExp)rhs)
                     if(auto term=curriedRowCall(call,env,resultType,d,inner,&next)) return term;
+            }
             auto rest=next(inner);
             if(auto arrow=cast(FunTy)rhs.type) if(arrow.isSquare)
                 return bindTypeFunction(rhs,env,resultType,name,rest);
@@ -2356,15 +2475,18 @@ private final class SourceWriter {
     // Only updated locals travel around the back edge. Values read from the
     // enclosing scope remain captures, so repeated reads share a single draw.
     bool insideStep, preferRowLoops;
+    VectorFill fill;
     bool[Declaration] rowIndices;
     Declaration[Declaration] rowBounds;
     string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
-                     Expression condition,string count,Declaration index=null,string rowRange=null,string runtimeCount=null) {
+                     Expression condition,string count,Declaration index=null,string rowRange=null,string runtimeCount=null,
+                     bool rowKernel=false) {
         if(!block.blscope_) throw unsupported(block);
         recursive=true;
         string prefix;
         auto before=loopEntry(block,env,prefix), after=before.dup;
         Declaration[] exits, entries;
+        Declaration[Declaration] guardExit;
         Expression[] types;
         string[] names, initial;
         bool staged;
@@ -2373,14 +2495,21 @@ private final class SourceWriter {
                 if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) {
                     auto ty=typeForDecl(d);
                     auto from=shape(typeForDecl(d.splitFrom),d.splitFrom);
+                    if(rowKernel && storage(d.splitFrom)==Storage.compactVector) {
+                        ty=shape(ty,d);
+                        openedArrays[outgoing.mergedInto]=Storage.compactVector;
+                    }
                     auto source=cast(VectorTy)from;
                     // An opened array has a vector type but still travels
                     // through an ordinary range as its original array.
-                    if(index && rowRange && (source && !source.isTupleTy || storage(d.splitFrom)==Storage.compactVector))
+                    if(index && rowRange && !rowKernel && (source && !source.isTupleTy || storage(d.splitFrom)==Storage.compactVector))
                         staged=true;
-                    auto name=local(d.getName);
+                    // A packed result can keep its length witness from the
+                    // entry row. Do not shadow it when unpacking loop state.
+                    auto name=cast(UnionTy)resultType ? bindingName(d.getName,env) : local(d.getName);
                     before[d.splitFrom]=before[d]=name;
                     after[outgoing.mergedInto]=name;
+                    guardExit[d]=outgoing.mergedInto;
                     entries~=d.splitFrom;
                     exits~=outgoing;
                     types~=ty;
@@ -2391,9 +2520,11 @@ private final class SourceWriter {
         // A receiver can be mutated even when it is not split by the
         // checker. In that case the same declaration labels both edges.
         import std.algorithm : canFind;
-        foreach(d;receiverRoots(block,env,updating(current) ? current : null)) if(!entries.canFind(d)) {
+        auto method=updating(current) ? current : null;
+        foreach(d;receiverRoots(block,env,method) ~ receiverRoots(condition,env,method)) if(!entries.canFind(d)) {
             auto name=local(d.getName);
             before[d]=after[d]=name;
+            guardExit[d]=d;
             entries~=d;
             exits~=d;
             names~=name;
@@ -2434,23 +2565,40 @@ private final class SourceWriter {
         bool project=(staged || indexed) && isNumericTy(typeForDecl(index))==NumericType.ℕt;
         if(project) rowIndices[index]=false;
         scope(exit) if(project) rowIndices.remove(index);
-        auto outer=insideStep;
-        insideStep=true;
-        auto body=statements(block.s,before,resultType,(Locals live){
+        string resumeWith(Locals live) {
             string[] values;
             if(nested) values~="Functions.subN.apply (some " ~ remaining ~ ") (some 1)";
             foreach(i,d;exits) {
                 auto v=lookup(d,live);
                 if(!v) throw unsupported(block);
-                values~=widenValue("some " ~ v,typeForDecl(d),types[i+nested]);
+                auto from=typeForDecl(d);
+                if(rowKernel && storage(d)==Storage.compactVector) from=shape(from,d);
+                values~=widenValue("some " ~ v,from,types[i+nested]);
             }
             if(indexed && !names.length) return "again";
             if(nested) return "assign " ~ paren(pack(values)) ~ " " ~ resume;
             if(single && isEqual(typeForDecl(exits[0]),types[0],null))
                 return "again " ~ lookup(exits[0],live);
             return "assign " ~ paren(pack(values)) ~ " again";
-        });
-        insideStep=outer;
+        }
+        string runBody(Locals entry) {
+            auto outer=insideStep;
+            insideStep=true;
+            scope(exit) insideStep=outer;
+            return statements(block.s,entry,resultType,&resumeWith);
+        }
+        if(condition && hasReceiverCall(condition)) {
+            // The last (false) test also executes. Thread the receiver
+            // state into the chosen continuation before resuming the loop.
+            auto test=effect(condition,before,resultType,(v,live){
+                auto done=after.dup;
+                foreach(d,outgoing;guardExit) done[outgoing]=lookup(d,live);
+                return branch(v,runBody(live),next(done));
+            });
+            return prefix ~ "assign " ~ paren(pack(initial)) ~ " <|\nrecursiveAt fun again " ~ param ~
+                " =>\n  " ~ indent(unpack ~ test);
+        }
+        auto body=runBody(before);
         if(nested) {
             auto step=branch("Value.not (nonzeroZ (toInt (some " ~ remaining ~ ")))",next(after),body);
             return prefix ~ "assign " ~ paren(pack(initial)) ~ " <|\nrecursiveAt fun " ~ resume ~ " " ~ param ~
@@ -2550,6 +2698,7 @@ private final class SourceWriter {
         auto bounds=interval(r,&bound);
         auto index=rangeIndex(typeForDecl(f.loopVar));
         auto halfOpen=!r.step && !r.leftExclusive && r.rightExclusive;
+        bool rowKernel=preferRowLoops && !insideStep && keepRowLoop(f,resultType);
         // Long half-open literal ranges, like ranges with a runtime
         // endpoint, use a recursive counter and packed loop state.
         if(!runtime && halfOpen) {
@@ -2562,7 +2711,7 @@ private final class SourceWriter {
                 return e.asIntegerConstant(true);
             }
             auto lo=width(r.left),hi=width(r.right);
-            if(lo && hi && hi.get()-lo.get()>loopUnrollThreshold || preferRowLoops && keepRowLoop(f,resultType))
+            if(lo && hi && hi.get()-lo.get()>loopUnrollThreshold || rowKernel)
                 runtime=true;
         }
         if(runtime && !halfOpen) throw unsupported(f);
@@ -2576,7 +2725,7 @@ private final class SourceWriter {
         // Evaluate computed endpoints once, in order, before the loop.
         return read(r.left,env,resultType,(lo)=>read(r.right,env,resultType,(hi)=>
             iteration(f.bdy,env,resultType,next,null,count,f.loopVar,
-                paren(castValue(lo,r.left.type,ℤt())) ~ " " ~ paren(castValue(hi,r.right.type,ℤt())))));
+                paren(castValue(lo,r.left.type,ℤt())) ~ " " ~ paren(castValue(hi,r.right.type,ℤt())),null,rowKernel)));
     }
 
     string loop(WhileExp w,Locals env,Expression resultType,Finish next) {
@@ -2609,6 +2758,8 @@ private final class SourceWriter {
         if(auto l=cast(LetExp)e) if(auto src=l.isForward(true))
             return argument(src,wanted,env,answer,next);
         if(auto element=rowElement(wanted)) {
+            if(auto id=cast(Identifier)e) if(storage(id.meaning)==Storage.compactVector)
+                return next(widenValue(atomic(e,env),shape(e.type,id.meaning),wanted));
             if(auto call=readProducer(e,env,answer,next,wanted)) return call;
             // Pass the collected row to the callee in the collector's
             // continuation, as for a local row binding.
@@ -2862,6 +3013,14 @@ private final class SourceWriter {
             if(fd.isConstructor) return point(initialized(env));
             if(fd.ret is unit) return updating(fd) ? updatedAnswer("some ()",env) : point("some ()");
             throw unsupported(fd);
+        }
+        import qsymretry : retryTrial;
+        auto trial=retryTrial(fd);
+        if(trial.probability) {
+            retry=recursive=true;
+            auto stop=queryScope(trial.again?seq[1..$]:trial.stop.s,initial,fd.ret,&finish);
+            body=(checked?"retryChecked ":"retryThen ") ~ constant(trial.probability) ~
+                 (trial.again?" true (":" false (") ~ stop ~ ")";
         }
         if(!body) body=queryScope(seq,initial,updating(fd) ? methodResultType(fd) : (output?output:fd.ret),&finish);
         bool rec=callsSelf.get(fd,false);

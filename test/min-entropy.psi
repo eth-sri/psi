@@ -1,5 +1,3 @@
-// skipped
-
 def max_probability(d: Distribution[ℝ]){
 	return expectation(infer((){
 		q := uniform(0,2);
@@ -20,8 +18,10 @@ def min_entropy(d: Distribution[ℝ]){
 
 def main(){
 	//return max_probability(infer(()=>flip(1/3)));
-	return max_probability(infer(()=>uniformInt(1,5)+uniformInt(1,3)));
+	return max_probability(infer(()=>uniformInt(1,5)+uniformInt(1,3))); // expected: δ(1/5)[r]
 }
 
 
 def then_[a,b](f: a→ b)(d: Distribution[a])=>infer(()=>f(sample(d)));
+
+// qsym expectation: 1/5

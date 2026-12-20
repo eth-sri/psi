@@ -1,5 +1,3 @@
-// skipped
-
 def log₂(x)=>log(x)/log(2);
 
 
@@ -37,5 +35,7 @@ def P(x) {
 
 def main(){
 	joint := infer((){ x := uniformInt(0,3); return (x,P(x));});
-	return cond_entropy(joint);
+	return cond_entropy(joint); // expected: δ(1)[r]
 }
+
+// qsym expectation: 1

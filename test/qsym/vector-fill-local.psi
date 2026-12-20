@@ -1,0 +1,10 @@
+// The length is local to main. The result still keeps its lookup and width.
+def main(){
+    n := 1000;
+    bits := vector(n,1);
+    for i in 0..n{
+        bits[i] = flip(2/5);
+    }
+    return bits; // expected: ∏(i<1000). (3/5·δ(0)[bits[i]]+2/5·δ(1)[bits[i]])
+}
+// qsym expectation: [2/5 for i in 0..1000]

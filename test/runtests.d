@@ -415,10 +415,66 @@ bool atomProduct(string output, bool pmf) {
 	return tuple ? !rest.matchFirst(regex(`^\)\)\[` ~ axes ~ `\]$`)).empty : rest == ")";
 }
 
+// A joint law wraps each independent factor in its own parentheses.
+// Split only at the outer boundary. Coefficients and exponents may
+// themselves contain products of parenthesized scalar expressions.
+private bool jointProduct(string output) {
+	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
+	enum positive = `[1-9][0-9]*(?:/[1-9][0-9]*)?`;
+	enum number = `(?:0|-?` ~ positive ~ `)`;
+	auto interval = regex(`^\[` ~ number ~ `≤(` ~ name ~ `)∧(` ~ name ~ `)≤` ~ number ~
+		`\]·(?:` ~ positive ~ `·)?λ\[(` ~ name ~ `)\]$`);
+	auto point = regex(`^δ\(\[([^\[\]]+) for (` ~ name ~ `) in 0\.\.([^\[\]]+)\]\)\[(` ~ name ~ `)\]$`);
+	auto coordinate = regex(`\[(` ~ name ~ `)\[(` ~ name ~ `)\]\]\)$`);
+	bool[string] axes, indices;
+	foreach (m; output.matchAll(regex(`∏\((` ~ name ~ `)<`))) indices[m[1]] = true;
+	foreach (m; output.matchAll(regex(` for (` ~ name ~ `) in 0\.\.`))) indices[m[1]] = true;
+	while (output.length) {
+		if (output[0] != '(') return false;
+		size_t end = 1, depth = 1;
+		while (end < output.length && depth) {
+			auto c = output[end++];
+			if (c == '(') ++depth;
+			else if (c == ')') --depth;
+		}
+		if (depth) return false;
+		auto factor = output[1 .. end-1];
+		output = output[end..$];
+		if (output.length) {
+			if (!output.startsWith("·(")) return false;
+			output = output["·".length..$];
+		}
+		string axis, index;
+		if (factor.startsWith("∏(")) {
+			auto x = factor.matchFirst(coordinate);
+			if (x.empty || !atomProduct(factor,false)) return false;
+			axis = x[1];
+			index = x[2];
+		} else if (factor.startsWith("δ(")) {
+			auto x = factor.matchFirst(point);
+			if (x.empty || x[2] == x[4] || !scalarExpression(x[1]) || !scalarExpression(x[3],x[2])) return false;
+			axis = x[4];
+			index = x[2];
+		} else {
+			auto x = factor.matchFirst(interval);
+			if (x.empty || x[1] != x[2] || x[1] != x[3]) return false;
+			axis = x[1];
+		}
+		if (axis in axes) return false;
+		axes[axis] = true;
+		// Each index is local to its factor, even if siblings reuse it.
+		foreach (id; factor.matchAll(regex(name)))
+			if (id.hit in indices && id.hit != index && id.hit != axis) return false;
+	}
+	return axes.length >= 2;
+}
+
 bool residual(string output, string view) {
 	output = output.strip;
 	auto product = output.indexOf("∏");
-	if (product >= 0 && (view == "expected" || view == "qsym pmf") &&
+	if (product >= 0 && view == "expected" && output.startsWith("(") && jointProduct(output))
+		output = output.replace("∏","");
+	else if (product >= 0 && (view == "expected" || view == "qsym pmf") &&
 		atomProduct(output,view == "qsym pmf"))
 		output = output[0 .. product] ~ output[product + "∏".length .. $];
 	auto sum = output.indexOf("∑");

@@ -1,0 +1,11 @@
+def main(n:ℕ){
+    r := vector(n,0);
+    k := 1;
+    for i in 0..n{
+        k ·= 2;
+        r[i] = flip(1/k);
+    }
+    return r; // expected: ∏(i<n). ((1-1/2^(i+1))·δ(0)[r[i]]+1/2^(i+1)·δ(1)[r[i]])
+}
+// qsym pmf: [r.length=n]·∏(i<n). ((1-1/2^(i+1))·[r[i]=0]+1/2^(i+1)·[r[i]=1])
+// qsym expectation: [1/2^(i+1) for i in 0..n]

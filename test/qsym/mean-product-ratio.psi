@@ -1,0 +1,2 @@
+def main(n:ℕ) ⇒ [flip(i/n) for i in 0..n];
+// qsym expectation: [i/n for i in 0..n]

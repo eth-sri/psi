@@ -1,5 +1,3 @@
-//skipped
-
 def df() {
     return pareto(3,1)-1;
 }
@@ -17,3 +15,6 @@ def main(){
     
     return v;
 }
+
+// qsym expectation: 3/8
+// qsym raw-error: 2997001/1000000000

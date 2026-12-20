@@ -1,0 +1,8 @@
+def main(n:ℕ){
+    r:=array(n,2);
+    for i in 0..n{
+        r[i]=uniform(2,4);
+    }
+    return r; // expected: ∏(i<n). ([2≤r[i]∧r[i]≤4]·1/2·λ[r[i]])
+}
+// qsym expectation: [3 for i in 0..n]

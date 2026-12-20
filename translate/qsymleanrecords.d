@@ -86,7 +86,8 @@ mixin template LeanRecords() {
             return "assign " ~ paren(widenValue(value,ty,member.vtype)) ~ " fun " ~ name ~ " =>\n" ~ next(env);
         }
         auto id=cast(Identifier)f.e;
-        if(!id || !recordOf(id.type)) throw unsupported(f);
+        if(!id) return nestedWrite(f,changes,env,answer,next,value,ty);
+        if(!recordOf(id.type)) throw unsupported(f);
         auto dest=id.meaning;
         foreach(change;changes) if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
         auto old=dest in env ? env[dest] : lookup(id.meaning,env);
@@ -191,10 +192,13 @@ mixin template LeanRecords() {
         auto pair=tupleTy([c.type.eval(),f.e.type.eval()]).isTupleTy;
         auto receiver=local("this",text("recv",++serial));
         auto body=memberFunction(method,f.e.type,env,receiver);
+        string apply(string self,string arg) {
+            return "assign " ~ paren(self) ~ " fun " ~ receiver ~ " =>\nassign " ~
+                paren(widenValue(arg,c.arg.type,argType)) ~ " " ~ body;
+        }
         string invoke(string self,string arg,Locals after,Identifier id) {
             auto result=fresh();
-            auto call="assign " ~ paren(self) ~ " fun " ~ receiver ~ " =>\nassign " ~
-                paren(widenValue(arg,c.arg.type,argType)) ~ " " ~ body;
+            auto call=apply(self,arg);
             auto value=projection(pair,"some " ~ result,0);
             if(!id) return sequence(call,result,next(value,after),answer);
             auto name=local(id.name,text("updated",++serial));
@@ -212,6 +216,26 @@ mixin template LeanRecords() {
             }
             if(auto id=cast(Identifier)address)
                 return effect(c.arg,entry,answer,(arg,after)=>invoke(atomic(id,after),arg,after,id));
+            if(rootOfAddress(address)) {
+                // Select the receiver before the call's argument. A further
+                // mutation in that argument would require re-reading the
+                // selected location in the new state.
+                if(hasReceiverCall(c.arg)) throw unsupported(c);
+                auto result=fresh();
+                auto value=projection(pair,"some " ~ result,0);
+                return locate(address,null,entry,answer,(after)=>next(value,after),
+                    (self,ty,store)=>read(c.arg,entry,answer,(arg){
+                        // The selected receiver can still be partial. Bind
+                        // it together with its argument at the method's
+                        // ordinary product domain, before entering the body.
+                        auto input=tupleTy([argType.eval(),ty.eval()]);
+                        auto args=product(input.isTupleTy,[widenValue(arg,c.arg.type,argType),self]);
+                        auto pack=fresh(), actual=fresh();
+                        auto call="assign " ~ paren(args) ~ " fun " ~ pack ~ " =>\n" ~
+                            unpackFields(input,pack,[actual,receiver]) ~ "assign (some " ~ actual ~ ") " ~ body;
+                        return sequence(call,result,store(projection(pair,"some " ~ result,1)),answer);
+                    }));
+            }
             // A call result is a temporary. Its modified value is local.
             if(!cast(CallExp)address) throw unsupported(address);
             return effect(address,entry,answer,(tmp,inner)=>
@@ -237,6 +261,8 @@ mixin template LeanRecords() {
         else if(auto v=cast(VectorExp)e) args=v.e;
         else if(auto u=cast(AUnaryExp)e) args=[u.e];
         else if(auto a=cast(TypeAnnotationExp)e) args=[a.e];
+        else if(auto f=cast(FieldExp)e) args=[f.e];
+        else if(auto i=cast(IndexExp)e) args=[i.e,i.a];
         else throw unsupported(e);
         string bind(size_t i,Locals inner) {
             if(i==args.length) return read(e,inner,answer,(v)=>next(v,inner));

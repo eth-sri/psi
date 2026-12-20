@@ -1,0 +1,7 @@
+def main(n:ℕ){
+    r:=array(n,(2,3));
+    for i in 0..n{
+        r[i]=(3,4);
+    }
+    return r; // expected: δ([(3,4) for i in 0..n])[r]
+}

@@ -1,0 +1,8 @@
+def main(n:ℕ){
+    r:=vector(n,1);
+    for i in 0..n{
+        r[i]=0;
+    }
+    return r; // expected: δ([0 for i in 0..n])[r]
+}
+// qsym expectation: [0 for i in 0..n]

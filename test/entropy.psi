@@ -1,4 +1,3 @@
-// skipped
 // TODO: make all queries fast
 def log₂(x)=>log(x)/log(2);
 
@@ -45,7 +44,7 @@ def isPrime(x:ℝ){
 }
 
 def main(){
-	return entropy(infer(()=>flip(1/2)+flip(1/2)+flip(1/2)));
+	return entropy(infer(()=>flip(1/2)+flip(1/2)+flip(1/2))); // expected: δ(3-log(2)⁻¹·(3/4)·log(3))[r]
 	//p := uniform(0,1);
 	//return Expectation(entropy(infer(()=>flip(p))));
 	//return entropy(infer(()=>uniformInt(0,3)*uniformInt(0,2)));
@@ -55,4 +54,4 @@ def main(){
 	//return isPrime(2);
 }
 
-
+// qsym expectation: 3-log(2)⁻¹·(3/4)·log(3)

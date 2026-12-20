@@ -38,6 +38,13 @@ mixin template LeanObservations() {
                 return realCoordinate(a.e,env,maps);
         if(auto u=cast(UMinusExp)e) if(hasParameter(u.e))
             return "negR " ~ paren(realCoordinate(u.e,env,maps));
+        if(auto t=cast(IteExp)e) {
+            if(!t.then || !t.othw || t.then.s.length!=1 || t.othw.s.length!=1) throw unsupported(e);
+            auto test=coordinateTest(t.cond,env,maps);
+            auto a=realCoordinate(t.then.s[0],env,maps), b=realCoordinate(t.othw.s[0],env,maps);
+            return "addR (Value.mask " ~ paren(test) ~ " " ~ paren(a) ~
+                ") (Value.mask (Value.not " ~ paren(test) ~ ") " ~ paren(b) ~ ")";
+        }
         if(auto b=cast(ABinaryExp)e) {
             auto op=cast(AddExp)b?"addR":cast(SubExp)b?"subR":cast(MulExp)b?"mulR":null;
             if(cast(DivExp)b && hasParameter(b.e1) && !hasParameter(b.e2)) op="divR";
@@ -193,7 +200,9 @@ mixin template LeanObservations() {
             after[step.dest]=dest;
             resume~="assign " ~ paren(maps[step.dest]) ~ " fun " ~ dest ~ " =>\n";
         }
-        auto graph="fun " ~ x ~ " => " ~ realCoordinate(g.operand,input,maps);
+        auto value=realCoordinate(g.operand,input,maps);
+        if(g.joint) value="subR " ~ paren(value) ~ " " ~ paren(realCoordinate(g.target,input,maps));
+        auto graph="fun " ~ x ~ " => " ~ value;
         string y;
         if(g.named.name) {
             y=bindingName(g.named.name.name,after);
@@ -205,13 +214,55 @@ mixin template LeanObservations() {
             auto op=!checked && resultType is ℝ()?"sampleReal":"sample";
             return op ~ " " ~ paren(fibre) ~ " fun " ~ x ~ " =>\n" ~ rest;
         }
+        if(g.joint) return prefix ~ apply("some ((0 : ℤ) : ℝ)");
         if(!y && !graphTargetExpression(g.target)) return prefix ~ apply(realCoordinate(g.target,env));
         if(!y) y=fresh();
         auto other=program(g.target,env,g.target.type);
         auto use=apply(widenValue("some " ~ y,g.target.type,ℝ()));
-        if(!checked) return prefix ~ sequence(other,y,use,resultType);
+        if(!checked) {
+            // The graph target is always a bind, even for a pure
+            // expression whose program is an explicit point mass.
+            auto op=resultType is ℝ()?"sampleReal":"sample";
+            return prefix ~ op ~ " " ~ paren(other) ~ " fun " ~ y ~ " =>\n" ~ use;
+        }
         return prefix ~ "sampleTarget (sourceMass " ~ paren(source) ~ ") " ~ paren(other) ~
             " fun " ~ y ~ " =>\n" ~ use;
+    }
+
+    // Division may have a pole away from the source support. Extend the
+    // map there by a value distinct from the query, so no extra
+    // preimage can be introduced. A denominator from the incoming
+    // environment instead requires the ordinary division check.
+    private string observedRatio(DefineExp binding,Identifier lhs,DivExp ratio,Expression target,
+            Locals env,Expression resultType,Finish finish,Expression[] tail,Identifier named=null) {
+        auto source=continuousSource(binding.e2,env);
+        if(!source) throw unsupported(binding);
+        continuous=true;
+        auto x=local(lhs.name);
+        auto inner=env.dup;
+        inner[lhs.meaning]=x;
+        auto y=realCoordinate(target,env);
+        auto n=realCoordinate(ratio.e1,inner), d=realCoordinate(ratio.e2,inner);
+        auto direct="divR " ~ paren(n) ~ " " ~ paren(d);
+        auto test="nonzeroR " ~ paren(d);
+        bool varies;
+        foreach(v;ratio.e2.freeIdentifiers)
+            if(v.meaning && v.meaning.canonicalSource is lhs.meaning.canonicalSource) varies=true;
+        auto map=direct;
+        if(varies) map="addR (Value.mask " ~ paren(test) ~ " " ~ paren(direct) ~
+            ") (Value.mask (Value.not " ~ paren(test) ~ ") (addR " ~ paren(y) ~ " (some ((1 : ℤ) : ℝ))))";
+        string assign;
+        if(named) {
+            auto u=local(named.name);
+            inner[named.meaning]=u;
+            assign="assign " ~ paren(direct) ~ " fun " ~ u ~ " =>\n";
+        }
+        auto graph="fun " ~ x ~ " => " ~ map;
+        auto fibre="cobserveMap " ~ paren(source) ~ " " ~ paren(graph) ~ " " ~ paren(y);
+        auto op=!checked && resultType is ℝ()?"sampleReal":"sample";
+        auto body=op ~ " " ~ paren(fibre) ~ " fun " ~ x ~ " =>\n" ~
+            assign ~ statements(tail,inner,resultType,finish);
+        return varies?body:"check " ~ paren(test) ~ " <|\n" ~ body;
     }
 
     private string observedLocal(Expression[] seq,Locals env,Expression resultType,Finish finish) {
@@ -254,6 +305,12 @@ mixin template LeanObservations() {
             auto mapping=cast(DefineExp)first(seq[1]);
             auto named=mapping?cast(Identifier)mapping.e1:null;
             auto site=cast(CObserveExp)first(seq[2]);
+            if(named && named.type is ℝ() && site) if(auto e=cast(DivExp)observationOperand(mapping.e2))
+                if(hasParameter(e.e2)) foreach(reverse;[false,true]) {
+                    auto use=cast(Identifier)forwarded(reverse?site.val:site.var);
+                    if(!use || !uses(use,named)) continue;
+                    return observedRatio(binding,lhs,e,reverse?site.var:site.val,env,resultType,finish,seq[3..$],named);
+                }
             if(named && named.type is mapping.e2.type && site && !refers(mapping.e2) &&
                     !continuousSite(forwarded(mapping.e2))) foreach(reverse;[false,true]) {
                 auto u=cast(Identifier)forwarded(reverse?site.val:site.var);
@@ -269,6 +326,8 @@ mixin template LeanObservations() {
             target=o.var;
         }
         if(refers(target)) throw unsupported(o);
+        if(auto e=cast(DivExp)observationOperand(operand)) if(hasParameter(e.e2))
+            return observedRatio(binding,lhs,e,target,env,resultType,finish,seq[2..$]);
         if(cast(Identifier)forwarded(operand) && !continuousSite(forwarded(target)) &&
                 (cast(IndexExp)forwarded(target) || freshDraw(target)))
             return pair(target);

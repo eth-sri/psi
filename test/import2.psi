@@ -1,5 +1,4 @@
-// skipped
-
-def bar() ⇒ foo()+foo();
+def bar() ⇒ foo()+foo(); // expected: ([0≤r∧r≤2]·r+[1≤r∧r≤2]·(-2·(r-1)))·λ[r]
 import import1;
 
+// qsym expectation: 1

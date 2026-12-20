@@ -1,5 +1,3 @@
-// skipped
-
 def main() {
     p := gauss(0.5,1);
     observe(p >= 0 & p <= 1);
@@ -9,3 +7,5 @@ def main() {
     }
     return p;
 }
+
+// qsym expectation: (-2645/256·sqrt(2·π)·erf(-1/4·sqrt(2))+2645/256·sqrt(2·π)·erf(1/4·sqrt(2))-719/32·exp(-1/8))·((-909/128·sqrt(2·π)·erf(-1/4·sqrt(2))+909/128·sqrt(2·π)·erf(1/4·sqrt(2))-247/16·exp(-1/8))·sqrt(2·π)⁻¹)⁻¹·sqrt(2·π)⁻¹

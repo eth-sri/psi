@@ -30,7 +30,7 @@ mixin template QVectors() {
         auto call = cast(CallExp)e;
         auto vec = cast(VectorTy)e.type;
         if (!vec) return null;
-        if (tupleFields(vec,env)) {
+        if (!fill.stores(e) && tupleFields(vec,env)) {
             // A fixed result type at the call site does not change the
             // producer's row representation. Retain that representation
             // across local bindings, just as at a row argument boundary.

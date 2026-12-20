@@ -12,23 +12,134 @@ import ast.type : VectorTy;
 // and symbolic loops keep their counters in a recursive kernel.
 enum loopUnrollThreshold = 10;
 
-// A fold can enumerate every Boolean row before qsym sees the update.
+private Expression fillElement(Expression t) {
+    import ast.type : ArrayTy;
+    if(auto v=cast(VectorTy)t) return v.next;
+    if(auto a=cast(ArrayTy)t) return a.next;
+    return null;
+}
+
+// Results can contain several independent rows, or a row and a scalar.
+// Hidden length witnesses in an array result precede the user fields.
+private bool hasRow(Expression t) {
+    import ast.type : TupleTy, UnionTy;
+    while(auto u=cast(UnionTy)t) t=u.cod;
+    if(fillElement(t)) return true;
+    if(auto tuple=cast(TupleTy)t) foreach(field;tuple.types) if(fillElement(field)) return true;
+    return false;
+}
+
+// A fold can expand every outcome before qsym sees the row update.
 // Preserve the range kernel on a first pass. All writes, bounds checks
 // and draws remain in the body, including any reads of earlier entries.
-bool keepRowLoop(ForExp loop, Expression resultType) {
+bool keepRowLoop(ForExp loop, Expression resultType, Identifier seed=null) {
     import ast.expression : AssignExp, IndexExp;
-    import ast.type : ArrayTy, Bool;
     import qsymobserve : unscopedStatement;
-    auto row=cast(ArrayTy)resultType;
-    if(!loop || !row || row.next !is Bool()) return false;
+    if(!loop) return false;
     auto r=loop.aggr.isRange;
     if(!r || r.step || r.leftExclusive || !r.rightExclusive) return false;
     auto lo=r.left.asIntegerConstant(true), hi=r.right.asIntegerConstant(true);
     if(!lo || lo.get()!=0 || hi && hi.get()<2) return false;
+    // A short fold can compute scalar observations directly. For symbolic
+    // and longer ranges, preserve the kernel even when the exit consumes
+    // the entire row and returns only a scalar.
+    if(hi && hi.get()<=loopUnrollThreshold && !hasRow(resultType)) return false;
     foreach(e;loop.bdy.s) if(auto a=cast(AssignExp)unscopedStatement(e))
         if(auto write=cast(IndexExp)a.e1) if(auto i=cast(Identifier)write.a)
-            if(i.meaning is loop.loopVar) return true;
+            if(i.meaning is loop.loopVar) {
+                if(!seed) return true;
+                if(auto x=cast(Identifier)write.e)
+                    if(x.meaning.isSplitFrom(seed.meaning)) return true;
+            }
     return false;
+}
+
+// Only change the carrier of a returned local whose constructor and
+// indexed writes are connected by the checker's declaration graph.
+// The loop exit retains the complete continuation, including later draws.
+struct VectorFill {
+    Expression[] seeds;
+    Expression output;
+    string name;
+    bool stores(Expression e) {
+        foreach(seed;seeds) if(seed is e) return true;
+        return false;
+    }
+}
+
+private Expression vectorSeed(Identifier result, Expression[] body) {
+    import ast.expression : DefineExp;
+    import ast.semantic_ : isPreludeSymbol;
+    import qsymobserve : unscopedStatement;
+    import std.algorithm : canFind;
+    auto sources=result.meaning.derivedSequence;
+    foreach(i,s;body) {
+        auto def=cast(DefineExp)unscopedStatement(s);
+        if(!def) continue;
+        auto id=cast(Identifier)def.e1;
+        auto call=cast(CallExp)def.e2;
+        if(!id || !call || !sources.canFind(id.meaning)) continue;
+        auto f=call.e;
+        if(auto inst=cast(CallExp)f) if(inst.isSquare) f=inst.e;
+        if(isPreludeSymbol(cast(Identifier)f)!="vector") continue;
+        foreach(step;body[i+1..$])
+            if(keepRowLoop(cast(ForExp)unscopedStatement(step),result.type,id)) return call;
+    }
+    return null;
+}
+
+VectorFill vectorFill(FunctionDef fd) {
+    import ast.expression : TupleExp, withoutForwarding;
+    import ast.type : ArrayTy, UnionTy, arrayTy, tupleTy;
+    import qsymobserve : unscopedStatement;
+    import std.array : join;
+    VectorFill fill;
+    if(!fd.body_ || !hasRow(fd.ret)) return fill;
+    auto body=fd.body_.s;
+    if(body.length<3) return fill;
+    auto ret=cast(ReturnExp)unscopedStatement(body[$-1]);
+    if(!ret || !ret.e) return fill;
+    auto result=withoutForwarding(ret.e);
+    auto tuple=cast(TupleExp)result;
+    body=body[0..$-1];
+    // The checker assigns one result name to an existential package.
+    // Keep that package intact and expose the source names to the printer.
+    if(tuple && cast(UnionTy)fd.ret) {
+        foreach(s;body) if(keepRowLoop(cast(ForExp)unscopedStatement(s),fd.ret)) {
+            string[] names;
+            bool[string] used;
+            foreach(p;fd.params) used[p.getName]=true;
+            foreach(x;tuple.e) {
+                auto id=cast(Identifier)withoutForwarding(x);
+                auto name=id?id.name:"r";
+                while(name in used) name~="'";
+                used[name]=true;
+                names~=name;
+            }
+            fill.name=names.join(",");
+            break;
+        }
+        return fill;
+    }
+    auto fields=fd.ret.isTupleTy;
+    if(tuple && (!fields || fields.length!=tuple.e.length)) return fill;
+    Expression[] types;
+    foreach(i,x;tuple?tuple.e:[result]) {
+        auto t=tuple?fields[i]:fd.ret;
+        // A local width may be known during translation but unable to
+        // escape the entry. The checker then returns an array.
+        auto id=cast(Identifier)withoutForwarding(x);
+        auto element=fillElement(t);
+        if(id && cast(VectorTy)id.type && element && (cast(ArrayTy)t || t.isTupleTy))
+            if(auto seed=vectorSeed(id,body)) {
+                fill.seeds~=seed;
+                t=arrayTy(element);
+                if(!tuple) fill.name=id.name;
+            }
+        types~=t;
+    }
+    if(fill.seeds.length) fill.output=tuple?tupleTy(types):types[0];
+    return fill;
 }
 
 // A dependent vector producer returns a length and a lookup function.

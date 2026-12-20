@@ -1,5 +1,3 @@
-//skipped
-
 def main() {
     s:=0;
     for i in [0..3) {
@@ -9,3 +7,5 @@ def main() {
     }
     return s;
 }
+
+// qsym expectation: 19500

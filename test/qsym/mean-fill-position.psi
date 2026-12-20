@@ -1,0 +1,8 @@
+def main(n:ℕ){
+    x := array(n,0);
+    for i in 0..n{
+        x[i] = flip(i/n);
+    }
+    return x;
+}
+// qsym expectation: [i/n for i in 0..n]

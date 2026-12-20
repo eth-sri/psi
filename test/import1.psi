@@ -1,3 +1,3 @@
-// skipped
+def foo() ⇒ uniform(0,1); // expected: [0≤r∧r≤1]·λ[r]
 
-def foo() ⇒ uniform(0,1);
+// qsym expectation: 1/2

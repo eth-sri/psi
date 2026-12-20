@@ -4,7 +4,7 @@ import ast.declaration;
 import ast.expression;
 import ast.semantic_ : isPreludeSymbol;
 import ast.type;
-import qsymshape : groupedRow;
+import qsymshape : groupedRow, VectorFill, vectorFill;
 import qsymarrays : QArrays;
 import qsymdata : QData;
 import qsymvectors : QVectors;
@@ -39,6 +39,7 @@ final class Translator {
     mixin QOutcomes!();
 
     private bool tagged;
+    VectorFill fill;
     @property bool hasOutcomeMarkers() const { return tagged; }
     private string answerType;
 
@@ -554,8 +555,8 @@ final class Translator {
         // A symbolic result length belongs to the value, just as for a
         // row returned to a dependent caller. Its type must be closed
         // once the entry's parameters go out of scope.
-        bool row = entry && (runtimeRow(fd.ret,inner) || groupedRow(fd)) && !openedVector(fd.ret);
-        auto output = row ? vectorStorage(fd.ret) : fd.ret;
+        bool row = entry && (runtimeRow(fd.ret,inner) || groupedRow(fd) || cast(ArrayTy)fill.output) && !openedVector(fd.ret);
+        auto output = entry && fill.output ? fill.output : row ? vectorStorage(fd.ret) : fd.ret;
         answerType = typeName(output, inner);
         if (row) {
             sliceConsumers[fd] = SliceConsumer(self,null,null,false,true,new bool[fd.params.length],null);
@@ -564,7 +565,21 @@ final class Translator {
         scope(exit) if (row) { sliceConsumers.remove(fd); projectedFunctions.remove(self); }
         trackRankFields(fd,inner,self);
         scope(exit) rankedCalls.remove(self);
-        auto body = functionBody(fd, inner, 0, output);
+        // Keep the full decision process, with a Unit result. Only the
+        // terminal branch can produce a sample. qsym solves the resulting
+        // atomic fixed point, even when the terminal kernel is continuous.
+        import qsymretry : retryTrial, Retry;
+        auto trial = sourceStage ? Retry.init : retryTrial(fd);
+        string body;
+        if (trial.probability) {
+            auto p = literalProbability(trial.probability), gate = fresh();
+            auto no = trial.again ? "δ(())" : gate, yes = trial.again ? gate : "δ(())";
+            auto choose = "(μ₀(" ~ gate ~ ":Distribution(Unit)).addD(scaleD(1-" ~ p ~ "," ~ no ~
+                          "),scaleD(" ~ p ~ "," ~ yes ~ ")))";
+            auto stop = trial.again ? functionBody(fd,inner,1,output) :
+                block(trial.stop,enterBlock(fd.body_,inner),output,(Env after)=>reject(answerType));
+            body = "bindD(" ~ choose ~ ",λ(" ~ fresh() ~ ":Unit)." ~ stop ~ ")";
+        } else body = functionBody(fd, inner, 0, output);
         // A closed nullary entry is already a computation. Generating a lambda
         // and applying it to Unit would force Lean to substitute through the
         // entire reified program, including all its nested closures.
@@ -583,6 +598,7 @@ final class Translator {
         if (entry.params.length && (successOnly || errorOnly))
             throw new Exception("outcome projection needs a nullary entry point");
         Env env;
+        if(preferRowLoops) fill=vectorFill(entry);
         tagged = false;
         pointPayload = null;
         templates = null;
