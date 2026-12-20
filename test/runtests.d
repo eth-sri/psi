@@ -345,7 +345,7 @@ private struct ScalarReader {
 
 	// Parse a sum of measures on a scalar cell or an ordered tuple of
 	// fields. All summands must cover the same fields in the same order.
-	bool cellMeasure(string row, bool fields) {
+	bool cellMeasure(string row, bool fields, bool bare) {
 		static string subscript(size_t j) {
 			immutable string[10] digits = ["₀","₁","₂","₃","₄","₅","₆","₇","₈","₉"];
 			return (j < 10 ? "" : subscript(j/10)) ~ digits[j%10];
@@ -368,8 +368,8 @@ private struct ScalarReader {
 			} while (fields && take("·"));
 			if (arity && previous.length != arity) return false;
 			arity = previous.length;
-		} while (take("+"));
-		return (!fields || arity > 1) && take(")") && !input.length;
+		} while (!bare && take("+"));
+		return (!fields || arity > 1) && (bare || take(")")) && !input.length;
 	}
 
 	bool density() {
@@ -425,14 +425,20 @@ bool atomProduct(string output, bool pmf) {
 	auto coordinate = "(" ~ name ~ ")" ~ position;
 	auto tuple = output.startsWith("(");
 	auto rest = header.post;
-	if (!rest.startsWith("(")) return false;
-	rest = rest[1..$];
+	// A single point mass may be printed without parentheses. Parse
+	// its payload and coordinate exactly as in a parenthesized cell,
+	// keeping a sum outside the product out of its scope.
+	auto bare = rest.startsWith("δ(") && !tuple && !pmf;
+	if (!bare) {
+		if (!rest.startsWith("(")) return false;
+		rest = rest[1..$];
+	}
 	if (!tuple && !pmf) {
-		auto last = rest.matchFirst(regex(`\[` ~ coordinate ~ `([₀-₉]*)\]\)$`));
+		auto last = rest.matchFirst(regex(`\[` ~ coordinate ~ `([₀-₉]*)\]` ~ (bare ? "$" : `\)$`)));
 		if (last.empty || last[1] == index || !scalarExpression(header[2],last[1])) return false;
 		auto scan = ScalarReader(rest);
 		scan.excluded = last[1];
-		return scan.cellMeasure(last[1] ~ "[" ~ index ~ "]",last[2].length != 0);
+		return scan.cellMeasure(last[1] ~ "[" ~ index ~ "]",last[2].length != 0,bare);
 	}
 	auto atom = `δ\(` ~ value ~ `\)`;
 	if (pmf) atom = `\[(` ~ name ~ `|\(` ~ axes ~ `\))` ~ position ~ "=" ~ value ~ `\]`;

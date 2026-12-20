@@ -548,6 +548,25 @@ mixin template QObserve(){
 		return lower*upper>Rational(0);
 	}
 
+	// A computed source exposes only its density at the candidate roots.
+	// Keep the map intact. The graph solver has to establish regularity
+	// only where the density is defined and nonzero. In particular the
+	// inverse Jacobian must never scale an earlier assertion failure.
+	private string observedDensityMap(Expression draw, Env env, string x, string map,
+			string target, string rest){
+		auto source=exprAs(draw,ℝ(),env);
+		auto d=fresh(), binder="λ("~x~":ℝ).";
+		auto weight="densityAtD("~successPart(d,"ℝ")~","~x~")";
+		auto mask=binder~"nonzeroR("~weight~")";
+		auto fibre="(maskedGraphD("~mask~","~binder~map~"))("~target~")";
+		auto result="bindD(weightD("~binder~weight~","~fibre~"),"~binder~rest~")";
+		if(tagged){
+			auto prior="scaleD("~errorMass(d,"ℝ")~","~fault(answerType)~")";
+			result="addD("~prior~","~result~")";
+		}
+		return "(λ("~d~":"~kernelType("ℝ")~")."~result~")("~source~")";
+	}
+
 	private string observedAssignment(Expression binding,CObserveExp o,Env env,Fallthrough next,DefineExp store=null){
 		auto def=cast(DefineExp)binding;
 		auto id=def?cast(Identifier)def.e1:null;
@@ -599,7 +618,10 @@ mixin template QObserve(){
 		// Keep the original map and its support. qsym determines the
 		// preimages, regularity conditions and weights of this fibre.
 		auto law=primitiveLaw(def.e2,env);
-		if(law.kind==Token.none) return null;
+		if(law.kind==Token.none){
+			if(valid || store) return null;
+			return observedDensityMap(def.e2,env,x,map,at,resume(x));
+		}
 		auto mask="λ("~x~":ℝ).("~law.support(x)~")";
 		auto fibre="(maskedGraphD("~mask~",λ("~x~":ℝ)."~map~"))("~at~")";
 		auto kernel="weightD(λ("~x~":ℝ)."~law.weight(x)~","~fibre~")";

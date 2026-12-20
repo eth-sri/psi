@@ -4,7 +4,7 @@ module qsymlean;
 
 import ast.declaration : FunctionDef;
 import qsymshape : compactProduct;
-import qsym.report : Report, queryReport, unnormalizedReport;
+import qsym.report : Report, queryReport, successReport;
 import qsym.functional : FunctionSyntax, FunctionResult;
 import qsym.ir : Arena;
 import qsym.observationproof : observationCertificate, SourceEmbedding;
@@ -21,17 +21,32 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     import std.array : join;
     auto axis=rowAxis?rowAxis:fd.retNames.join(",");
     auto normalize = fd.getName=="main" && !noNormalize;
-    Report report;
-    if(!presentation && success)
-        report=unnormalizedReport(arena,result);
-    else if(!presentation) {
-        import ast.type : ArrayTy;
+    import qsym.report : observeFinite;
+    Report observe(ref FunctionResult candidate) {
+        if(success) return successReport(arena,candidate);
+        Report report;
+        import ast.type : ArrayTy, VectorTy;
         import qsym.rowreport : rowReport;
-        if(!expectation && !errorOnly && cast(ArrayTy)fd.ret)
-            report=rowReport(arena,result,checked,normalize);
+        if(!errorOnly && (cast(ArrayTy)fd.ret || rowAxis && cast(VectorTy)fd.ret)) {
+            auto rows=rowReport(arena,candidate,checked,normalize);
+            if(!expectation || rows.meanFromLaw) report=rows;
+        }
         if(!report.available)
-            report=queryReport(arena,result,checked,axis,expectation,errorOnly,normalize,&syntax,checked);
+            report=queryReport(arena,candidate,checked,axis,expectation,errorOnly,normalize,&syntax,checked);
+        if (!report.available && !expectation && !errorOnly && !pmf && !cdf) {
+            import qsymshape : rowFields;
+            import qsym.rowreport : rowTupleReport;
+            bool[] fields;
+            string[] labels;
+            uint packs;
+            if (rowFields(fd,packs,fields,labels)) {
+                report = rowTupleReport(arena,&syntax,candidate,checked,normalize,packs,fields,labels);
+                if (report.available) axis = labels.join(",");
+            }
+        }
+        return report;
     }
+    auto report=presentation ? Report.init : observeFinite(result,&observe);
     auto law=report.law;
     auto available=report.available;
     if(report.relation=="Factored" && (pmf || errorOnly || cdf || expectation)) {
@@ -92,7 +107,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         auto view=result;
         import qsym.binding : BoundTerm;
         if(report.probedTree != BoundTerm.init) view.reduction.output=report.probedTree;
-        if (law.density.length && report.relation == "BoundedEq") {
+        if (report.successView.length) shown=report.successView;
+        else if (law.density.length && report.relation == "BoundedEq") {
             auto variable = axis.length ? axis : "x";
             shown="Λ(" ~ variable ~ ":ℝ). " ~ report.measure(variable,true);
         } else if (report.relation=="TotalEq" && law.atoms.length && law.leanType=="Bool") {
@@ -157,7 +173,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.rankProofs.length) source.translationProof="by\n  first\n  | rfl\n" ~ input.rankProofs.join("\n");
     // Avoid unfolding one fixed point while comparing the next one.
     // This selects a translation proof, independently of the cell laws.
-    bool rowKernel = input.recursive && report.composition !is null && report.composition.cells.length;
+    bool rowKernel = input.recursive && (report.composition !is null && report.composition.cells.length ||
+        report.rowLength == "0" && !report.leanMean.length);
     if(rowKernel) source.model~="\n" ~ import("model/PSIApplication.lean") ~ "\n" ~ import("model/PSIRowApplication.lean");
     if(input.countedLoop || input.ranges || input.wideInteger || input.signedPower || input.promotedProjection || input.promotedState || rowKernel) {
         // Expose the original typed syntax to the translation proof. The change
@@ -179,7 +196,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             "    forUntil, PSI.forUntilPacked, recursiveAt, sample, assign, ok, branch, fault, ret, Option.some_bind]\n" ~
             "  try simp only [PSI.applyKernel]\n" ~
             "  simp only [PSI.replaceEntry, eqZ, subZ, nonzeroZ, naturalPosition, Functions.floorN, Functions.floorR,\n" ~
-            "    Functions.mulZ, Functions.addZ, realOfNat, toInt, toReal, toRat, negZ, mulZ, addZ, Function1.apply,\n" ~
+            "    Functions.nonzeroZ, Functions.mulZ, Functions.addZ, realOfNat, toInt, toReal, toRat, negZ, mulZ, addZ, Function1.apply,\n" ~
             "    Function2.apply, Functions.castNZ, Functions.castZQ, Functions.castQR, if_true, Tensor.pairValue,\n" ~
             "    consField, Option.some_bind, Tensor.consValue, Tensor.nilValue, fields, PSI.fieldValues, Option.map]\n  rfl" :
             input.promotedState ?
@@ -222,7 +239,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             "    Functions.powNN, Functions.addN, Functions.mulN, Function2.apply, Option.some_bind, if_true]\n  rfl";
         source.translationProof="by\n  change _ = (original γ).evalDirect ξ ρ\n" ~
             "  unfold original\n  " ~ prove;
-        if(rowKernel && report.composition.cells.length == 1) {
+        if(rowKernel && (report.composition is null || report.composition.cells.length == 1)) {
             import std.string : replace;
             // Small kernels often translate by conversion alone. Keep
             // structural application available for dependent arguments.
@@ -241,6 +258,14 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         // keeping distribution operations and the qsym proof DAG shared.
         source.translationProof="by\n  simp only [source, sampleChecked, check, draw, evaluatedChecked, " ~
             "sample, assign, ok, branch, fault, ret, Option.some_bind]\n  rfl";
+    }
+    if(input.recursive && checked && !fd.params.length) {
+        import qsyminspection : inspection;
+        auto step=inspection(fd);
+        if(step.term) {
+            source.model~="\n" ~ import("model/PSIInspection.lean");
+            source.translationProof=step.proof();
+        }
     }
     auto code=observationCertificate(arena,syntax,result,projected ? Report.init : report,
         !projected && expectation,source,checked && !success,success || !normalize,errorOnly,projected,cdf);

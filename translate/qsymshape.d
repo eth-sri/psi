@@ -39,7 +39,7 @@ bool keepRowLoop(ForExp loop, Expression resultType, Identifier seed=null) {
     auto r=loop.aggr.isRange;
     if(!r || r.step || r.leftExclusive || !r.rightExclusive) return false;
     auto lo=r.left.asIntegerConstant(true), hi=r.right.asIntegerConstant(true);
-    if(!lo || lo.get()!=0 || hi && hi.get()<2) return false;
+    if(!lo || lo.get()!=0 || hi && hi.get()<0) return false;
     // A short fold can compute scalar observations directly. For symbolic
     // and longer ranges, preserve the kernel even when the exit consumes
     // the entire row and returns only a scalar.
@@ -88,6 +88,54 @@ private Expression vectorSeed(Identifier result, Expression[] body) {
     return null;
 }
 
+// The checker assigns one output name to an existential package. When
+// there is an explicit return tuple, recover each visible field's name.
+private string[] tupleLabels(FunctionDef fd) {
+    import ast.expression : TupleExp, withoutForwarding;
+    import qsymobserve : unscopedStatement;
+    if (!fd.body_ || !fd.body_.s.length) return null;
+    auto ret = cast(ReturnExp)unscopedStatement(fd.body_.s[$-1]);
+    if (!ret || !ret.e) return null;
+    auto tuple = cast(TupleExp)withoutForwarding(ret.e);
+    if (!tuple) return null;
+    bool[string] used;
+    foreach (p; fd.params) used[p.getName] = true;
+    string[] names;
+    foreach (x; tuple.e) {
+        auto id = cast(Identifier)withoutForwarding(x);
+        auto name = id ? id.name : "r";
+        while (name in used) name ~= "'";
+        used[name] = true;
+        names ~= name;
+    }
+    return names;
+}
+
+// Only PSI's actual row fields authorize a finite lookup observation.
+// Other length/function pairs keep their full function semantics.
+bool rowFields(FunctionDef fd, out uint packs, out bool[] rows, out string[] names) {
+    import ast.type : ArrayTy, UnionTy;
+    import ast.expression : Id;
+    import qsymunions : openedVector;
+    import std.algorithm : canFind;
+    auto shape = fd.ret;
+    Id[] hidden;
+    while (auto u = cast(UnionTy)shape) {
+        ++packs;
+        hidden ~= u.name;
+        shape = u.cod;
+    }
+    auto fields = shape.isTupleTy;
+    if (!fields || fields.length < 2 || fields.length > 64) return false;
+    foreach (i; 0 .. fields.length) {
+        auto v = cast(VectorTy)fields[i];
+        rows ~= cast(ArrayTy)fields[i] !is null || v && (openedVector(v) || v.num.hasAnyFreeVar(hidden));
+    }
+    if (!rows.canFind(true)) return false;
+    names = packs ? tupleLabels(fd) : fd.retNames;
+    return names.length == fields.length;
+}
+
 VectorFill vectorFill(FunctionDef fd) {
     import ast.expression : TupleExp, withoutForwarding;
     import ast.type : ArrayTy, UnionTy, arrayTy, tupleTy;
@@ -106,17 +154,7 @@ VectorFill vectorFill(FunctionDef fd) {
     // Keep that package intact and expose the source names to the printer.
     if(tuple && cast(UnionTy)fd.ret) {
         foreach(s;body) if(keepRowLoop(cast(ForExp)unscopedStatement(s),fd.ret)) {
-            string[] names;
-            bool[string] used;
-            foreach(p;fd.params) used[p.getName]=true;
-            foreach(x;tuple.e) {
-                auto id=cast(Identifier)withoutForwarding(x);
-                auto name=id?id.name:"r";
-                while(name in used) name~="'";
-                used[name]=true;
-                names~=name;
-            }
-            fill.name=names.join(",");
+            fill.name=tupleLabels(fd).join(",");
             break;
         }
         return fill;

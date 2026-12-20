@@ -228,6 +228,23 @@ def cobserveMap (s : ContinuousSource) (f : ℝ → Option ℝ) (y : Option ℝ)
   let kernel := GraphFibre.maskedKernel (some s.support) (some f)
   ⟨weightValue (some s.weight) (kernel.bind fun k => y.bind k)⟩
 
+/-- A computed draw need not come with an explicit support predicate.
+    At each preimage ask for its pointwise density. A zero density makes
+    a critical point inactive. An atom there leaves the query undefined. -/
+def densitySource (d : Program ℝ) : ContinuousSource :=
+  let w := fun x => densityAtValue d.run (some x)
+  ⟨fun x => nonzeroR (w x), w⟩
+
+/-- The derivative of the observed map affects the successful fibre.
+    Failures reached before the observation keep their own mass. -/
+def cobserveCheckedMap (d : Checked ℝ) (f : ℝ → Option ℝ) (y : Option ℝ)
+    (k : ℝ → Checked α) : Checked α :=
+  assign d.run fun markers =>
+    let prior := scaleValue (errorPr (some markers)) (fault (α := α)).run
+    let s := densitySource (successesReal ⟨some markers⟩)
+    let joint := sample (cobserveMap s f y) k
+    ⟨addValue prior joint.run⟩
+
 private def singularAtom (width center : Option ℝ) :=
   scaleValue (Value.mask (Value.not (nonzeroR width)) (realInt 1)) (diracValue center)
 

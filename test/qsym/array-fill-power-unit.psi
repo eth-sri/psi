@@ -1,0 +1,10 @@
+def main(){
+    x := array(1000,0);
+    k := 1;
+    for i in 0..1000{
+        x[i] = flip(1/k);
+        k ·= k;
+    }
+    return x; // expected: ∏(i<1000). δ(1)[x[i]]
+}
+// qsym expectation: [1 for i in 0..1000]

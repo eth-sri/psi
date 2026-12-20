@@ -342,10 +342,18 @@ mixin template LeanObservations() {
             return "cobserveAt " ~ paren(likelihood(binding.e2,env)) ~ " " ~ paren(y) ~
                 " fun " ~ x ~ " =>\n" ~ rest;
         auto source=continuousSource(binding.e2,env);
-        if(!source) throw unsupported(o);
         auto graph="fun " ~ x ~ " => " ~ realCoordinate(operand,inner);
+        string prefix;
+        if(!source) {
+            auto draw=program(binding.e2,env,ℝ());
+            if(checked) return "cobserveCheckedMap " ~ paren(draw) ~ " " ~ paren(graph) ~ " " ~
+                paren(y) ~ " fun " ~ x ~ " =>\n" ~ rest;
+            auto d=fresh();
+            prefix="assign " ~ paren(draw) ~ ".run fun " ~ d ~ " =>\n";
+            source="densitySource ⟨some " ~ d ~ "⟩";
+        }
         auto fibre="cobserveMap " ~ paren(source) ~ " " ~ paren(graph) ~ " " ~ paren(y);
         auto op=!checked && resultType is ℝ()?"sampleReal":"sample";
-        return op ~ " " ~ paren(fibre) ~ " fun " ~ x ~ " =>\n" ~ rest;
+        return prefix ~ op ~ " " ~ paren(fibre) ~ " fun " ~ x ~ " =>\n" ~ rest;
     }
 }

@@ -1,0 +1,10 @@
+def main(n:ℕ){
+    x := array(n,0);
+    k := 2;
+    for i in 0..n{
+        x[i] = uniform(0,1)+k;
+        k ·= k;
+    }
+    return x; // expected: ∏(i<n). ((([0≤x[i]-2^(2^i)∧x[i]-2^(2^i)≤1]:ℝ))·λ[x[i]])
+}
+// qsym expectation: [2^(2^i)+1/2 for i in 0..n]

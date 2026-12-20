@@ -1,0 +1,10 @@
+// Visit numbers in a sibling loop start afresh. The second block sees
+// the mean computed at the end of the first block.
+def main(): ℝ {
+    x := 0:ℝ;
+    repeat 2 {
+        repeat 1 { x = Expectation(x+1); }
+        repeat 2 { x = Expectation(x*2); }
+    }
+    return x; // expected: δ(20)[x]
+}

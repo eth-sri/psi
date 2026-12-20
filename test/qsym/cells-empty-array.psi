@@ -1,0 +1,9 @@
+def main(){
+    r:=array(0,0);
+    for i in 0..0{
+        r[i]=uniform(0,1)+flip(1/2);
+    }
+    return r; // expected: δ()[r]
+}
+
+// qsym expectation: []

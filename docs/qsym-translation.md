@@ -140,13 +140,62 @@ just the second read by one unfolding makes the two values opposite. A set
 of candidate outcomes therefore cannot justify unrestricted substitution
 of one unfolding for the recursive term.
 
+### Indexed state and independent writes
+
+A deterministic register can be solved before eliminating a row of
+writes. The recurrence code in `qsym/register.d` reads a step using a
+callback that identifies the previous value. For a natural register,
+products add degrees and fixed positive powers multiply them. Thus
+`k ·= k` and `k = k^2` both give the value `b^(2^i)` on entry
+to visit `i` from seed `b`. A use of the updated value sees visit
+`i+1`. With zero visits the result is the seed. Scalar fixed points
+and the analysis of loop-carried registers use the same monomial
+recognizer and power formula.
+
+For an indexed write the loop analysis checks every recursive branch
+against the register step. It substitutes the solution at the program
+point of each read. The cell extractor can then build the conditional
+product of the individual kernels. A draw before the loop can remain
+shared. A back edge whose register depends on a fresh draw, a read of
+an earlier cell, or disagreeing steps on different branches prevents
+this elimination. The cell type and its observation are handled later.
+
+The scalar proof uses induction on the visit count. The product proof
+also reconstructs the state passed to the continuation. For a checked
+cell the error behavior travels with the cell kernel. A closed form for
+the product can therefore be available even if its mean is unknown.
+
 ### Inspecting a recursive result
 
-PSI emits inspection of an inferred distribution as scaling by its
-reciprocal mass and projecting the relevant outcomes. It does not
-enumerate candidate results or choose a witness for a recursive callback.
-A recursive inspection outside qsym's admissible fragment can therefore
-be rejected. Finite stages remain available for studying such examples.
+Inspection of an inferred distribution normally uses its reciprocal
+mass and projects the requested outcomes. A finite decision tree can
+sometimes establish that zero-seeded iteration is already stable at
+the first step. This case uses no candidate enumeration or choice of a
+fixed-point witness.
+
+For a nullary recursive function, suppose a callback mixes a successful
+return of positive weight `a` with calls to that same function of total
+weight `w > 0`. Rejection contributes no mass. If the calls have total
+mass `m` and error mass `e`, the callback's normalized error probability
+is `w·e/(a+w·m)`. Its positive denominator means that an exact comparison
+with zero reads only whether `e > 0`. All such comparisons in one
+unfolding see the same bit, even for different positive mixing weights.
+
+For rational coin choices and constant real returns, the compiler checks
+the two rows of marker weights induced by this bit. The positive-error
+row must extend the error-free-input row at every marker. If the latter
+row emits no errors, the next step executes the very same branches.
+For zero or one visited marker qsym can reify the limit directly. The
+Lean proof independently evaluates the original checked body at a
+missing input, at zero, and at the first result. It verifies the atomic
+model of that result and derives the requested value from the original
+recursive semantics. See `test/qsym/inspection-comparable.psi`.
+
+When each row maps to the opposite error bit, no subprobability solves
+the equation. When both rows give back their respective bits but are
+incomparable, there is no least solution. These cases have separate
+diagnostics. Other unsupported inspections retain the general
+admissibility check. Finite stages remain available for studying them.
 
 ### Finite unfoldings
 
@@ -206,6 +255,16 @@ inner visits, earlier statements of the same outer visit and the completed
 inner loops of earlier outer visits. A query after a sibling loop sees its
 complete history. The counters count visits on each path, so two paths
 that take different numbers of inner iterations stay distinguishable.
+
+For small, statically bounded `repeat` nests the compiler can enumerate
+query visits. A visit is identified by its source site and the iteration
+number of each surrounding loop. It gets a shared, delayed computation
+of its prefix so an unreachable query need never be evaluated. The query
+argument's effects still execute on the calling path. The Lean exporter
+reconstructs each prefix from the PSI statements, including earlier visits,
+branch conditions and early exits. The budget counts visits across all
+sites in the scope. Larger or data-dependent schedules keep the ranked
+callback translation.
 
 The translation iterates the recursive body at the type of distributions of
 functions. Each stage stores the next callback in a Dirac. Invoking the

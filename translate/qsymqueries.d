@@ -3,6 +3,59 @@ module qsymqueries;
 import ast.declaration : Declaration;
 import ast.expression : Expression;
 
+// A finite visit is identified by the lexical site and its enclosing
+// iteration numbers. Bound total replay work, not each nesting level
+// separately. Larger or data-dependent schedules retain ranked callbacks.
+struct VisitPlan {
+    import ast.expression : RepeatExp;
+    int[RepeatExp] repeats;
+    size_t[] path;
+    bool branching;
+
+    static VisitPlan build(Expression root) {
+        import ast.declaration : FunctionDef;
+        import ast.expression : CallExp, LambdaExp, LiteralExp, WhileExp, ForExp, IteExp;
+        import ast.semantic_ : BuiltIn, isBuiltInCall;
+        import qsymshape : loopUnrollThreshold;
+        VisitPlan plan;
+        size_t budget=loopUnrollThreshold;
+        bool dynamic;
+        bool scan(Expression e, size_t visits) {
+            if(!e || cast(LambdaExp)e || cast(FunctionDef)e) return false;
+            if(auto r=cast(RepeatExp)e) {
+                bool bounds=scan(r.num,visits);
+                if(cast(LiteralExp)r.num) if(auto n=r.num.asIntegerConstant()) {
+                    if(n.get()<=loopUnrollThreshold) {
+                        auto count=n.get()<=0?0:cast(int)n.get();
+                        if(scan(r.bdy,visits>loopUnrollThreshold?visits:visits*count)) {
+                            plan.repeats[r]=count;
+                            return true;
+                        }
+                        return bounds;
+                    }
+                }
+                if(scan(r.bdy,visits)) dynamic=true;
+                return bounds;
+            }
+            bool found;
+            if(auto call=cast(CallExp)e) {
+                auto op=isBuiltInCall(call);
+                found=op==BuiltIn.Expectation || op==BuiltIn.Marginal;
+                if(found) {
+                    if(visits>budget) dynamic=true;
+                    else budget-=visits;
+                }
+            }
+            foreach(x;e.components) found|=scan(x,visits);
+            if(found && cast(IteExp)e) plan.branching=true;
+            if(found && (cast(WhileExp)e || cast(ForExp)e)) dynamic=true;
+            return found;
+        }
+        scan(root,1);
+        return dynamic?VisitPlan.init:plan;
+    }
+}
+
 // An ordinal identifies the same visit across all paths that reach a query.
 struct QueryVisit{
     Expression loop;
@@ -15,7 +68,7 @@ struct QueryVisit{
 // Capitalized PSI queries inspect the joint distribution at a source program
 // point. A draw already present in the environment must be integrated out.
 mixin template QQueries(){
-    import qsymqueries : QueryVisit;
+    import qsymqueries : QueryVisit, VisitPlan;
     import ast.declaration, ast.expression, ast.type;
     import ast.semantic_ : BuiltIn, isBuiltInCall;
     import std.conv : text;
@@ -26,6 +79,13 @@ mixin template QQueries(){
         bool reachingQuery;
         QueryVisit[] visits;
         QueryStage[] stages;
+        VisitPlan plan;
+        string[immutable(size_t)[]][CallExp] prefixes;
+        string[] binders, arguments;
+        string bindPrefixes(string body) {
+            foreach_reverse(i,b;binders) body=b~body~")("~arguments[i]~")";
+            return body;
+        }
     }
     private QueryFrame queryFrame;
 
@@ -39,6 +99,9 @@ mixin template QQueries(){
         rankFacts=null;
         scope(exit) rankFacts=savedRankFacts;
         bool contains(Expression e){ return containsInScope(e, (c)=>c is call); }
+        auto requested=queryFrame.plan.path;
+        queryFrame.plan.path=null;
+        scope(exit) queryFrame.plan.path=requested;
         auto enclosing=queryFrame.visits;
         queryFrame.visits=null;
         scope(exit) queryFrame.visits=enclosing;
@@ -74,6 +137,9 @@ mixin template QQueries(){
             }
             if(auto repeat=cast(RepeatExp)e){
                 if(contains(repeat.num)) return visit(repeat.num,env);
+                if(auto count=repeat in queryFrame.plan.repeats)
+                    return visitRepeat(repeat,loopEntry(repeat.bdy,env),element,
+                        (Env live)=>visit(repeat.bdy,live),*count,requested[queryFrame.plan.path.length]);
                 if(smallRepeat(repeat)==1) return visit(repeat.bdy,loopEntry(repeat.bdy,env));
             }
             if(auto b=cast(CompoundExp)e) return inBlock(b.s,enterBlock(b,env));
@@ -133,6 +199,41 @@ mixin template QQueries(){
                 " needs an explicit inference scope"));
         }
         return visit(queryFrame.function_.body_,queryFrame.input);
+    }
+
+    // Execute the prefix through the last completed visit, then resume
+    // either at the next query or at loop exit. Replay is from the scope
+    // entry, so the joint includes all paths that reach this visit.
+    private string visitRepeat(RepeatExp r,Env input,Expression resultType,string delegate(Env) next,
+                               int count,size_t stop=size_t.max) {
+        auto b=r.bdy;
+        auto outer=queryFrame.plan.path;
+        string step(size_t i,Env before) {
+            auto saved=queryFrame.plan.path;
+            scope(exit) queryFrame.plan.path=saved;
+            if(i==count) {
+                queryFrame.plan.path=outer;
+                return next(loopExit(b,input,before));
+            }
+            queryFrame.plan.path=outer~i;
+            import ast.semantic_ : typeForDecl;
+            auto here=enterBlock(b,before);
+            foreach(d;b.blscope_.splitVars) if(auto v=splitValue(d.splitFrom,before))
+                here[d]=coerceValue(v,typeForDecl(i?d:d.splitFrom),typeForDecl(d),before);
+            if(i==stop) return next(here);
+            return statements(b.s,here,resultType,(Env live){
+                auto after=before.dup;
+                foreach(d,old;before) if(auto v=d in live) after[d]=*v;
+                foreach(d;b.blscope_.splitVars) foreach(out_;b.blscope_.mergedVars)
+                    if(out_.getId==d.getId && !out_.isDerivedFrom(d))
+                        if(auto v=splitValue(out_,live)) {
+                            auto back=coerceValue(v,typeForDecl(out_),typeForDecl(d),live);
+                            after[d]=after[d.splitFrom]=back;
+                        }
+                return step(i+1,after);
+            });
+        }
+        return step(0,input);
     }
 
     private string returnBeforeQuery(ReturnExp r, Expression queryType, Env env){
@@ -216,6 +317,20 @@ mixin template QQueries(){
     // this visit, or any event in an earlier visit, use a predecessor of its
     // rank. Only a query in the current inner loop reads its inner stage.
     private string visitedQueryJoint(CallExp call,Expression element,string elementName,Env current){
+        if(queryFrame.plan.path.length) {
+            auto path=queryFrame.plan.path.idup;
+            if(auto sites=call in queryFrame.prefixes) if(auto saved=path in *sites) return *saved;
+            auto joint=queryJoint(call,element,elementName);
+            // A carrier can mention local dimensions, which have no
+            // binding at function entry. Keep these joints in place.
+            foreach(_;element.freeIdentifiers) return joint;
+            // A query can be unreachable. Share the joint as a function,
+            // preserving partiality until the particular visit is reached.
+            auto prefix=fresh();
+            queryFrame.binders~="(λ("~prefix~":Unit→"~kernelType(elementName)~").";
+            queryFrame.arguments~="λ("~fresh()~":Unit)."~joint;
+            return queryFrame.prefixes[call][path]=prefix~"(())";
+        }
         auto here=queryFrame.visits;
         if(!here.length) return queryJoint(call,element,elementName);
         string[] indices;

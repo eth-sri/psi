@@ -249,6 +249,16 @@ mixin template LeanRecords() {
     string[Expression] evaluatedOperands;
     string effect(Expression e,Locals env,Expression answer,Stateful next) {
         if(!hasReceiverCall(e)) return read(e,env,answer,(v)=>next(v,env));
+        // A summary depends on all reaching paths, while the receiver
+        // update is local to the current path. Preserve both effects.
+        if(auto q=cast(CallExp)e) if(auto summary=visitSummary(q)) {
+            import ast.semantic_ : BuiltIn, isBuiltInCall;
+            return effect(q.arg,env,answer,(unused,after) {
+                if(!checked || isBuiltInCall(q)!=BuiltIn.Expectation) return next(summary,after);
+                auto name=fresh();
+                return sequence(summary,name,next("some " ~ name,after),answer);
+            });
+        }
         if(auto fn=receiverMethod(e)) if(changesReceiver(fn))
             return methodUpdate(cast(CallExp)e,fn,env,answer,next);
         if(auto l=cast(LetExp)e)

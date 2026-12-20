@@ -1,0 +1,2 @@
+// Keep the exponent itself compact. The final number exceeds any literal budget.
+def main() ⇒ 2^(2^1000); // expected: δ(2^(2^1000))[r]

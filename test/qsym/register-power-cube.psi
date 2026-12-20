@@ -1,0 +1,9 @@
+def main(n:ℕ,a:ℕ){
+    k:=a;
+    for i in 0..n{
+        k=k^3;
+    }
+    return k; // expected: δ(a^(3^n))[k]
+}
+
+// qsym expectation: (a^(3^n):ℝ)

@@ -1,0 +1,9 @@
+def main(n:ℕ){
+    k:=1;
+    for i in 0..n{
+        k·=k;
+    }
+    return k; // expected: δ(1)[k]
+}
+
+// qsym expectation: 1

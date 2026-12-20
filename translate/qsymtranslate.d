@@ -586,6 +586,10 @@ final class Translator {
         if (enter && !recursive[self]) return body;
         auto kernel = "λ(" ~ arg ~ ":" ~ dom ~ ")." ~ body;
         if (recursive[self]) {
+            if (enter && !sourceStage && tagged) {
+                import qsyminspection : inspection;
+                if(auto term = inspection(fd).term) return term;
+            }
             if (row) return sourceFixed(self,kernel,answerType,dom);
             if (auto calls = self in rankedCalls) if (!calls.escaped && (calls.possible.length || calls.pairs.length) && calls.nested)
                 return rankedKernel(self, kernel, typeName(fd.ftype, env), answerType, dom, *calls, fd);

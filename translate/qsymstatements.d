@@ -186,15 +186,18 @@ mixin template QStatements(){
 		scope(exit) updatingMethod=savedMethod;
 		auto savedFrame=queryFrame;
 		queryFrame=QueryFrame(fd,env);
+		import qsymqueries : VisitPlan;
 		scope(exit) queryFrame=savedFrame;
 		if(fd.isConstructor) return constructorBody(fd,env,savedMethod);
+		if(!start && hasScopeQuery(fd)) queryFrame.plan=VisitPlan.build(fd.body_);
 		auto resultType=updatingMethod?methodResultType(fd):resultAs?resultAs:fd.ret;
-		return block(fd.body_,env,resultType,(Env after){
+		auto body=block(fd.body_,env,resultType,(Env after){
 			if(fd.ret==unit) return point(updatingMethod?pack([pack(null),after[fd.context]]):pack(null));
 			// Type checking proves this continuation unreachable (e.g. while true).
 			enforce(definitelyReturns(fd.body_),"non-unit PSI function falls through: "~fd.getName);
 			return reject(typeName(resultType,env));
 		},start);
+		return queryFrame.bindPrefixes(body);
 	}
 
 	string blockValue(CompoundExp b, Env env){
@@ -647,6 +650,7 @@ mixin template QStatements(){
 					(string c,Env after)=>"(if "~c~" then "~yes(after)~" else "~no(after)~")"),w.cond,w,target);
 		if(auto r=cast(RepeatExp)e){
 			env=loopEntry(r.bdy,env);
+			if(auto n=r in queryFrame.plan.repeats) return visitRepeat(r,env,resultType,next,*n);
 			auto count=smallRepeat(r);
 			if(count==0) return next(loopExit(r.bdy,env,env));
 			// A single visit still enters the checked loop state. In
@@ -791,7 +795,7 @@ mixin template QStatements(){
 		if(rowKernel) keptRowLoop=true;
 		if(start && !insideLoopStep && !sourceStage && !countVisits && !carriesVector && !returnsVector && !boundedRecordTraversal(body)){
 			auto trips=shortLoopCount(sourceLoop,outer);
-			if(trips>=2 && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType))
+			if(trips>=0 && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType))
 				keptRowLoop=true;
 			else if(trips>=0){
 				// The repeat counter is positive on every back edge. A

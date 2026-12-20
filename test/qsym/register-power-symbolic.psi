@@ -1,0 +1,9 @@
+def main(n:ℕ){
+    k:=2;
+    for i in 0..n{
+        k·=k;
+    }
+    return k; // expected: δ(2^(2^n))[k]
+}
+
+// qsym expectation: (2^(2^n):ℝ)

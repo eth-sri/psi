@@ -288,7 +288,11 @@ private final class SourceWriter {
         if(auto source=cast(VectorTy)from) if(source.isTupleTy)
             if(auto target=rowElement(to)) {
                 unions=true;
-                return "vectorRow " ~ paren(v) ~ " (fun entry => " ~ widenValue("entry",source.next,target) ~ ")";
+                // A reaching prefix may stop before a widened row is used.
+                // An empty source then leaves the target type unconstrained.
+                auto arg=replay.plan.repeats.length && cast(BottomTy)source.next
+                    ? "(β := " ~ carrier(target) ~ ") " : "";
+                return "vectorRow " ~ arg ~ paren(v) ~ " (fun entry => " ~ widenValue("entry",source.next,target) ~ ")";
             }
         if(auto source=rowElement(from)) if(auto target=rowElement(to))
             if(isEqual(source,target,null)) return v;
@@ -664,9 +668,9 @@ private final class SourceWriter {
             if(zeroArray(c)) if(auto n=atomic(c.arg,env))
                 return zeroRow(castValue(n,c.arg.type,ℕt()));
             if(isBuiltInCall(c)==BuiltIn.sampleFrom) return literalKernel(c,env,c.type,true);
-            if(auto summary=c in summaries) {
+            if(auto summary=visitSummary(c)) {
                 if(checked && isBuiltInCall(c)==BuiltIn.Expectation) return null;
-                if(atomic(c.arg,env)) return *summary;
+                if(atomic(c.arg,env)) return summary;
             } else if(!checked && !env.length && isBuiltInCall(c)==BuiltIn.Marginal && atomic(c.arg,env))
                 return "normalizedLaw " ~ paren(program(c.arg,env,c.arg.type));
         }
@@ -1721,9 +1725,9 @@ private final class SourceWriter {
                 foreach(d,_;env) if(!current.params.canFind(d)) return false;
                 return true;
             }
-            if(auto summary=c in summaries)
+            if(auto summary=visitSummary(c))
                 return read(c.arg,env,resultType,(unused)=>
-                    checked && kind==BuiltIn.Expectation ? *summary : point(*summary));
+                    checked && kind==BuiltIn.Expectation ? summary : point(summary));
             if(kind==BuiltIn.Marginal) {
                 if(!checked && onlyParameters()) {
                     auto law="normalizedLaw " ~ paren(program(c.arg,env,c.arg.type));
@@ -2148,6 +2152,10 @@ private final class SourceWriter {
                 carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n" ~ next(env);
         }
         if(auto r=cast(ReturnExp)e) {
+            if(replay.reaching) {
+                if(!r.e) return "reject";
+                return effect(r.e,env,resultType,(unused,after)=>"reject");
+            }
             auto writes=updating(current);
             // The entry returns the evaluated row, carrying its length
             // outside the argument's scope. Sequence this conversion just
@@ -2643,6 +2651,7 @@ private final class SourceWriter {
     }
 
     string counted(RepeatExp r,Locals env,Expression resultType,Finish next) {
+        if(r in replay.plan.repeats) return visitBody(r,env,resultType,next);
         auto bound=cast(LiteralExp)r.num;
         string name;
         if(auto id=cast(Identifier)r.num) if(id.type is ℕt()) {
@@ -2798,6 +2807,139 @@ private final class SourceWriter {
     // continuation share exactly the same PSI declarations and guards.
     string[CallExp] summaries;
 
+    // During a bounded query replay a syntactic site can occur more than
+    // once. The ordinal path belongs to the visit, not to the sampled
+    // environment. Summaries are shared at the enclosing function entry.
+    import qsymqueries : VisitPlan;
+    private struct Replay {
+        VisitPlan plan;
+        Locals entry;
+        string[immutable(size_t)[]][CallExp] saved;
+        string definitions;
+        bool reaching;
+    }
+    private Replay replay;
+
+    // Sampling the joint keeps the method result. The actual path also
+    // commits the updated receiver (see effect in qsymleanrecords).
+    string queryArgument(CallExp q,Locals env,Expression ty) {
+        if(!hasReceiverCall(q.arg)) return program(q.arg,env,ty);
+        return effect(q.arg,env,ty,(v,after)=>point(widenValue(v,q.arg.type,ty)));
+    }
+
+    string visitSummary(CallExp q) {
+        if(auto summary=q in summaries) return *summary;
+        if(!replay.plan.repeats.length && !replay.plan.branching) return null;
+        auto k=isBuiltInCall(q);
+        if(k!=BuiltIn.Expectation && k!=BuiltIn.Marginal) return null;
+        auto path=replay.plan.path.idup;
+        if(auto sites=q in replay.saved) if(auto name=path in *sites) return *name;
+        auto mean=k==BuiltIn.Expectation;
+        auto ty=mean?ℝ():q.arg.type;
+        bool contains(Expression e) {
+            if(e is q) return true;
+            if(!e || cast(LambdaExp)e || cast(FunctionDef)e) return false;
+            foreach(c;e.components) if(contains(c)) return true;
+            return false;
+        }
+        string reach(Expression e, Locals env) {
+            if(auto b=cast(CompoundExp)e) {
+                foreach(i,s;b.s) if(contains(s))
+                    return statements(b.s[0..i],env,ty,(Locals live)=>reach(s,live));
+            }
+            if(auto r=cast(RepeatExp)e) if(r in replay.plan.repeats)
+                return visitBody(r,env,ty,(Locals live)=>reach(r.bdy,live),path[replay.plan.path.length]);
+            if(auto i=cast(IteExp)e) {
+                if(contains(i.cond)) throw unsupported(i);
+                auto left=contains(i.then);
+                return effect(i.cond,env,ty,(v,after) {
+                    auto hit=reach(left?i.then:i.othw,after);
+                    return branch(v,left?hit:"reject",left?"reject":hit);
+                });
+            }
+            if(auto a=cast(DefineExp)e) e=a.e2;
+            else if(auto a=cast(AAssignExp)e) e=assignmentValue(a);
+            else if(auto r=cast(ReturnExp)e) e=r.e;
+            if(withoutForwarding(e) is q) return queryArgument(q,env,ty);
+            // A query may be an operand. Evaluate the preceding operands
+            // on the reaching path, including short-circuit conditions.
+            Expression[] parts;
+            if(auto b=cast(ABinaryExp)e) parts=[b.e1,b.e2];
+            else if(auto t=cast(TupleExp)e) parts=t.e;
+            else if(auto v=cast(VectorExp)e) parts=v.e;
+            else if(auto a=cast(TypeAnnotationExp)e) return reach(a.e,env);
+            else if(auto u=cast(AUnaryExp)e) return reach(u.e,env);
+            else if(auto i=cast(IndexExp)e) parts=[i.e,i.a];
+            string operand(size_t i,Locals live) {
+                if(i==parts.length) throw unsupported(e);
+                if(contains(parts[i])) return reach(parts[i],live);
+                return effect(parts[i],live,ty,(v,after){
+                    auto rest=operand(i+1,after);
+                    if(cast(AndThenExp)e) return branch(v,rest,"reject");
+                    if(cast(OrElseExp)e) return branch(v,"reject",rest);
+                    return rest;
+                });
+            }
+            return operand(0,env);
+        }
+        auto old=replay.reaching;
+        auto outer=replay.plan.path;
+        replay.reaching=true;
+        replay.plan.path=null;
+        scope(exit) { replay.reaching=old; replay.plan.path=outer; }
+        auto joint=reach(current.body_,replay.entry);
+        auto name=text("visit",++serial);
+        auto op=mean?(checked?"checkedMean":"mean"):"normalizedLaw";
+        replay.definitions~="let " ~ name ~ " := " ~ op ~ " <|\n  " ~ indent(joint) ~ "\n";
+        return replay.saved[q][path]=name;
+    }
+
+    string visitBody(RepeatExp r,Locals env,Expression resultType,Finish next,size_t stop=size_t.max) {
+        auto block=r.bdy;
+        string prefix;
+        auto entry=loopEntry(block,env,prefix);
+        // At the first visit a value can widen, including the empty
+        // vector that becomes a row. Bind its conversion once, just
+        // before the first visit or the zero-trip exit.
+        foreach(d;block.blscope_.splitVars) if(auto seed=lookup(d.splitFrom,entry)) {
+            auto from=shape(typeForDecl(d.splitFrom),d.splitFrom);
+            auto to=shape(typeForDecl(d),d);
+            if(from !is to) {
+                auto name=fresh();
+                auto value=widenValue("some " ~ seed,from,to);
+                prefix~="assign " ~ paren(value) ~ " fun " ~ name ~ " =>\n";
+                entry[d.splitFrom]=name;
+            }
+        }
+        auto outer=replay.plan.path;
+        auto n=replay.plan.repeats[r];
+        string step(size_t i,Locals before) {
+            auto saved=replay.plan.path;
+            scope(exit) replay.plan.path=saved;
+            auto here=before.dup;
+            foreach(d;block.blscope_.splitVars) if(auto value=lookup(d.splitFrom,before)) {
+                here[d]=value;
+                if(i==n) foreach(out_;block.blscope_.mergedVars)
+                    if(out_.getId==d.getId && !out_.isDerivedFrom(d)) here[out_.mergedInto]=value;
+            }
+            if(i==n) {
+                replay.plan.path=outer;
+                return next(here);
+            }
+            replay.plan.path=outer~i;
+            if(i==stop) return next(here);
+            return statements(block.s,here,resultType,(Locals live) {
+                auto back=before.dup;
+                foreach(d,old;before) if(auto v=d in live) back[d]=*v;
+                foreach(d;block.blscope_.splitVars) foreach(out_;block.blscope_.mergedVars)
+                    if(out_.getId==d.getId && !out_.isDerivedFrom(d))
+                        if(auto value=lookup(out_,live)) back[d.splitFrom]=value;
+                return step(i+1,back);
+            });
+        }
+        return prefix ~ step(0,entry);
+    }
+
     // If the result is not real, the joint for a local expectation and
     // its continuation have different bind operators. Replay the prefix
     // as a real program. A one-visit repeat introduces a scope but no
@@ -2827,7 +2969,7 @@ private final class SourceWriter {
                 auto q=cast(CallExp)withoutForwarding(rhs);
                 if(!q || isBuiltInCall(q)!=BuiltIn.Expectation) continue;
                 auto name=text("summary",++serial);
-                auto joint=prefix((Locals env)=>program(q.arg,env,ℝ()));
+                auto joint=prefix((Locals env)=>queryArgument(q,env,ℝ()));
                 definitions~="let " ~ name ~ " := mean <|\n  " ~ indent(joint) ~ "\n";
                 summaries[q]=name;
                 queries~=q;
@@ -2854,7 +2996,7 @@ private final class SourceWriter {
                 if(kind!=BuiltIn.Expectation && kind!=BuiltIn.Marginal || q in summaries) return;
                 auto mean=kind==BuiltIn.Expectation;
                 auto ty=mean?ℝ():q.arg.type;
-                auto joint=enter(ty,(Locals env)=>program(q.arg,env,ty));
+                auto joint=enter(ty,(Locals env)=>queryArgument(q,env,ty));
                 auto name=text("summary",++serial);
                 auto op=mean?(checked?"checkedMean":"mean"):"normalizedLaw";
                 definitions~="let " ~ name ~ " := " ~ op ~ " <|\n  " ~ indent(joint) ~ "\n";
@@ -2933,7 +3075,7 @@ private final class SourceWriter {
             auto ty=mean ? ℝ() : query.arg.type;
             auto callback=text("query",++serial);
             auto visit=queryScope(seq[0..i],initial,ty,(Locals env) {
-                auto joint=program(query.arg,env,ty);
+                auto joint=queryArgument(query,env,ty);
                 auto v=text("summary",++serial);
                 summaries[query]=v;
                 scope(exit) summaries.remove(query);
@@ -2978,6 +3120,9 @@ private final class SourceWriter {
         auto previous=current;
         current=fd;
         scope(exit) current=previous;
+        auto enclosing=replay;
+        replay=Replay.init;
+        scope(exit) replay=enclosing;
         auto prior=replaysPaths;
         replaysPaths=needsReplay(fd.body_);
         scope(exit) replaysPaths=prior;
@@ -3000,11 +3145,12 @@ private final class SourceWriter {
         // A local read and a draw have different effects at a query.
         string body;
         auto seq=fd.body_.s;
-        if(seq.length && fd.ret is ℝ()) if(auto r=cast(ReturnExp)seq[$-1])
+        if(replaysPaths) replay.plan=VisitPlan.build(fd.body_);
+        if(!replay.plan.repeats.length && !replay.plan.branching && seq.length && fd.ret is ℝ()) if(auto r=cast(ReturnExp)seq[$-1])
             if(auto q=cast(CallExp)r.e) if(isBuiltInCall(q)==BuiltIn.Expectation && (seq.length>1 || q.arg.type is ℝ())) {
                 auto visit=queryScope(seq[0..$-1],initial,fd.ret,(Locals env) {
-                    auto joint=program(q.arg,env,ℝ());
-                    auto effect=read(q.arg,env,fd.ret,(unused)=>checked?"result":"ret result");
+                    auto joint=queryArgument(q,env,ℝ());
+                    auto effect=this.effect(q.arg,env,fd.ret,(unused,after)=>checked?"result":"ret result");
                     return "query " ~ paren(joint) ~ " " ~ paren("fun result => " ~ effect);
                 });
                 body=(checked?"expectationAtChecked":"expectationAt") ~ " fun query =>\n  " ~ indent(visit);
@@ -3021,6 +3167,11 @@ private final class SourceWriter {
             auto stop=queryScope(trial.again?seq[1..$]:trial.stop.s,initial,fd.ret,&finish);
             body=(checked?"retryChecked ":"retryThen ") ~ constant(trial.probability) ~
                  (trial.again?" true (":" false (") ~ stop ~ ")";
+        }
+        if(!body && (replay.plan.repeats.length || replay.plan.branching)) {
+            replay.entry=initial;
+            body=statements(seq,initial,updating(fd)?methodResultType(fd):(output?output:fd.ret),&finish);
+            body=replay.definitions ~ body;
         }
         if(!body) body=queryScope(seq,initial,updating(fd) ? methodResultType(fd) : (output?output:fd.ret),&finish);
         bool rec=callsSelf.get(fd,false);

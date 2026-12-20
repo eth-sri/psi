@@ -1,0 +1,11 @@
+// The first visit averages both paths. Only x=true reaches the second.
+def main(): ℝ {
+    x := flip(1/2);
+    a := 0:ℝ;
+    repeat 2 {
+        if x || a == 0 {
+            a = Expectation(x + a);
+        }
+    }
+    return a; // expected: 1/2·δ(1/2)[a]+1/2·δ(3/2)[a]
+}
