@@ -1,0 +1,10 @@
+// A solved deterministic orbit can coexist with an unsolved branch.
+def main(n:ℕ){
+    x := 1;
+    t := flip(1/3);
+    repeat n {
+        if t { x += uniform(0,1); } else { x = 2*x+1; }
+    }
+    return x; // expected: if n=0 then 2/3·δ(2·2^n-1)[x]+1/3·δ(1)[x] else if n=1 then 2/3·δ(2·2^n-1)[x]+1/3·[1≤x∧x≤2]·λ[x] else 2/3·δ(2·2^n-1)[x]+1/3·([1≤x∧x≤1+n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-(1)-k,0)^(n-1))/(n-1)!)·λ[x]
+}
+// qsym expectation: 2/3·(2·2^n-1)+1/3+1/6·n

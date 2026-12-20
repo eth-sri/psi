@@ -1,0 +1,10 @@
+// Cancellation removes a normalized coordinate but preserves the affine orbit.
+def main(n:ℕ){
+    x := 3;
+    repeat n {
+        u := uniform(0,1);
+        x = 2*x+u-u+1;
+    }
+    return x; // expected: δ(4·2^n-1)[x]
+}
+// qsym expectation: -1+4·(2)^(n)

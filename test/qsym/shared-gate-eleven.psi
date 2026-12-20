@@ -1,0 +1,10 @@
+// One gate controls every draw. The mass at zero stays 1/2.
+def main(){
+    x := 0;
+    t := flip(1/2);
+    repeat 11 {
+        x = x + uniform(0,1)·t;
+    }
+    return x; // expected: 1/2·δ(0)[x]+1/2·([0≤x∧x≤11]·(∑(k:ℕ). [k<11]·(-1)^k·choose(11,k)·max(x-k,0)^10)/10!)·λ[x]
+}
+// qsym expectation: 11/4

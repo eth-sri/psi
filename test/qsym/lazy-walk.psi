@@ -1,0 +1,9 @@
+// A fresh gate at each visit gives mass (1/2)^n at zero.
+def main(n:ℕ){
+    x := 0;
+    repeat n {
+        x += uniform(0,1)*flip(1/2);
+    }
+    return x; // expected: (1/2)^n·δ(0)[x]+(1/2)^n·(n·[0≤x∧x≤1]+(∑(j:ℕ). [j<n]·choose(n,j+2)·([0≤x∧x≤(j+2)]·(∑(k:ℕ). [k<(j+2)]·(-1)^k·choose((j+2),k)·max(x-k,0)^(j+1))/(j+1)!)))·λ[x]
+}
+// qsym expectation: 1/4·n

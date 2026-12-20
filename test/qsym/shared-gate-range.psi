@@ -1,0 +1,9 @@
+def main(n:ℕ){
+    x := 0;
+    t := flip(1/2);
+    for _ in 0..n {
+        x += t*uniform(0,1);
+    }
+    return x; // expected: if n=0 then δ(0)[x] else if n=1 then 1/2·δ(0)[x]+1/2·[0≤x∧x≤1]·λ[x] else 1/2·δ(0)[x]+1/2·([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]
+}
+// qsym expectation: 1/4·n

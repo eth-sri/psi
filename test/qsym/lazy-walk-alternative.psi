@@ -1,0 +1,9 @@
+// Take the constant translation out of both branches.
+def main(n:ℕ){
+    x := 0;
+    repeat n {
+        x += if flip(1/3) then uniform(0,1) else 2;
+    }
+    return x; // expected: (2/3)^n·δ(2·n)[x]+(2/3)^n·(1/2·n·[2·n-2≤x∧x≤2·n-1]+(∑(j:ℕ). [j<n]·choose(n,j+2)·(1/2)^(j+2)·([2·n-2·(j+2)≤x∧x≤2·n-(j+2)]·(∑(k:ℕ). [k<(j+2)]·(-1)^k·choose((j+2),k)·max(x-(2·n-2·(j+2))-k,0)^(j+1))/(j+1)!)))·λ[x]
+}
+// qsym expectation: 3/2·n

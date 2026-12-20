@@ -307,6 +307,7 @@ private struct ScalarReader {
 			if (coordinate.length) take("⁻¹");
 			if (input.startsWith("/0")) return false;
 			if (axis.length && input.startsWith("·λ[")) break;
+			if (depth == 0 && factor && input.startsWith("·δ(")) break;
 		} while (take("·") || take("/") || take("^") ||
 			(!factor && (take("+") || take("-"))));
 		return true;
@@ -333,9 +334,15 @@ private struct ScalarReader {
 	// any rank. Sum binders have no scope in the atomic components.
 	bool measureBranch(string x, bool allowPureAtoms) {
 		while (true) {
-			auto weight = input.matchFirst(regex(`^[0-9]+(?:/[1-9][0-9]*)?·δ\(`));
-			if (!weight.empty) input = weight.post;
-			else if (!take("δ(")) break;
+			if (!take("δ(")) {
+				// A binomial mixture can leave a rank-dependent atom.
+				// Parse the coefficient in the outer scope, before any
+				// density or summation coordinates are available.
+				auto weight = this;
+				weight.excluded = x;
+				if (!weight.expression(0,true) || !weight.take("·δ(")) break;
+				input = weight.input;
+			}
 			if (!expression(0) || !take(")[" ~ x ~ "]")) return false;
 			if (!take("+")) return allowPureAtoms;
 		}

@@ -1,0 +1,10 @@
+// The initial draw survives even when every increment vanishes.
+def main(n:ℕ){
+    x := uniform(-1,0);
+    t := flip(1/3);
+    repeat n {
+        x += uniform(0,1)*t;
+    }
+    return x; // expected: if n=0 then [-1≤x∧x≤0]·λ[x] else (2/3·[-1≤x∧x≤0]+1/3·([-1≤x∧x≤n]·(∑(k:ℕ). [k<(n+1)]·(-1)^k·choose((n+1),k)·max(x-(-1)-k,0)^n)/n!))·λ[x]
+}
+// qsym expectation: -1/2+1/6·n

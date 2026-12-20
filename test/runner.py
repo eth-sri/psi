@@ -320,6 +320,7 @@ return x; // expected: different legacy spelling
     closed += [
         ("expected", "(∑(k:ℕ). [k≤n]·erf((x-k)/sqrt(2)))·λ[x]"),
         ("expected", f"1/2·δ(0)[x]+1/2·{ramp}·λ[x]"),
+        ("expected", f"(1/2)^(n+1)·δ(0)[x]+(1/2)^n·{ramp}·λ[x]"),
         ("expected", f"if n=0 then 1/3·δ(1)[x]+2/3·{ramp}·λ[x] else δ(0)[x]+δ(1)[x]+{bits}·λ[x]"),
         ("expected", "if n=0 then [0≤x∧x≤1/2]·2·λ[x] else "
                      f"([0≤x∧x≤1/2+n]·{ramp}/(n!·1/2))·λ[x]"),
@@ -332,6 +333,11 @@ return x; // expected: different legacy spelling
     ]
     rejected = [
         ("expected", f"1/0·δ(0)[x]+1/2·{ramp}·λ[x]"),
+        ("expected", f"(1/2)^x·δ(0)[x]+{ramp}·λ[x]"),
+        ("expected", f"(1/2)^k·δ(0)[x]+{ramp}·λ[x]"),
+        ("expected", f"f(n)·δ(0)[x]+{ramp}·λ[x]"),
+        ("expected", f"1+2·δ(0)[x]+{ramp}·λ[x]"),
+        ("expected", f"·δ(0)[x]+{ramp}·λ[x]"),
         ("expected", f"1/2·δ(0)[y]+1/2·{ramp}·λ[x]"),
         ("expected", f"1/2·δ(k)[x]+1/2·{ramp}·λ[x]"),
         ("expected", f"1/2·δ({ramp})[x]+1/2·{ramp}·λ[x]"),
