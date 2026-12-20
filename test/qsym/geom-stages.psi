@@ -1,0 +1,4 @@
+// args: --cdf
+def main() {
+    return geometric(1/3)+geometric(1/2); // expected: if r<0 then 0 else 1-2·(2/3)^(⌊r⌋+1)+(1/2)^(⌊r⌋+1)
+}

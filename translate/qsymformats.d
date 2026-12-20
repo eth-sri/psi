@@ -106,7 +106,7 @@ struct Formats {
                     enforce(source.length || !report.law.literal.length,
                             "the reported measure has no scalar expectation");
                     break;
-                case Query.cdf: source = report.pointView(variable,true); break;
+                case Query.cdf: source = report.scalarCDF(variable); break;
                 case Query.measure:
                     source = report.law.density.length ? report.law.density.replace("@axis@",variable)
                            : report.law.scalarPMF.length ? report.law.scalarPMF

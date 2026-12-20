@@ -1,0 +1,6 @@
+// args: --nonormalize
+def main(){
+    observe(flip(1/3));
+    return geometric(1/2)+geometric(1/3); // expected: ∑(i:ℕ). (2/9·(2/3)^i-1/6·(1/2)^i)·δ(i)[r]
+}
+// qsym expectation: 1

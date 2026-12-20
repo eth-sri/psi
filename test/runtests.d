@@ -323,12 +323,24 @@ private struct ScalarReader {
 		// where there are too few draws to form a continuous density.
 		while (take("if ")) {
 			if (!expression(0) || !take("=") || !expression(0) || !take(" then ")) return false;
-			if (take("δ(")) {
-				if (!expression(0) || !take(")[" ~ measure[1] ~ "]")) return false;
-			} else if (!densityBranch(measure[1])) return false;
+			if (!atomBranch(measure[1]) && !densityBranch(measure[1])) return false;
 			if (!take(" else ")) return false;
 		}
 		return densityBranch(measure[1]) && !input.length;
+	}
+
+	// At rank zero a mixture of affine walks can have several atoms.
+	// Consume every coordinate and weight. Keep the density summation
+	// grammar disabled here, including inside the arguments of δ.
+	bool atomBranch(string x) {
+		auto start = input;
+		do {
+			auto weight = input.matchFirst(regex(`^[0-9]+(?:/[1-9][0-9]*)?·δ\(`));
+			if (!weight.empty) input = weight.post;
+			else if (!take("δ(")) { input = start; return false; }
+			if (!expression(0) || !take(")[" ~ x ~ "]")) { input = start; return false; }
+		} while (take("+"));
+		return true;
 	}
 
 	bool densityBranch(string x) {

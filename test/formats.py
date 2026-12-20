@@ -56,8 +56,26 @@ def check_formats():
     check_python(coin, "y", [(0, 0.25), (1, 0.75), (2, 0)])
     check_python(coin, "y", [(-1, 0), (0.5, 0.25), (2, 1)], "--cdf")
 
+    pascal = ROOT / "test/qsym/geom-pascal.psi"
+    for target in ("gnuplot", "matlab", "mathematica", "maple", "python", "sympy", "lisp"):
+        curve = run("--raw", "--" + target, "--cdf", pascal)
+        assert curve and "choose(" not in curve, (target, curve)
+    check_python(pascal, "r", [(-1, 0), (0, 1/8), (0.5, 1/8), (1, 5/16), (2, 1/2)], "--cdf")
+    # Expanding (r-5)/3 into r/3-5/3 can move a jump to the next bin.
+    check_python(ROOT / "test/qsym/geom-phases.psi", "r",
+                 [(4.5, 0), (5, 1/12), (7.5, 1/12), (8, 2/9), (11, 163/432)], "--cdf")
+
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
+        higher = tmp / "higher.psi"
+        draws = "+".join(["geometric(1/2)"] * 5)
+        higher.write_text(f"def main() ⇒ 5+3*({draws});\n", encoding="utf-8")
+        points = [(4, 0)]
+        mass = 0
+        for i in range(12):
+            mass += math.comb(i+4, 4) / 2**(i+5)
+            points.extend([(5+3*i, mass), (7.5+3*i, mass)])
+        check_python(higher, "r", points, "--cdf")
         program = tmp / "mean.psi"
         program.write_text("def main(x:ℝ):ℝ { return x^2+1/2; }\n", encoding="utf-8")
         check_python(program, "x", [(0, 0.5), (2, 4.5)], "--expectation")

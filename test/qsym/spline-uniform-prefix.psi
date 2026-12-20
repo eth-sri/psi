@@ -1,0 +1,10 @@
+def main(n:ℕ){
+    x := 0;
+    x += uniform(-1,1);
+    repeat n{
+        x += uniform(0,1);
+    }
+    return x; // expected: if n=0 then ([-1≤x∧x≤1]·(1/2))·λ[x] else ([-1≤x∧x≤1+n]·(∑(k:ℕ). [k≤n]·(-1)^k·choose(n,k)·(max(x-(-1)-k,0)^n-max(x-(-1)-k-2,0)^n))/(n!·2))·λ[x]
+}
+
+// qsym expectation: 1/2·n

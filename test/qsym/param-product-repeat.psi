@@ -1,0 +1,9 @@
+def main(n:ℕ){
+    x:=1:ℝ;
+    repeat n{
+        x*=uniform(0,1)*uniform(0,1);
+    }
+    return x; // expected: if n=0 then δ(1)[x] else ([0<x∧x≤1]·(-log(x))^(2·n-1)/(2·n-1)!)·λ[x]
+}
+
+// qsym expectation: (1/4)^n

@@ -1,0 +1,11 @@
+def main(n:ℕ){
+    x := 0;
+    x += flip(1/2);
+    for i in 0..n{
+        x += uniform(0,1);
+    }
+    x += flip(1/2);
+    return x+uniform(0,1/2); // expected: if n=0 then (1/4·([0≤r∧r≤1/2]·2)+1/2·([1≤r∧r≤3/2]·2)+1/4·([2≤r∧r≤5/2]·2))·λ[r] else (1/4·([0≤r∧r≤1/2+n]·(∑(k:ℕ). [k≤n]·(-1)^k·choose(n,k)·(max(r-k,0)^n-max(r-k-1/2,0)^n))/(n!·1/2))+1/2·([1≤r∧r≤3/2+n]·(∑(k:ℕ). [k≤n]·(-1)^k·choose(n,k)·(max(r-(1)-k,0)^n-max(r-(1)-k-1/2,0)^n))/(n!·1/2))+1/4·([2≤r∧r≤5/2+n]·(∑(k:ℕ). [k≤n]·(-1)^k·choose(n,k)·(max(r-(2)-k,0)^n-max(r-(2)-k-1/2,0)^n))/(n!·1/2)))·λ[r]
+}
+
+// qsym expectation: 5/4+1/2·n

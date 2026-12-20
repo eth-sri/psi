@@ -1,0 +1,9 @@
+def main(){
+    x := 0;
+    x += flip(1/2);
+    repeat 2{ x += uniform(0,1); }
+    x += flip(1/2);
+    return x+uniform(0,1/2); // expected: (1/4·([0≤r∧r≤5/2]·(∑(k:ℕ). [k≤2]·(-1)^k·choose(2,k)·(max(r-k,0)^2-max(r-k-1/2,0)^2))/(2!·1/2))+1/2·([1≤r∧r≤7/2]·(∑(k:ℕ). [k≤2]·(-1)^k·choose(2,k)·(max(r-(1)-k,0)^2-max(r-(1)-k-1/2,0)^2))/(2!·1/2))+1/4·([2≤r∧r≤9/2]·(∑(k:ℕ). [k≤2]·(-1)^k·choose(2,k)·(max(r-(2)-k,0)^2-max(r-(2)-k-1/2,0)^2))/(2!·1/2)))·λ[r]
+}
+
+// qsym expectation: 9/4

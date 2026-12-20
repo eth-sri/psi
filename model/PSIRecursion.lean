@@ -133,12 +133,25 @@ private theorem readCounter {n : ℕ} (v : Fin (n+1) → ℕ) :
     Tensor.getValue (some v) (some 0) = some (v ⟨0, Nat.zero_lt_succ _⟩) := by
   simp [Tensor.getValue]
 
-macro "psi_repeat_translation" : tactic => `(tactic| (
+-- A sampled natural may be promoted to the real state of a repeat.
+-- Prove the domain tests of the casts before reducing the state packing.
+-- Keep these rewrites separate from the counter pass above so that the
+-- cast chain remains visible to repeatInitial and repeatDecrement.
+private theorem castRealKnown (n : ℕ) :
+    Functions.castQR.apply (Functions.castZQ.apply (Functions.castNZ.apply (some n))) =
+    some (((n : ℤ) : ℚ) : ℝ) := by
+  simp [Function1.apply, Functions.castNZ, Functions.castZQ, Functions.castQR]
+
+macro "psi_repeat_translation " program:ident : tactic => `(tactic| (
   simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,
     Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd,
     repeatInitial, repeatSigned, repeatDecrement, Tensor.pairValue, Tensor.consValue, Tensor.nilValue,
     Option.some_bind, Option.map, readCounter, Value.mask]
-  rfl
+  first
+  | rfl
+  | unfold $program:ident
+    simp only [realOfNat, toInt, toRat, toReal, castRealKnown, Option.some_bind, Option.map]
+    rfl
 ))
 
 end

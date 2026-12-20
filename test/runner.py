@@ -324,6 +324,7 @@ return x; // expected: different legacy spelling
         ("expected", "if n=0 then δ(0)[x] else if n=1 then [0≤x∧x≤1]·λ[x] else "
                      f"({bits}/((n-1)!·(1/2)^(n·(n-1)/2)))·λ[x]"),
         ("expected", f"(∑(k:ℕ). [k≤(n+1)]·choose(n+1,k)·{endpoints})·λ[x]"),
+        ("expected", "if n=0 then 1/2·δ(0)[x]+1/2·δ(1)[x] else (∑(k:ℕ). [k<n]·max(x-k,0))·λ[x]"),
         ("expected", "([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]"),
     ]
     rejected = [
@@ -357,6 +358,9 @@ return x; // expected: different legacy spelling
         ("expected", endpoints.replace("[1,2,3]", "[1,2]") + "·λ[x]"),
         ("expected", endpoints.replace("[1,2,3]", "[1,f(2),3]") + "·λ[x]"),
         ("expected", endpoints.replace("][i]", "][j]") + "·λ[x]"),
+        ("expected", "if n=0 then 1/2·δ(0)[x]+1/2·δ(1)[y] else (∑(k:ℕ). [k<n]·max(x-k,0))·λ[x]"),
+        ("expected", "if n=0 then 1/0·δ(0)[x] else (∑(k:ℕ). [k<n]·max(x-k,0))·λ[x]"),
+        ("expected", "if n=0 then 1/2·δ(k)[x] else (∑(k:ℕ). [k<n]·max(x-k,0))·λ[x]"),
         ("expected", "(∑(k:ℕ). [k<k]·max(x-k,0))·λ[x]"),
         ("expected", "(∑(k:ℕ). [k<n]·max(x-k,0)+1)·λ[x]"),
         ("expected", "(∑(k:ℕ). [k<n]·f(k))·λ[x]"),

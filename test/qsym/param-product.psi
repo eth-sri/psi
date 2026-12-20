@@ -1,0 +1,7 @@
+def main(){
+    x := uniform(-3,0);
+    y := uniform(0,2);
+    return -2*y*(x*uniform(-1/2,0)); // expected: ([r<0∧-6≤r]·(1/12·log(-1/6·r)^2))·λ[r]
+}
+
+// qsym expectation: -3/4

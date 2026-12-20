@@ -1,0 +1,10 @@
+def main(){
+    x := 0;
+    repeat 11{
+        x += uniform(0,1);
+    }
+    x += uniform(0,1/2);
+    return x+flip(1/2); // expected: (1/2·([0≤r∧r≤23/2]·(∑(k:ℕ). [k≤11]·(-1)^k·choose(11,k)·(max(r-k,0)^11-max(r-k-1/2,0)^11))/(11!·1/2))+1/2·([1≤r∧r≤25/2]·(∑(k:ℕ). [k≤11]·(-1)^k·choose(11,k)·(max(r-(1)-k,0)^11-max(r-(1)-k-1/2,0)^11))/(11!·1/2)))·λ[r]
+}
+
+// qsym expectation: 25/4

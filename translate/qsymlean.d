@@ -87,6 +87,10 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         if (law.density.length && report.relation == "BoundedEq") {
             auto variable = axis.length ? axis : "x";
             shown="Λ(" ~ variable ~ ":ℝ). " ~ report.measure(variable,true);
+        } else if (report.relation=="TotalEq" && law.atoms.length && law.leanType=="Bool") {
+            // Boolean atoms are unambiguous. Numeric atoms still need the
+            // type annotations supplied by formatOutcomes.
+            shown=report.measure("");
         } else shown=syntax.formatOutcomes(arena,view);
     }
     else if(available) {
@@ -145,7 +149,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         auto prove=input.ranges && input.rowSplits ?
             "simp only [" ~ (["source"] ~ input.stateHelpers).join(", ") ~ "]\n  psi_split_range_translation" :
             input.ranges ? "psi_range_translation" :
-            input.countedLoop ? "psi_repeat_translation" :
+            input.countedLoop ? "psi_repeat_translation source" :
             input.promotedState ?
             "conv_rhs => simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,\n" ~
             "    Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add,\n" ~
@@ -188,7 +192,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             "sample, assign, ok, branch, fault, ret, Option.some_bind]\n  rfl";
     }
     auto code=observationCertificate(arena,syntax,result,projected ? Report.init : report,
-        !projected && expectation,source,checked && !success,success || !normalize,errorOnly,projected);
+        !projected && expectation,source,checked && !success,success || !normalize,errorOnly,projected,cdf);
     checkAndWrite(path,code);
     return shown;
 }
