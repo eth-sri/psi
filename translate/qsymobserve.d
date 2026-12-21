@@ -598,7 +598,14 @@ mixin template QObserve(){
 		}
 		if(!freshExpression(o.var)) return null;
 		auto t=observedScalar(o.val,env);
-		return t.term?scoreAt(o.var,t.term,env,next(env)):null;
+		if(t.term) return scoreAt(o.var,t.term,env,next(env));
+		// A nondegenerate primitive is a pure probability kernel.
+		// Read the target once with its own checks and evaluate the
+		// likelihood only on success. A failed read sees mass one.
+		if(primitiveLaw(o.var,env).kind==Token.none || hasReceiverCall(o.val) ||
+				containsInScope(o.val,(e)=>!!cast(AAssignExp)e || isScopeQuery(e))) return null;
+		return stateValue(o.val,env,(string v,Env after)=>
+			scoreAt(o.var,coerceValue(v,o.val.type,ℝ(),after),env,next(after)));
 	}
 
 	private static bool refersTo(Expression e,Declaration d){

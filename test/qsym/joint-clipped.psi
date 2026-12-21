@@ -1,0 +1,12 @@
+// args: --nonormalize
+// The redundant bound is implied by the triangle. The independent
+// interval on t contributes only the fraction surviving both cuts.
+def main(){
+    x := uniform(-1,1);
+    t := uniform(0,4);
+    y := uniform(0,1);
+    observe(x+y < 0);
+    observe(2*x+2*y <= 0);
+    observe(1 <= t && t < 3);
+    return (y,-x); // expected: ([y-r≤0∧(r≤1∧0≤y)]·(1/4))·λ[y]·λ[r]
+}

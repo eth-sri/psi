@@ -152,7 +152,16 @@ mixin template LeanObservations() {
         if(freshDraw(o.val))
             return read(o.var,env,resultType,(v)=>apply(o.val,widenValue(v,o.var.type,ℝ())));
         if(!freshDraw(o.var)) throw unsupported(o);
-        return apply(o.var,realCoordinate(o.val,env));
+        // Preserve partial computations in the source, including checks
+        // nested inside an arithmetic expression. Resource or consistency
+        // failures in the exporter must still propagate to its caller.
+        string y;
+        try y = realCoordinate(o.val,env);
+        catch(Unsupported e) {
+            if(!continuousSite(o.var)) throw e;
+            return read(o.val,env,resultType,(v)=>apply(o.var,widenValue(v,o.val.type,ℝ())));
+        }
+        return apply(o.var,y);
     }
 
     private bool[FunctionDef] observing;

@@ -112,8 +112,11 @@ private final class SourceWriter {
     alias Then = string delegate(string);
     alias Finish = string delegate(Locals);
 
-    Exception unsupported(Expression e) {
-        return new Exception(text("PSI source certificate does not yet support ",e.kind," (",typeid(e),") at ",e.loc,
+    static final class Unsupported : Exception {
+        this(string message) { super(message); }
+    }
+    Unsupported unsupported(Expression e) {
+        return new Unsupported(text("PSI source certificate does not yet support ",e.kind," (",typeid(e),") at ",e.loc,
             ". Use --lean-qsym for a translation-only certificate."));
     }
     void visit() { enforce(budget-- != 0, "PSI source certificate exceeds the expression size limit"); }
@@ -1694,9 +1697,10 @@ private final class SourceWriter {
                         (v)=>op ~ " " ~ paren(v));
                 }
             }
-            if(name=="categorical" && checked) {
+            if((name=="categorical" || name=="Categorical") && checked) {
                 unions=true;
-                return argument(c.arg,arrayTy(ℝ()),env,resultType,(v)=>"categorical " ~ paren(v));
+                auto operation=name=="categorical"?"categorical":"categoricalLaw";
+                return argument(c.arg,arrayTy(ℝ()),env,resultType,(v)=>operation ~ " " ~ paren(v));
             }
             if(name=="log" && checked)
                 return argument(c.arg,ℝ(),env,resultType,(v)=>"checkedLog " ~ paren(v));

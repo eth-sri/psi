@@ -373,5 +373,19 @@ def categorical (probabilities : Option (Row ℝ)) : Checked ℕ :=
     draw ⟨rangeValue (some p.1) (some fun i =>
       scaleValue (weight i) (diracValue (some i)))⟩
 
+/-- Distribution-valued Categorical checks the input before inference.
+    In particular an invalid row faults at the call, not inside the
+    inferred distribution. -/
+def categoricalLaw (probabilities : Option (Row ℝ)) : Checked (Law ℕ) :=
+  assign probabilities fun p =>
+  let weight (i : ℕ) := RowChoice.restrict (Functions.ltN.apply (some i) (some p.1)) (rowEntry p i)
+  let total (f : Option ℝ → Option ℝ) := Summation.value norm (some fun i : ℕ =>
+    RowChoice.select (Functions.ltN.apply (some i) (some p.1)) (f (weight i)) (realOfNat (some 0)))
+  let negatives := total fun x => bitReal (Value.lt x (some ((0 : ℤ) : ℝ)))
+  let valid := Value.and (Value.not (nonzeroR negatives)) (eqR (total id) (some ((1 : ℤ) : ℝ)))
+  assign valid fun accepted => check (some accepted) <|
+    inferLaw fun _ => draw ⟨rangeValue (some p.1) (some fun i =>
+      scaleValue (weight i) (diracValue (some i)))⟩
+
 end
 end QSym.PSI

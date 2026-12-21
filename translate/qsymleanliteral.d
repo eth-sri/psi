@@ -8,7 +8,7 @@ mixin template LeanLiterals() {
     import ast.expression, ast.type;
     import std.conv : text;
     import qsymtensorliteral : IndexedTerm, pointLiteral;
-    import qsymsample : parseSampleLiteral;
+    import qsymsample : parseSampleLiteral, SampleLiteral;
 
     bool literals;
     string literalKernel(CallExp call, Locals env, Expression result, bool asValue = false) {
@@ -32,7 +32,8 @@ mixin template LeanLiterals() {
             return collectArgument(1);
         }
         auto atom = pointLiteral(spec);
-        if (!atom.point || spec.parameters.length + 1 != args.length) return null;
+        if (spec.parameters.length + 1 != args.length) return null;
+        if (!atom.point) return asValue ? null : realKernel(spec,call,args,env,result);
         literals = true;
         unions = true;
 
@@ -193,6 +194,240 @@ mixin template LeanLiterals() {
             if (asValue) return p.valid ? null : term;
             auto d = point(term);
             return p.valid ? "Sym.domain " ~ paren(p.valid) ~ " " ~ paren(d) : d;
+        }
+        return collect(1);
+    }
+
+    // Read the scalar fragment of a sym density directly into the source
+    // model. No qsym term, normalized distribution or inferred weight is
+    // used. Every output coordinate must have a source of its own.
+    private string realKernel(SampleLiteral spec, CallExp call, Expression[] args, Locals env, Expression result) {
+        import qsym.spec : Pattern, Parser, pattern;
+        import qsymjoint : kernelBody;
+        import std.algorithm : canFind;
+        auto axes = spec.results;
+        auto fields = call.type.isTupleTy;
+        if (axes.length == 1) {
+            if (call.type !is ℝ()) return null;
+        } else {
+            if (!fields || fields.length != axes.length || !fields.length) return null;
+            foreach (i; 0 .. fields.length) if (fields[i] !is ℝ()) return null;
+        }
+        auto expr = Parser(kernelBody(spec)).parseRawExpression();
+        alias Inputs = string[string];
+        bool mentions(Pattern p, string name) {
+            if (p.binder == name) return false;
+            if (p.name == name && !p.called) return true;
+            foreach (a; p.args) if (mentions(a,name)) return true;
+            return false;
+        }
+        // A natural expression must remain natural until its use as a
+        // real. In particular, widening a recursive function before
+        // taking its fixed point would change its argument domain.
+        Inputs naturals;
+        bool nat(string ty) { return ty == "ℕ" || ty == "Nat"; }
+        string natural(Pattern p, Inputs locals, Inputs functions = null) {
+            visit();
+            auto a = p.args;
+            if (!a.length && !p.called) {
+                if (p.name == "#" && p.number >= 0) return text("some (",p.number," : ℕ)");
+                return locals.get(p.name,null);
+            }
+            if (p.name == "$ascribe" && p.annotation && nat(p.annotation.name))
+                return natural(a[0],locals,functions);
+            if (p.name == "$add" || p.name == "$mul") {
+                auto x = natural(a[0],locals,functions);
+                if (!x) return null;
+                auto y = natural(a[1],locals,functions);
+                return y ? (p.name == "$add" ? "addN " : "mulN ") ~ paren(x) ~ " " ~ paren(y) : null;
+            }
+            if (p.called && a.length == 1) if (auto f = p.name in functions) {
+                auto arg = natural(a[0],locals,functions);
+                return arg ? "Option.bind " ~ paren(arg) ~ " " ~ *f : null;
+            }
+            if (p.name != "$apply") return null;
+            auto fn = a[0];
+            auto arg = natural(a[1],locals,functions);
+            if (!arg) return null;
+            auto inner = locals.dup;
+            auto scope_ = functions.dup;
+            string fix;
+            if (fn.name == "$fix") {
+                auto ty = fn.annotation;
+                if (ty.name != "arrow" || ty.args.length != 2 ||
+                        !nat(ty.args[0].name) || !nat(ty.args[1].name)) return null;
+                auto name = fresh();
+                fix = "Recursion.fixedValue (some fun " ~ name ~ " : ℕ → Option ℕ => ";
+                inner.remove(fn.binder);
+                scope_[fn.binder] = name;
+                fn = fn.args[0];
+            }
+            if (fn.name != "$lambda" || fn.args.length != 1 || !nat(fn.annotation.name)) return null;
+            auto v = fresh();
+            inner[fn.binder] = "some " ~ v;
+            scope_.remove(fn.binder);
+            auto b = natural(fn.args[0],inner,scope_);
+            if (!b) return null;
+            auto body = fix ~ "some fun " ~ v ~ " : ℕ => " ~ b ~ (fix ? ")" : "");
+            return "Option.bind " ~ paren(body) ~ " (Option.bind " ~ paren(arg) ~ ")";
+        }
+        string realTerm(Pattern t, Inputs values) {
+            visit();
+            auto a = t.args;
+            if (!a.length && !t.called) {
+                if (t.name == "#") return text("some ((", t.number, " : ℤ) : ℝ)");
+                if (auto v = t.name in values) return *v;
+                if (axes.canFind(t.name)) throw unsupported(call);
+                if (t.name == "π" || t.name == "pi") return "some Functions.pi";
+                if (t.name == "e") return "some Functions.e";
+                auto external = local(t.name, "sym");
+                externalReals[t.name] = external;
+                return "some " ~ external;
+            }
+            if (t.name == "$apply" && a[0].name == "$lambda" && a[0].args.length == 1 &&
+                    (a[0].annotation.name == "ℝ" || a[0].annotation.name == "Real")) {
+                auto arg = realTerm(a[1],values), x = fresh();
+                auto inner = values.dup;
+                inner[a[0].binder] = "some " ~ x;
+                auto outer = naturals;
+                naturals = naturals.dup;
+                naturals.remove(a[0].binder);
+                scope (exit) naturals = outer;
+                return "Option.bind " ~ paren(arg) ~ " (fun " ~ x ~ " : ℝ => " ~
+                    realTerm(a[0].args[0],inner) ~ ")";
+            }
+            if (t.name == "$apply" || t.name == "$add" && naturals.length)
+                if (auto n = natural(t,naturals)) return "realOfNat " ~ paren(n);
+            if (t.name == "$mul") {
+                // A bracket masks the whole product. Keep its evaluation
+                // order even when a later factor could be undefined.
+                string[] tests;
+                string factor(Pattern p) {
+                    if (p.name == "$iverson") {
+                        tests ~= realTerm(p.args[0], values);
+                        return null;
+                    }
+                    if (p.name != "$mul") return realTerm(p, values);
+                    auto l = p.args[0], r = p.args[1];
+                    if (l.name == "#" && r.name == "$inv" && r.args[0].name == "#" &&
+                            r.args[0].number > 0)
+                        return text("some (literalReal (", l.number, " / ", r.args[0].number, "))");
+                    auto u = factor(l), v = factor(r);
+                    return !u ? v : !v ? u : "mulR " ~ paren(u) ~ " " ~ paren(v);
+                }
+                auto product = factor(t);
+                if (!product) product = "some ((1 : ℤ) : ℝ)";
+                foreach_reverse (test; tests)
+                    product = "Value.mask " ~ paren(test) ~ " " ~ paren(product);
+                return product;
+            }
+            if (!a.length) throw unsupported(call);
+            auto x = paren(realTerm(a[0],values));
+            if (a.length == 1) switch (t.name) {
+                case "$neg": return "negR " ~ x;
+                case "$abs": return "Value.abs " ~ x;
+                case "$iverson": return "bitReal " ~ x;
+                case "sqrt": return "Functions.sqrtR.apply " ~ x;
+                case "exp": return "Functions.expR.apply " ~ x;
+                case "$inv": return "Value.inv " ~ x;
+                default: throw unsupported(call);
+            }
+            if (a.length != 2) throw unsupported(call);
+            if (t.name == "$pow" && a[1].name == "#" && a[1].number >= 0)
+                return text("Option.map (fun v : ℝ => v ^ (",a[1].number," : ℕ)) ",x);
+            auto op = t.name == "$add" ? "addR" : t.name == "$le" ? "Value.le" :
+                t.name == "$lt" ? "Value.lt" : t.name == "$pow" ? "Functions.powerR.apply" :
+                t.name == "and" ? "Value.and" :
+                t.name == "or" ? "Value.or" : null;
+            if (!op) throw unsupported(call);
+            return op ~ " " ~ x ~ " " ~ paren(realTerm(a[1],values));
+        }
+        string coordinate(Pattern p) {
+            if (p.name == "$distributionApply") {
+                auto axis = p.args[1].name;
+                if (!axes.canFind(axis) || p.args[1].args.length) throw unsupported(call);
+                return axis;
+            }
+            string found;
+            foreach (a; p.args) if (auto name = coordinate(a)) {
+                if (found && found != name) throw unsupported(call);
+                found = name;
+            }
+            return found;
+        }
+        string plus(string a, string b) { return "Sym.plus " ~ paren(a) ~ " " ~ paren(b); }
+        string scale(string w, string d) { return "Sym.scale " ~ paren(w) ~ " " ~ paren(d); }
+        string sourceOf(Pattern t, string axis, Inputs values) {
+            auto a = t.args;
+            if (t.name == "$add") return plus(sourceOf(a[0],axis,values), sourceOf(a[1],axis,values));
+            if (t.name == "$distributionApply" && a[1].name == axis) {
+                if (a[0].name == "λ" && !a[0].called) return "Sym.lebesgue";
+                if ((a[0].name == "δ" || a[0].name == "dirac") && a[0].args.length == 1)
+                    return "ret " ~ paren(realTerm(a[0].args[0],values));
+            }
+            if (t.name != "$mul") throw unsupported(call);
+            auto left = coordinate(a[0]), right = coordinate(a[1]);
+            if (!!left == !!right) throw unsupported(call);
+            auto law = left ? a[0] : a[1], weight = left ? a[1] : a[0];
+            auto d = sourceOf(law,axis,values);
+            if (law.name == "$distributionApply" && law.args[0].name != "λ" && !mentions(weight,axis))
+                return scale(realTerm(weight,values),d);
+            auto x = fresh(), inner = values.dup;
+            inner[axis] = "some " ~ x;
+            return "Sym.weight " ~ paren(d) ~ " fun " ~ x ~ " => " ~ realTerm(weight,inner);
+        }
+        // A sum can have a different dependency order in each summand.
+        // Draw each coordinate once in dependency order and return the
+        // resulting tuple in the written order, retaining correlations.
+        string joint(Pattern t, Inputs params) {
+            if (t.name == "$add") return plus(joint(t.args[0],params),joint(t.args[1],params));
+            Pattern[string] sources;
+            Pattern weight;
+            void split(Pattern p) {
+                if (p.name == "$mul") {
+                    split(p.args[0]);
+                    split(p.args[1]);
+                } else if (auto axis = coordinate(p)) {
+                    if (axis in sources) throw unsupported(call);
+                    sources[axis] = p;
+                } else weight = weight ? pattern("$mul",[weight,p]) : p;
+            }
+            split(t);
+            if (sources.length != axes.length) throw unsupported(call);
+            string prefix;
+            auto inputs = params.dup;
+            while (sources.length) {
+                auto pending = sources.length;
+                foreach (name; axes) {
+                    auto law = sources.get(name,null);
+                    if (!law) continue;
+                    bool ready = true;
+                    foreach (other; sources.keys)
+                        if (other != name && mentions(law,other)) ready = false;
+                    if (!ready) continue;
+                    auto binder = fresh();
+                    prefix ~= "sample " ~ paren(sourceOf(law,name,inputs)) ~ " fun " ~ binder ~ " =>\n";
+                    inputs[name] = "some " ~ binder;
+                    sources.remove(name);
+                }
+                if (pending == sources.length) throw unsupported(call);
+            }
+            string[] entries;
+            foreach (name; axes) entries ~= inputs[name];
+            auto values = "ret " ~ paren(product(fields,entries));
+            return prefix ~ (weight ? scale(realTerm(weight,inputs),values) : values);
+        }
+        literals = true;
+        unions = true;
+        Inputs params;
+        string collect(size_t i) {
+            if (i < args.length) return read(args[i],env,result,(v) {
+                params[spec.parameters[i-1]] = widenValue(v,args[i].type,ℝ());
+                if (args[i].type is ℕt()) naturals[spec.parameters[i-1]] = v;
+                return collect(i+1);
+            });
+            auto d = axes.length == 1 ? sourceOf(expr,axes[0],params) : joint(expr,params);
+            return checked ? "draw " ~ paren(d) : d;
         }
         return collect(1);
     }

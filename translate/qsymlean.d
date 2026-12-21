@@ -105,7 +105,10 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             auto kind = expectation?Query.mean:errorOnly?Query.error:cdf?Query.cdf:Query.measure;
             auto query=project(arena,result,checked,kind,normalize,x);
             if(path.length) projected = new ProjectedObservation(query,kind,slot);
-            shown=title(kind==Query.measure ? syntax.format(arena,query) : formatProjection(arena,syntax,query));
+            import qsym.cumulative : simplifyCDF;
+            auto compact=kind==Query.cdf ? simplifyCDF(arena,syntax,query,slot).display : null;
+            shown=title(compact.length ? compact :
+                kind==Query.measure ? syntax.format(arena,query) : formatProjection(arena,syntax,query));
         } else if(presentation || success || raw) shown=syntax.format(arena,result);
         else if(!checked && fd.retNames.length==1) {
             shown="unnormalized outcomes[" ~ axis ~ given ~ "] = " ~ syntax.formatAt(arena,result,axis);

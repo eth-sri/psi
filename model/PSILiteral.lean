@@ -13,6 +13,17 @@ theorem pull_spec (p : Option ℝ) (a : RealAxis) (x : ℝ) :
     pull p a = some x ↔ ∃ y, p = some y ∧ RealAxis.forward (some x) a = some y :=
   (RealAxis.preimage p a).property x
 
+/-- A literal kernel is an unnormalized program. Bracket weights are
+    evaluated at the drawn value. Scaling a complete row remains strict. -/
+def lebesgue : Program ℝ := ⟨Distribution.lebesgueValue⟩
+
+def plus (p q : Program α) : Program α := ⟨Distribution.addValue p.run q.run⟩
+
+def scale (w : Option ℝ) (p : Program α) : Program α := ⟨Distribution.scaleValue w p.run⟩
+
+def weight (p : Program ℝ) (f : ℝ → Option ℝ) : Program ℝ :=
+  ⟨Distribution.weightValue (some f) p.run⟩
+
 def domain (test : Option Bool) (d : Program α) : Program α :=
   ⟨Binding.guardValue test d.run⟩
 
