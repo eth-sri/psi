@@ -1,0 +1,7 @@
+// The zero-width interval is a point mass. All other rows contribute
+// their first two conditional moments before the geometric sum.
+def main(){
+    n := geometric(1/2);
+    x := uniform(0,n);
+    return (Expectation(x),Expectation(x*x)); // expected: δ(1/2)[r₁]·δ(1)[r₂]
+}

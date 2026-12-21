@@ -1,0 +1,10 @@
+// The observed draw uses x, while the reported coordinate is its cube
+// root. The likelihood exponent and the map must be inferred separately.
+def main(){
+    x := uniform(0,1);
+    t := x^(1/3);
+    observe(flip(x));
+    return t; // expected: 2·([0≤t∧t≤1]·(3·t^5))·λ[t]
+}
+// qsym success: Λ(t:ℝ). ([0≤t∧t≤1]·(3·t^5))·λ[t]
+// qsym expectation: 6/7

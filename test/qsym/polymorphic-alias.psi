@@ -1,0 +1,7 @@
+// Capture x before it changes. The draw belongs to each invocation.
+def main(x:ℝ){
+    def f[u:*]:ℝ { return x+flip(1/2); }
+    h := f;
+    x+=1;
+    return h; // expected: δ(λ(u:Type). Λ(x1:ℝ). 1/2·δ(x)[x1]+1/2·δ(x+1)[x1])[h]
+}

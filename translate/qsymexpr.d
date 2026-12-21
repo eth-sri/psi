@@ -81,7 +81,8 @@ mixin template QExpressions(){
 			string boundValue(string value){
 				if(auto closure=value in templates){
 					auto fn=closure.function_;
-					enforce(fn.isSquare && !genericClosure(fn,closure.captured).function_,
+					import qsymshape : uniformTypeFamily;
+					enforce(fn.isSquare && (!genericClosure(fn,closure.captured).function_ || uniformTypeFamily(fn)),
 						"first-class type abstraction requires a concrete instantiation");
 					return functionValue(fn,closure.captured);
 				}

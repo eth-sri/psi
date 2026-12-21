@@ -5,12 +5,34 @@ module qsymshape;
 import ast.declaration : FunctionDef;
 import ast.expression : CallExp, CatExp, Expression, ForExp, Identifier, LetExp, ReturnExp, VectorForExp, withoutIdentityAnnotations;
 import ast.semantic_ : isPreludeCall;
-import ast.type : VectorTy;
+import ast.type : VectorTy, FunTy;
 
 // A lowering preference shared by the qsym translation and the Lean
 // source embedding. A short literal loop can expand to a fold. Longer
 // and symbolic loops keep their counters in a recursive kernel.
 enum loopUnrollThreshold = 10;
+
+// A type family argument is selected before supplying the runtime
+// parameters of an ordinary call.
+bool typeCallback(Expression type) {
+    import ast.type : TypeTy;
+    auto sig=cast(FunTy)type;
+    if(!sig || !sig.isSquare) return false;
+    foreach(p;sig.params) if(!cast(TypeTy)p.vtype) return false;
+    return true;
+}
+
+// A type abstraction whose body and result are independent of the
+// type arguments has an ordinary, uniform kernel. Its parameters can
+// remain type codes when the function escapes its defining scope.
+bool uniformTypeDomain(FunTy sig) {
+    return typeCallback(sig) && sig.params.length && !sig.cod.hasAnyFreeVar(sig.names);
+}
+
+bool uniformTypeFamily(FunctionDef fd) {
+    return fd.isSquare && fd.body_ && uniformTypeDomain(fd.ftype) &&
+        !fd.body_.hasAnyFreeVar(fd.ftype.names);
+}
 
 private Expression fillElement(Expression t) {
     import ast.type : ArrayTy;

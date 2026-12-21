@@ -1,0 +1,7 @@
+// Depressing this cubic gives a left branch with scale 2 and center 1.
+// The draw stays on one side of the turning point.
+def main() {
+    x := uniform(-8,-5);
+    return (x-1)^3 - 12*(x-1) + 7; // expected: (if -614<r∧r<-137 then 1/(144·cosh(acosh(-1/16·(r-7))/3)^2-36) else 0)·λ[r]
+}
+// qsym expectation: -1367/4

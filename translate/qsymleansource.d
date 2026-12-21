@@ -224,6 +224,7 @@ private final class SourceWriter {
         if(auto id=cast(Identifier)t) if(auto name=lookup(id.meaning,typeBinders)) return name;
         if(cast(UnionTy)t || cast(ArrayTy)t || cast(VectorTy)t && !t.isTupleTy) return unionCarrier(t);
         if(t is unit) return "Unit";
+        if(cast(TypeTy)t) return "Binding.Ty";
         if(cast(BottomTy)t) return "Empty";
         if(auto arrow=cast(FunTy)t)
             return paren((checked?"CheckedClosure ":"Closure ") ~ carrier(arrow.dom) ~ " " ~ carrier(arrow.cod));
@@ -941,6 +942,8 @@ private final class SourceWriter {
         }
         auto lambda=cast(LambdaExp)e;
         auto outer=lambda?lambda.fd:cast(FunctionDef)e;
+        if(auto id=cast(Identifier)e) if(id.meaning)
+            outer=cast(FunctionDef)id.meaning.canonicalSource;
         if(!outer || !outer.isSquare || !outer.body_ || outer.body_.s.length!=1) throw unsupported(e);
         auto ret=cast(ReturnExp)outer.body_.s[0];
         auto inner=ret?cast(LambdaExp)ret.e:null;
@@ -976,6 +979,107 @@ private final class SourceWriter {
                 "\n  " ~ indent(paren(arm(choice.othw))) ~ " fun " ~ name ~ " =>\n" ~ rest);
         }
         return "let " ~ name ~ " := " ~ typeFunction(e,env) ~ "\n" ~ rest;
+    }
+
+    // Higher-rank PSI arguments are families of Lean functions. Bind
+    // each one at the call site, outside the ordinary argument and any
+    // recursive approximation. A recursive call may reuse the binder,
+    // but it may not change the family while keeping the same self.
+    Locals[FunctionDef] callbackParameters;
+    string callbackCall(CallExp c,Locals env,Expression resultType) {
+        import qsymshape : typeCallback;
+        if(c.isSquare) return null;
+        auto id=cast(Identifier)c.e;
+        auto fd=id && id.meaning ? cast(FunctionDef)id.meaning.canonicalSource : null;
+        if(!fd || fd.isSquare || !fd.body_ || fd.context || fd.capturedDecls.length) return null;
+        auto tuple=cast(TupleExp)c.arg;
+        auto args=fd.isTuple && tuple ? tuple.e : [c.arg];
+        if(args.length!=fd.params.length) return null;
+        auto active=fd in callbackParameters;
+        Locals bound;
+        string prefix;
+        Expression[] values,fields;
+        foreach(i,p;fd.params) {
+            if(!typeCallback(p.vtype)) {
+                values~=args[i];
+                fields~=p.vtype;
+                continue;
+            }
+            if(active) {
+                auto v=cast(Identifier)forwarded(args[i]);
+                if(!v || lookup(v.meaning,env)!=(*active)[p]) throw unsupported(c);
+                bound[p]=(*active)[p];
+            } else {
+                auto name=local(p.getName,text("family",++serial));
+                prefix~="let " ~ name ~ " := " ~ typeFunction(args[i],env) ~ "\n";
+                bound[p]=name;
+            }
+        }
+        if(!bound.length || !values.length) return null;
+        auto state=fields.length==1 ? fields[0] : tupleTy(fields);
+        string fn;
+        if(active) fn=functionName(fd,c);
+        else {
+            if(fd in functions) throw unsupported(c);
+            callbackParameters[fd]=bound;
+            scope(exit) { callbackParameters.remove(fd); functions.remove(fd); }
+            fn=paren(functionBody(fd,bound,false,null,state));
+        }
+        string apply(size_t index,string[] xs) {
+            if(index==values.length) {
+                auto actual=xs.length==1 ? xs[0] : product(state.isTupleTy,xs);
+                return "assign " ~ paren(actual) ~ " " ~ fn;
+            }
+            return argument(values[index],fields[index],env,resultType,
+                (v)=>apply(index+1,xs~v));
+        }
+        return prefix ~ apply(0,null);
+    }
+
+    // Install the actual type arguments only for the lexical scope of
+    // this instantiation. Never erase an effectful type computation.
+    bool bindConcreteTypes(FunctionDef fd,Expression[] args) {
+        if(args.length!=fd.params.length) return false;
+        foreach(i,p;fd.params) {
+            if(!cast(TypeTy)p.vtype) return false;
+            auto t=staticTypeValue(args[i]);
+            if(!t) return false;
+            auto actual=carrier(unfoldTypeVariables(t));
+            typeBinders[p]=actual;
+            if(p.name && p.name.meaning) typeBinders[p.name.meaning]=actual;
+        }
+        return true;
+    }
+
+    // A square application may itself produce a value, with no following
+    // call. Instantiate its type parameters lexically. A recursive back
+    // edge at these same parameters denotes the same fixed point.
+    bool[FunctionDef] typeInstances;
+    string typeInstance(CallExp c) {
+        if(!c.isSquare || cast(FunTy)c.type) return null;
+        auto id=cast(Identifier)c.e;
+        auto fd=id && id.meaning ? cast(FunctionDef)id.meaning.canonicalSource : null;
+        if(!fd || !fd.isSquare || !fd.body_ || fd.capturedDecls.length || fd.context) return null;
+        auto tuple=cast(TupleExp)c.arg;
+        auto args=fd.isTuple && tuple ? tuple.e : [c.arg];
+        if(!args.length || args.length!=fd.params.length) return null;
+        foreach(p;fd.params) if(!cast(TypeTy)p.vtype) return null;
+        if(fd in typeInstances) {
+            foreach(i,p;fd.params) {
+                auto arg=cast(Identifier)args[i];
+                if(!arg || arg.meaning !is p && (!p.name || arg.meaning !is p.name.meaning))
+                    throw unsupported(c);
+            }
+            return functionName(fd,c);
+        }
+        if(fd in functions) return null;
+        auto saved=typeBinders;
+        typeBinders=saved.dup;
+        scope(exit) typeBinders=saved;
+        if(!bindConcreteTypes(fd,args)) return null;
+        typeInstances[fd]=true;
+        scope(exit) { typeInstances.remove(fd); functions.remove(fd); }
+        return paren(functionBody(fd));
     }
 
     // A square application to types instantiates a single polymorphic Lean
@@ -1681,6 +1785,8 @@ private final class SourceWriter {
             if(auto inst=cast(CallExp)c.e) if(auto array=arrayClosure(inst,env))
                 return argument(c.arg,(cast(FunTy)inst.type).dom,env,resultType,(args)=>
                     "assign " ~ paren(args) ~ " " ~ paren(array));
+            if(auto term=callbackCall(c,env,resultType)) return term;
+            if(auto term=typeInstance(c)) return term;
             if(auto term=typeApplication(c,env,resultType)) return term;
             if(auto term=indexedApplication(c,env,resultType)) return term;
             if(auto term=dependentTupleCall(c,env,resultType,strictLet)) return term;
@@ -2498,7 +2604,8 @@ private final class SourceWriter {
                     if(auto term=curriedRowCall(call,env,resultType,d,inner,&next)) return term;
             }
             auto rest=next(inner);
-            if(auto arrow=cast(FunTy)rhs.type) if(arrow.isSquare)
+            import qsymshape : uniformTypeDomain;
+            if(auto arrow=cast(FunTy)rhs.type) if(arrow.isSquare && !uniformTypeDomain(arrow))
                 return bindTypeFunction(rhs,env,resultType,name,rest);
             if(aliasType) {
                 auto t=unfoldTypeVariables(aliasType);
@@ -3185,9 +3292,11 @@ private final class SourceWriter {
         return false;
     }
 
-    // A family indexed by naturals takes runtime values. Unlike a family
-    // over types, it has an ordinary closure as its Lean carrier.
+    // Natural witnesses and the type codes of a uniform family have
+    // ordinary closure carriers. Other type abstractions use Lean families.
     bool valueFamily(FunctionDef fd) {
+        import qsymshape : uniformTypeFamily;
+        if(uniformTypeFamily(fd)) return true;
         if(!fd.isSquare || !fd.params.length) return false;
         foreach(p;fd.params) if(p.vtype !is ℕt()) return false;
         return true;
@@ -3195,7 +3304,7 @@ private final class SourceWriter {
 
     string functionBody(FunctionDef fd, Locals captures=null, bool localDefinition=false,
                         FunctionDef indices=null, Expression state=null, Expression output=null) {
-        if(!fd.body_ || fd.isSquare && !valueFamily(fd)) throw unsupported(fd);
+        if(!fd.body_ || fd.isSquare && fd !in typeInstances && !valueFamily(fd)) throw unsupported(fd);
         // A nested value lambda can close over its type parameters.
         if(fd.context && !localDefinition && (!typeBinders.length || fd.context.vtype !is contextTy(true))) throw unsupported(fd);
         auto previous=current;
@@ -3216,7 +3325,9 @@ private final class SourceWriter {
             initial[p]=local(p.getName);
             names~=initial[p];
         }
-        foreach(p;fd.params) {
+        auto callbacksHere=fd in callbackParameters;
+        if(fd !in typeInstances) foreach(p;fd.params) {
+            if(callbacksHere && p in *callbacksHere) continue;
             auto v=local(p.getName);
             initial[p]=v;
             openLocals(v,p.witnesses,p.opened,initial);
@@ -3268,8 +3379,9 @@ private final class SourceWriter {
         callsSelf.remove(fd);
         if(!names.length) return rec?"recursive fun self =>\n  " ~ indent(body):body;
         if(!state) state=fd.ftype.dom;
-        auto name=indices || fd.isTuple?fresh():names[0];
-        if(indices || fd.isTuple) body=unpackFields(state,name,names) ~ body;
+        bool unpack=indices || (callbacksHere ? names.length>1 : fd.isTuple);
+        auto name=unpack?fresh():names[0];
+        if(unpack) body=unpackFields(state,name,names) ~ body;
         auto prefix=rec?"recursiveAt fun self ":"fun ";
         return prefix ~ paren(name ~ " : " ~ carrier(state)) ~ " =>\n  " ~ indent(body);
     }

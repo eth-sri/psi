@@ -99,6 +99,109 @@ mixin template QRecursiveRecords(){
         return pack(functions);
     }
 
+    import qsym.binding : BoundOp, BoundTerm;
+    import qsym.functional : FunctionSyntax, FunctionResult;
+    import qsym.ir : Arena;
+
+    // A chain of direct recursive fields is encoded as a function on
+    // paths. Read the labels along its unique edge and keep the open
+    // remainder as an input parameter, never as an invented terminator.
+    // These finite observations alone would not justify equality on
+    // arbitrary paths. Rebuild the observer with packNode and require
+    // identical normal forms, including the guards for invalid paths.
+    string displayRecord(FunctionDef fd,Arena arena,FunctionSyntax syntax,FunctionResult law,
+                         BoundTerm point,scope string delegate(BoundTerm) display) {
+        import std.array : join;
+        import std.exception : enforce;
+        auto root=recordOf(fd.ret);
+        if(!root) return null;
+        auto family=pathFamily(root);
+        if(family.length!=1 || !singleEdge(family)) return null;
+        auto fields=recordFields(root);
+        auto count=labelFields(root,family);
+        auto b=law.bindings;
+        string[] names;
+        size_t edge;
+        foreach(i,f;fields) {
+            names~=fresh();
+            if(isPathEdge(f,family)) {
+                if(cast(ArrayTy)f.vtype) return null;
+                edge=i;
+            }
+        }
+
+        BoundTerm normal(BoundTerm value) {
+            auto r=b.normalize(value,4096,true);
+            enforce(!r.exhausted,"record display reduction budget exceeded");
+            return r.output;
+        }
+        // Keep fields in declaration order. Only labels occupy slots in
+        // the observation, regardless of where the child was declared.
+        auto constructor=packNode(root,family,names,null);
+        foreach_reverse(i,f;fields)
+            constructor="(λ("~names[i]~":"~typeName(f.vtype,null)~")."~constructor~")";
+        auto encode=syntax.closedTerm(arena,b,constructor);
+        auto hole=b.push(b.empty(),b.type(point));
+        auto plug=b.rename(normal(encode),hole,null);
+        BoundTerm prefix;
+        BoundTerm[][] spine;
+        enum maxNodes=32;
+        foreach(depth;0..maxNodes+1) {
+            auto path=depth ? arrayInit(text(depth),"0","ℕ") : emptyPath(family);
+            auto label=normal(b.apply(point,syntax.closedTerm(arena,b,path)));
+            auto node=b.node(label);
+            if(node.op==BoundOp.apply && b.node(b.at(node.a)).op==BoundOp.global &&
+               b.type(b.at(node.a))==b.type(point)) {
+                if(!spine.length) return null;
+                auto tail=b.at(node.a);
+                auto value=display(tail);
+                bool nominal;
+                foreach(p;fd.params)
+                    if(value==p.getName && recordOf(p.vtype) is root) nominal=true;
+                if(!nominal) return null;
+
+                // A fold can compose open constructors before the input
+                // is supplied. Straight-line code also admits inside-out
+                // reduction. Partial guards may associate differently.
+                auto wanted=normal(point);
+                bool matches=normal(b.apply(prefix,tail))==wanted;
+                auto raw=encode;
+                foreach(f;fields) raw=b.at(b.node(raw).a);
+                foreach_reverse(row;spine) {
+                    row[edge]=tail;
+                    string[] shown;
+                    foreach(j,v;row) {
+                        shown~="."~fields[j].getName~" ↦ "~(j==edge ? value : display(v));
+                    }
+                    value="{"~shown.join(",")~"}";
+                    if(!matches) {
+                        import std.algorithm : reverse;
+                        reverse(row);
+                        tail=normal(b.substitute(raw,b.empty(),row));
+                    }
+                }
+                return matches || tail==wanted ? value : null;
+            }
+            if(depth==maxNodes || node.op==BoundOp.bottom) return null;
+            auto values=new BoundTerm[fields.length];
+            auto frame=plug;
+            size_t slot=usesHeight(family)?1:0;
+            foreach(i,f;fields) {
+                if(i==edge) {
+                    frame=b.apply(frame,b.variable(hole,0));
+                    continue;
+                }
+                auto index=b.scalar(b.empty(),arena.natural_(slot++));
+                values[i]=count==1 ? label : normal(b.get(label,index));
+                frame=b.apply(frame,b.rename(values[i],hole,null));
+            }
+            if(prefix!=BoundTerm.init) frame=b.apply(b.rename(prefix,hole,null),frame);
+            prefix=normal(b.lambda(frame));
+            spine~=values;
+        }
+        return null;
+    }
+
     private string subtree(string value,size_t field,string index,AggregateTy[] family){
         string[] functions;
         foreach(kind;family){

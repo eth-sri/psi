@@ -154,7 +154,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
                 import qsymresults : formatPoint;
                 string[] points;
                 foreach(atom;law.coordinates) {
-                    auto value=formatPoint(arena,syntax,result,result.bindings.at(atom.value),fd.retNames,pmf,cdf);
+                    auto value=formatPoint(arena,syntax,result,result.bindings.at(atom.value),fd,pmf,cdf);
                     if(!value.length) {
                         // Keep tuple axes grouped when the carrier does not
                         // have one component per syntactic return name.

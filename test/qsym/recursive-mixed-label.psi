@@ -1,0 +1,13 @@
+// The recursive field splits labels of different types. Constructor
+// assignment order must not affect the layout.
+dat Node {
+    left: ℝ;
+    parent: Node;
+    right: ℕ;
+    def Node(x: ℝ, t: Node, y: ℕ){ this.parent=t; this.right=y; this.left=x; }
+}
+def main(root: Node, a: ℝ){
+    x := root;
+    for i in [1..3) { x = Node(a+i, x, i); }
+    return x; // expected: δ({.left ↦ a+2,.parent ↦ {.left ↦ a+1,.parent ↦ root,.right ↦ 1},.right ↦ 2})[x]
+}

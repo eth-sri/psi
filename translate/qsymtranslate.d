@@ -4,7 +4,7 @@ import ast.declaration;
 import ast.expression;
 import ast.semantic_ : isPreludeSymbol;
 import ast.type;
-import qsymshape : groupedRow, VectorFill, vectorFill;
+import qsymshape : groupedRow, VectorFill, vectorFill, typeCallback;
 import qsymarrays : QArrays;
 import qsymdata : QData;
 import qsymvectors : QVectors;
@@ -308,13 +308,6 @@ final class Translator {
         return handle;
     }
 
-    private static bool typeCallback(Expression type) {
-        auto fn = cast(FunTy)type;
-        if (!fn || !fn.isSquare) return false;
-        foreach (param; fn.params) if (!cast(TypeTy)param.vtype) return false;
-        return true;
-    }
-
     private static bool hasTypeCallback(FunctionDef fd) {
         if (!fd.isSquare) foreach (param; fd.params) if (typeCallback(param.vtype)) return true;
         return false;
@@ -529,14 +522,18 @@ final class Translator {
     // Expanding mutually recursive declarations builds nested fixed points in
     // lexical scope, so a closure can still refer to the outer approximation.
     string functionValue(FunctionDef fd, Env env, bool enter = false, bool entry = false) {
+        import qsymshape : uniformTypeFamily;
         if (auto bound = fd in env) {
-            if (*bound in templates)
+            if (auto closure = *bound in templates) {
+                if (uniformTypeFamily(closure.function_))
+                    return functionValue(closure.function_, closure.captured);
                 throw new Exception(text("first-class type abstraction needs a concrete instantiation at ", fd.loc));
+            }
             if (auto used = *bound in recursive) *used = true;
             if (auto calls = *bound in rankedCalls) calls.escaped = true;
             return *bound;
         }
-        if (genericClosure(fd, env).function_)
+        if (genericClosure(fd, env).function_ && !uniformTypeFamily(fd))
             throw new Exception(text("first-class type abstraction needs a concrete instantiation at ", fd.loc));
         if (!fd.body_) throw new Exception(text("no PSI body for ", fd.getName));
         auto inner = env.dup;

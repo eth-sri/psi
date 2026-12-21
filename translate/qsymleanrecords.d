@@ -340,6 +340,35 @@ mixin template LeanRecords() {
     }
 
     string memberCall(CallExp c,Locals env,Expression answer) {
+        // A method's type arguments are bound outside the ordinary
+        // lambda. Both layers close over the same evaluated receiver.
+        if(!c.isSquare) if(auto inst=cast(CallExp)c.e) if(inst.isSquare)
+            if(auto method=receiverMethod(inst)) {
+                auto access=cast(FieldExp)inst.e;
+                auto arrow=cast(FunTy)inst.type;
+                auto body=method.body_;
+                auto ret=body && body.s.length==1 ? cast(ReturnExp)body.s[0] : null;
+                auto fun=ret ? cast(LambdaExp)ret.e : null;
+                if(!arrow || !fun || fun.fd.isSquare || changesReceiver(method)) throw unsupported(c);
+                auto args=cast(TupleExp)inst.arg;
+                auto actuals=method.isTuple && args ? args.e : [inst.arg];
+                auto family=read(access.e,env,inst.type,(v){
+                    auto saved=typeBinders;
+                    typeBinders=saved.dup;
+                    scope(exit) typeBinders=saved;
+                    if(!bindConcreteTypes(method,actuals)) throw unsupported(c);
+                    auto receiver=local("this",text("recv",++serial));
+                    auto inner=env.dup;
+                    if(method.context) inner[method.context]=receiver;
+                    if(method.contextVal) inner[method.contextVal]=receiver;
+                    auto kernel=memberFunction(fun.fd,access.e.type,inner,receiver);
+                    return point("Option.bind " ~ paren(v) ~ " (fun " ~ receiver ~ " => closure " ~ kernel ~ ")");
+                });
+                auto selected=fresh();
+                auto apply=argument(c.arg,arrow.dom,env,answer,
+                    (arg)=>"applyClosure (some " ~ selected ~ ") " ~ paren(arg));
+                return sequence(family,selected,apply,answer);
+            }
         if(auto method=receiverMethod(c)) {
             if(changesReceiver(method) || method.isSquare) throw unsupported(c);
             auto f=cast(FieldExp)c.e;
