@@ -1,0 +1,9 @@
+// A valid transition can read the index. The exit can still sample.
+def main(n:ℕ){
+    k:=2;
+    for i in 0..n{
+        k=k*k+i+1;
+    }
+    p:=uniform(0,1);
+    return p; // expected: [0≤p∧p≤1]·λ[p]
+}

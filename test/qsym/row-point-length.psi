@@ -1,0 +1,6 @@
+// The length is also the entry. Its arithmetic must agree at both uses.
+def main(n:ℕ){
+    x:=array(n+1,n+1);
+    return x; // expected: δ([n+1 for i in 0..n+1])[x]
+}
+// qsym expectation: [n+1 for i in 0..n+1]

@@ -1,0 +1,8 @@
+// A countdown packs a natural register into the same vector as the counter.
+def main(n:ℕ){
+    k:=2;
+    repeat n{
+        k·=k;
+    }
+    return 17; // expected: δ(17)[r]
+}

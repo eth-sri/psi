@@ -1,0 +1,6 @@
+// The entry of a deterministic vector can depend on a parameter.
+def main(n:ℕ,p:ℝ){
+    x:=vector(n,p);
+    return x; // expected: δ([p for i in 0..n])[x]
+}
+// qsym expectation: [p for i in 0..n]

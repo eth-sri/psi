@@ -1,0 +1,10 @@
+def main(n:ℕ){
+    x:=array(n,0);
+    y:=array(n,0);
+    for i in 0..n{
+        x[i]=i;
+        y[i]=2;
+    }
+    return (x,y); // expected: ∏(i<n). ((δ(i)[x[i]])·(δ(2)[y[i]]))
+}
+// qsym expectation: ([i for i in 0..n],[2 for i in 0..n])

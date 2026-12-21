@@ -1,0 +1,10 @@
+def main(n:ℕ){
+    x:=array(n,0);
+    y:=array(n,0);
+    for i in 0..n{
+        x[i]=uniform(i,i+1);
+        y[i]=uniform(0,1/(i+1));
+    }
+    return (x,y); // expected: ∏(i<n). ([i≤x[i]∧x[i]≤i+1]·λ[x[i]]·[0≤y[i]∧y[i]≤1/(i+1)]·(i+1)·λ[y[i]])
+}
+// qsym expectation: ([(2·i+1)/2 for i in 0..n],[1/(2·i+2) for i in 0..n])

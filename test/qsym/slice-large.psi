@@ -1,0 +1,14 @@
+def main(){
+    x:=array(1000,0);
+    y:=array(1000,0);
+    k:=2;
+    l:=1;
+    for i in 0..1000{
+        k·=k;
+        x[i]=flip(1/k);
+        l+=2;
+        y[i]=uniform(0,1/l);
+    }
+    return (x,y); // expected: ∏(i<1000). (((1-1/2^(2^(i+1)))·δ(0)[x[i]]+1/2^(2^(i+1))·δ(1)[x[i]])·[0≤y[i]∧y[i]≤1/(2·i+3)]·(2·i+3)·λ[y[i]])
+}
+// qsym expectation: ([1/2^(2^(i+1)) for i in 0..1000],[1/(4·i+6) for i in 0..1000])

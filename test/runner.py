@@ -282,7 +282,19 @@ return x; // expected: different legacy spelling
     density = "∏(i<n). (1/2·([0≤r[i]∧r[i]≤2]+[r[i]=1])·λ[r[i]])"
     indexed = "∏(j<m). (((sqrt(2·π)⁻¹·exp(-1/2·(s[j]-j)^2):ℝ))·λ[s[j]])"
     shared = "∏(i<n). (([0≤r[i]₁∧r[i]₁≤1])·λ[r[i]₁]·δ(r[i]₁)[r[i]₂])"
+    coin = "(1/2·δ(0)[x[i]]+1/2·δ(1)[x[i]])"
+    interval = "[0≤y[i]∧y[i]≤1/(2·i+3)]·(2·i+3)·λ[y[i]]"
+    joint = f"∏(i<n). ({coin}·{interval})"
     closed = [
+        ("expected", joint),
+        ("expected", f"∏(i<n). (({interval})·{coin}·(δ(i)[z[i]]))"),
+        ("expected", f"∏(i<n). ({coin}·{coin.replace('x', 'y')})"),
+        ("expected", f"{density[:-1]}·[0≤y[i]∧y[i]≤1]·λ[y[i]])"),
+        ("expected", f"∏(i<n). ([i≤x[i]∧x[i]≤i+1]·λ[x[i]]·{interval})"),
+        ("expected", f"∏(i<n). ({coin})"),
+        ("expected", f"∏(i<n). (δ(i)[z[i]]·δ(i+1)[x[i]]·{interval})"),
+        ("expected", f"{shared[:-1]}·{interval})"),
+        ("expected", f"({joint})·{second}·{scalar}"),
         ("expected", density),
         ("expected", indexed),
         ("expected", shared),
@@ -354,6 +366,26 @@ return x; // expected: different legacy spelling
         ("expected", "([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]"),
     ]
     rejected = [
+        ("expected", f"∏(i<n). ({coin[1:-1]}·{interval})"),
+        ("expected", f"∏(i<n). ({interval}·{coin[1:-1]})"),
+        ("expected", f"∏(i<n). ({coin}·{interval}·δ(i)[x[i]])"),
+        ("expected", f"∏(i<n). ({coin}+{interval})"),
+        ("expected", f"∏(i<n). δ(i)[x[i]]·δ(i)[y[i]]"),
+        ("expected", f"({joint})·(∏(j<m). (δ(1)[x[j]]))"),
+        ("expected", f"({joint})·(∏(j<m). (δ(i)[z[j]]))"),
+        ("expected", joint.replace("i<n", "i<x")),
+        ("expected", joint.replace("i<n", "i<y")),
+        ("expected", joint.replace("λ[y[i]]", "λ[y[j]]")),
+        ("expected", joint.replace("0≤y", "x[i]≤y")),
+        ("expected", joint.replace("0≤y", "x≤y")),
+        ("expected", joint.replace("δ(0)", "δ(y)")),
+        ("expected", joint.replace("δ(0)", "δ(y[i])")),
+        ("expected", joint.replace("δ(0)", "δ(bindD(d,g))")),
+        ("expected", joint.replace("2·i+3", "f(i)")),
+        ("expected", joint.replace("2·i+3", "1/0")),
+        ("expected", joint.replace("·[0", "·([0")),
+        ("expected", joint + ")"),
+        ("expected", joint[:-1]),
         ("expected", density.replace("[r[i]=1]", "[s[i]=1]")),
         ("expected", density.replace("[r[i]=1]", "[r[j]=1]")),
         ("expected", density.replace("[r[i]=1]", "[r[i]=1/0]")),

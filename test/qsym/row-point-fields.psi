@@ -1,0 +1,5 @@
+// Each component of the cell can have its own carrier and domain.
+def main(n:ℕ,p:ℤ){
+    x:=array(n,(p+1,p>0));
+    return x; // expected: δ([(p+1,1≤p) for i in 0..n])[x]
+}

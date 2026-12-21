@@ -1,0 +1,6 @@
+// Composite cells retain their own domain proof.
+def main(n:ℕ,p:ℝ){
+    x:=vector(n,p^2+3*p+2);
+    return x; // expected: δ([p^2+3·p+2 for i in 0..n])[x]
+}
+// qsym expectation: [p^2+3·p+2 for i in 0..n]

@@ -345,7 +345,7 @@ private struct ScalarReader {
 
 	// Parse a sum of measures on a scalar cell or an ordered tuple of
 	// fields. All summands must cover the same fields in the same order.
-	bool cellMeasure(string row, bool fields, bool bare) {
+	bool cellMeasure(string row, bool fields, bool allowSum) {
 		static string subscript(size_t j) {
 			immutable string[10] digits = ["₀","₁","₂","₃","₄","₅","₆","₇","₈","₉"];
 			return (j < 10 ? "" : subscript(j/10)) ~ digits[j%10];
@@ -368,8 +368,54 @@ private struct ScalarReader {
 			} while (fields && take("·"));
 			if (arity && previous.length != arity) return false;
 			arity = previous.length;
-		} while (!bare && take("+"));
-		return (!fields || arity > 1) && (bare || take(")")) && !input.length;
+		} while (allowSum && take("+"));
+		return (!fields || arity > 1) && !input.length;
+	}
+
+	// Several independent cells may share a product index. Locate the
+	// measure targets first, so neither a scalar multiplication nor a
+	// tuple field can be mistaken for the start of a new factor.
+	bool cellProduct(string index, string bound, bool bare, string[]* labels) {
+		if (!bare) {
+			if (!input.endsWith(")")) return false;
+			input = input[0..$-1];
+		}
+		struct Cell {
+			string label;
+			bool fields;
+			string rest;
+		}
+		Cell[] cells;
+		auto target = regex(`(?:\)|λ)\[(` ~ name ~ `)\[(` ~ name ~ `)\]([₀-₉]*)\]`);
+		foreach (m; input.matchAll(target)) {
+			if (m[2] != index || m[1] == index) return false;
+			if (!cells.length || m[1] != cells[$-1].label) {
+				if (m[1] in binders) return false;
+				// Reserve even later outputs while checking the first law.
+				binders[m[1]] = Binder.init;
+				cells ~= Cell(m[1],m[3].length != 0);
+			}
+			cells[$-1].rest = m.post;
+		}
+		if (!cells.length || (bare && cells.length != 1)) return false;
+		foreach (id; bound.matchAll(regex(name)))
+			if (id.hit in binders) return false;
+		foreach (i, cell; cells) {
+			if (i && !take("·")) return false;
+			// A sum must be scoped to its own cell. An ungrouped sum
+			// would leave some of the other outputs unbound.
+			bool allowSum = !bare && cells.length == 1;
+			input = input[0..$-cell.rest.length];
+			while (cell.rest.startsWith(")")) {
+				if (!take("(")) return false;
+				cell.rest = cell.rest[1..$];
+				allowSum = true;
+			}
+			if (!cellMeasure(cell.label ~ "[" ~ index ~ "]",cell.fields,allowSum)) return false;
+			input = cell.rest;
+			if (labels) *labels ~= cell.label;
+		}
+		return !input.length;
 	}
 
 	bool density() {
@@ -412,9 +458,9 @@ private struct ScalarReader {
 	}
 }
 
-// Check that every factor in the product uses the same output and
-// coordinate. The residual check still scans all scalar expressions.
-bool atomProduct(string output, bool pmf) {
+// Check that every factor uses the bound coordinate. The residual
+// check still scans all scalar expressions.
+bool atomProduct(string output, bool pmf, string[]* labels = null) {
 	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
 	auto header = output.matchFirst(regex(`^(?:\(|\[[^\[\]∏]+\]·)?∏\((` ~ name ~ `)<([^.]+)\)\. `));
 	if (header.empty || !scalarExpression(header[2],header[1])) return false;
@@ -422,7 +468,6 @@ bool atomProduct(string output, bool pmf) {
 	auto value = `-?[0-9]+(?:/[1-9][0-9]*)?`;
 	auto axes = name ~ `(?:,` ~ name ~ `)*`;
 	auto position = `\[` ~ index ~ `\]`;
-	auto coordinate = "(" ~ name ~ ")" ~ position;
 	auto tuple = output.startsWith("(");
 	auto rest = header.post;
 	// A single point mass may be printed without parentheses. Parse
@@ -433,13 +478,8 @@ bool atomProduct(string output, bool pmf) {
 		if (!rest.startsWith("(")) return false;
 		rest = rest[1..$];
 	}
-	if (!tuple && !pmf) {
-		auto last = rest.matchFirst(regex(`\[` ~ coordinate ~ `([₀-₉]*)\]` ~ (bare ? "$" : `\)$`)));
-		if (last.empty || last[1] == index || !scalarExpression(header[2],last[1])) return false;
-		auto scan = ScalarReader(rest);
-		scan.excluded = last[1];
-		return scan.cellMeasure(last[1] ~ "[" ~ index ~ "]",last[2].length != 0,bare);
-	}
+	if (!tuple && !pmf)
+		return ScalarReader(rest).cellProduct(index,header[2],bare,labels);
 	auto atom = `δ\(` ~ value ~ `\)`;
 	if (pmf) atom = `\[(` ~ name ~ `|\(` ~ axes ~ `\))` ~ position ~ "=" ~ value ~ `\]`;
 	auto pattern = regex(atom);
@@ -477,7 +517,7 @@ private bool jointProduct(string output) {
 	auto interval = regex(`^\[` ~ number ~ `≤(` ~ name ~ `)∧(` ~ name ~ `)≤` ~ number ~
 		`\]·(?:` ~ positive ~ `·)?λ\[(` ~ name ~ `)\]$`);
 	auto point = regex(`^δ\(\[([^\[\]]+) for (` ~ name ~ `) in 0\.\.([^\[\]]+)\]\)\[(` ~ name ~ `)\]$`);
-	auto coordinate = regex(`\[(` ~ name ~ `)\[(` ~ name ~ `)\][₀-₉]*\]\)$`);
+	auto header = regex(`^∏\((` ~ name ~ `)<`);
 	bool[string] axes, indices;
 	foreach (m; output.matchAll(regex(`∏\((` ~ name ~ `)<`))) indices[m[1]] = true;
 	foreach (m; output.matchAll(regex(` for (` ~ name ~ `) in 0\.\.`))) indices[m[1]] = true;
@@ -496,27 +536,29 @@ private bool jointProduct(string output) {
 			if (!output.startsWith("·(")) return false;
 			output = output["·".length..$];
 		}
-		string axis, index;
+		string[] labels;
+		string index;
 		if (factor.startsWith("∏(")) {
-			auto x = factor.matchFirst(coordinate);
-			if (x.empty || !atomProduct(factor,false)) return false;
-			axis = x[1];
-			index = x[2];
+			auto x = factor.matchFirst(header);
+			if (x.empty || !atomProduct(factor,false,&labels)) return false;
+			index = x[1];
 		} else if (factor.startsWith("δ(")) {
 			auto x = factor.matchFirst(point);
 			if (x.empty || x[2] == x[4] || !scalarExpression(x[1]) || !scalarExpression(x[3],x[2])) return false;
-			axis = x[4];
+			labels ~= x[4];
 			index = x[2];
 		} else {
 			auto x = factor.matchFirst(interval);
 			if (x.empty || x[1] != x[2] || x[1] != x[3]) return false;
-			axis = x[1];
+			labels ~= x[1];
 		}
-		if (axis in axes) return false;
-		axes[axis] = true;
+		foreach (label; labels) {
+			if (label in axes) return false;
+			axes[label] = true;
+		}
 		// Each index is local to its factor, even if siblings reuse it.
 		foreach (id; factor.matchAll(regex(name)))
-			if (id.hit in indices && id.hit != index && id.hit != axis) return false;
+			if (id.hit in indices && id.hit != index && !labels.canFind(id.hit)) return false;
 	}
 	return axes.length >= 2;
 }

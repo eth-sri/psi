@@ -31,6 +31,11 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             auto rows=rowReport(arena,candidate,checked,normalize);
             if(!expectation || rows.meanFromLaw) report=rows;
         }
+        if(!report.available && !errorOnly && !pmf && !cdf &&
+           (cast(ArrayTy)fd.ret || cast(VectorTy)fd.ret)) {
+            import qsym.rowreport : pointRowReport;
+            report=pointRowReport(arena,syntax,candidate,axis,checked,normalize);
+        }
         if(!report.available)
             report=queryReport(arena,candidate,checked,axis,expectation,errorOnly,normalize,&syntax,checked);
         if (!report.available && !expectation && !errorOnly && !pmf && !cdf) {
@@ -239,7 +244,12 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             "    Functions.powNN, Functions.addN, Functions.mulN, Function2.apply, Option.some_bind, if_true]\n  rfl";
         source.translationProof="by\n  change _ = (original γ).evalDirect ξ ρ\n" ~
             "  unfold original\n  " ~ prove;
-        if(rowKernel && (report.composition is null || report.composition.cells.length == 1)) {
+        if(rowKernel && report.composition !is null && report.composition.jointPrefix.length &&
+            report.composition.cells.length > 1) {
+            // Compare the packed state by conversion before expanding
+            // both sides into every checked assignment continuation.
+            source.translationProof="by\n  try rewrite (config := { transparency := .default }) [PSI.openArgument]\n  rfl";
+        } else if(rowKernel && (report.composition is null || report.composition.cells.length == 1)) {
             import std.string : replace;
             // Small kernels often translate by conversion alone. Keep
             // structural application available for dependent arguments.

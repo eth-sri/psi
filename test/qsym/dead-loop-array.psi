@@ -1,0 +1,10 @@
+// An unused deterministic state must not force the construction of its trajectory.
+def main(){
+    x:=array(1000,0);
+    k:=2;
+    for i in 0..1000{
+        k·=k;
+    }
+    return x; // expected: δ([0 for i in 0..1000])[x]
+}
+// qsym expectation: [0 for i in 0..1000]

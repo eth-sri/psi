@@ -1,0 +1,10 @@
+// Drop a superexponential register before solving the surviving recurrence.
+def main(n:ℕ){
+    k:=2;
+    r:=3;
+    for i in 0..n{
+        k·=k;
+        r+=1;
+    }
+    return r; // expected: δ(n+3)[r]
+}

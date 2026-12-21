@@ -1,0 +1,10 @@
+// Dead registers can depend on each other within the loop.
+def main(n:ℕ){
+    k:=2;
+    r:=3;
+    for i in 0..n{
+        k·=k;
+        r+=k;
+    }
+    return 12; // expected: δ(12)[r]
+}
