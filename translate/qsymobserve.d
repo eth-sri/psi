@@ -93,6 +93,7 @@ struct GraphObservation {
 	GraphStep[] steps;
 	GraphStep named;
 	CObserveExp site;
+	FunctionDef observer;
 	Expression operand, target;
 	bool joint;
 	size_t end;
@@ -127,6 +128,23 @@ GraphObservation graphObservation(Expression[] seq){
 	}
 	foreach(i,s;seq[1..$]){
 		auto e=unscopedStatement(s);
+		// A returned call whose first operation observes its argument
+		// also consumes the current coordinate. Keep the whole graph
+		// through pure local assignments and run the remaining callee
+		// after the fibre has supplied the original source value.
+		if(auto ret=cast(ReturnExp)e) if(ret.e && result.steps.length){
+			auto c=cast(CallExp)observationOperand(ret.e);
+			Expression target;
+			if(auto fd=observingFunction(c,target)){
+				if(!uses(c.arg) || uses(target) || fd.ret !is ret.e.type) break;
+				result.observer=fd;
+				result.operand=c.arg;
+				result.target=target;
+				result.site=cast(CObserveExp)unscopedStatement(fd.body_.s[0]);
+				result.end=i+2;
+				return result;
+			}
+		}
 		if(auto o=cast(CObserveExp)e){
 			if(!result.steps.length) break;
 			auto l=uses(o.var), r=uses(o.val);
@@ -186,14 +204,212 @@ GraphObservation graphObservation(Expression[] seq){
 	return GraphObservation.init;
 }
 
+// A filtered sampler is a graph of primitive coordinates. Carry the
+// pointwise predicate through the call. Taking an ordinary distribution
+// first can lose whether a particular point (e.g. an endpoint) is kept.
+struct FilteredSource {
+	FunctionDef callee;
+	Expression argument, value, result;
+	Expression[] draws;
+	Identifier name;
+	ObserveExp[] filters;
+}
+
+FilteredSource filteredSource(Expression e){
+	import ast.type : ℝ, freeIdentifiers;
+	auto c=cast(CallExp)observationOperand(e);
+	if(!c || c.isSquare || c.argumentsFirst) return FilteredSource.init;
+	auto f=cast(Identifier)c.e;
+	auto fd=f && f.meaning?cast(FunctionDef)f.meaning.canonicalSource:null;
+	if(!fd || !fd.body_ || fd.body_.s.length<3 || fd.ret !is ℝ() || fd.isSquare ||
+			fd.params.length>1 || (fd.params.length && (fd.isTuple || fd.ftype.dom !is ℝ()))) return FilteredSource.init;
+	auto seq=fd.body_.s;
+	auto b=cast(DefineExp)unscopedStatement(seq[0]);
+	auto r=cast(ReturnExp)unscopedStatement(seq[$-1]);
+	auto id=b?cast(Identifier)b.e1:null;
+	if(!id || id.type !is ℝ() || b.replacements.length || !r || !r.e) return FilteredSource.init;
+	bool usesDraw;
+	foreach(v;r.e.freeIdentifiers)
+		if(v.meaning && v.meaning.canonicalSource is id.meaning.canonicalSource) usesDraw=true;
+	if(!usesDraw) return FilteredSource.init;
+	FilteredSource g;
+	g.argument=c.arg;
+	g.value=b.e2;
+	g.name=id;
+	g.result=r.e;
+	foreach(step;seq[1..$-1]){
+		auto o=cast(ObserveExp)unscopedStatement(step);
+		if(!o) return FilteredSource.init;
+		g.filters~=o;
+	}
+	// Follow arithmetic, never descend into a binder, a branch or an
+	// opaque call. Preserve the order of the primitive samples.
+	bool coordinate(Expression v){
+		v=observationOperand(v);
+		if(continuousSite(v)){
+			g.draws~=v;
+			return true;
+		}
+		if(auto b=cast(ABinaryExp)v)
+			return coordinate(b.e1) && coordinate(b.e2);
+		if(auto u=cast(UMinusExp)v) return coordinate(u.e);
+		return !!cast(Identifier)v || !!cast(LiteralExp)v;
+	}
+	if(!coordinate(b.e2) || !g.draws.length) return FilteredSource.init;
+	g.callee=fd;
+	return g;
+}
+
 mixin template QObserve(){
-	import qsymobserve : GraphObservation, graphTargetExpression, continuousSite, observingFunction, observationOperand, unscopedStatement;
+	import qsymobserve : filteredSource, GraphObservation, graphTargetExpression, continuousSite, observingFunction, observationOperand, unscopedStatement;
 	import ast.expression, ast.declaration, ast.type;
 	import ast.semantic_ : isPreludeCall;
 	import qsym.number : Rational, BigInt;
 	import qsymcontinuous : ContinuousLaw;
 	import samplefrom : Token;
 	import std.conv : text;
+
+	// Facts about the *current* values, including parameters on a call
+	// edge. A fixed external real can retain a symbolic domain guard. A
+	// changing argument reaching a critical fibre cannot inherit that
+	// guarantee. Unknown facts leave the ordinary source rules in charge.
+	private enum Coordinate {
+		unknown, literal, zero, regular, throughZero, critical, collapsed, shiftedAtom, opaque
+	}
+	private alias Coordinates = Coordinate[Declaration];
+
+	private Coordinate coordinateOf(Expression e,Coordinates values){
+		alias K=Coordinate;
+		e=observationOperand(e);
+		if(auto id=cast(Identifier)e){
+			for(auto d=id.meaning;d;d=d.splitFrom) if(auto k=d in values) return *k;
+			return K.unknown;
+		}
+		if(auto a=cast(TypeAnnotationExp)e) return coordinateOf(a.e,values);
+		if(auto a=cast(UMinusExp)e) return coordinateOf(a.e,values);
+		if(auto lit=cast(LiteralExp)e){
+			auto n=lit.asIntegerConstant();
+			return n && n.get()==0?K.zero:K.literal;
+		}
+		if(auto power=cast(PowExp)e){
+			auto n=power.e2.asIntegerConstant();
+			if(!n || n.get()<=0) return K.unknown;
+			auto base=coordinateOf(power.e1,values);
+			return n.get()>1 && base==K.throughZero?K.critical:base;
+		}
+		if(auto product=cast(MulExp)e){
+			auto l=coordinateOf(product.e1,values), r=coordinateOf(product.e2,values);
+			foreach(reverse;[false,true]) if((reverse?r:l)==K.zero){
+				auto other=reverse?l:r;
+				if(other==K.throughZero || other==K.regular) return K.collapsed;
+				if(other==K.literal || other==K.zero) return K.zero;
+			}
+		}
+		if(cast(AddExp)e || cast(SubExp)e){
+			auto b=cast(ABinaryExp)e;
+			auto l=coordinateOf(b.e1,values), r=coordinateOf(b.e2,values);
+			if(l==K.zero) return r;
+			if(r==K.zero) return l;
+			// A deterministic shift of a collapsed draw cannot supply a
+			// coordinate for a changing recursive argument. Keep the
+			// known off-target case distinct from an unresolved center.
+			if(l==K.collapsed && r==K.unknown && b.e2.isDeterministic() ||
+					r==K.collapsed && l==K.unknown && b.e1.isDeterministic())
+				return K.shiftedAtom;
+		}
+		auto c=cast(CallExp)e;
+		if(!c) return K.unknown;
+		if(auto inst=cast(CallExp)c.e) if(inst.isSquare && isPreludeCall(inst)=="sample")
+			return coordinateOf(c.arg,values)==K.opaque?K.opaque:K.unknown;
+		auto args=cast(TupleExp)c.arg;
+		if(!args || args.e.length!=2) return K.unknown;
+		auto a=args.e[0], b=args.e[1];
+		auto op=isPreludeCall(c);
+		if(op=="uniform"){
+			foreach(id;c.arg.freeIdentifiers) return K.unknown;
+			auto lo=observedScalar(a,null), hi=observedScalar(b,null);
+			if(lo.constant && hi.constant && lo.value<hi.value)
+				return lo.value<=Rational(0) && hi.value>=Rational(0)?K.throughZero:K.regular;
+		}
+		if(op=="gauss" || op=="laplace"){
+			auto width=b.asIntegerConstant();
+			if(width && width.get()>0) return K.throughZero;
+			if(coordinateOf(a,values)==K.zero && coordinateOf(b,values)==K.zero) return K.collapsed;
+		}
+		return K.unknown;
+	}
+
+	private void checkObservationInputs(FunctionDef fd, Coordinates values=null,
+			bool edge=false, bool self=false){
+		import ast.semantic_ : isPreludeSymbol;
+		alias K=Coordinate;
+		if(!fd.body_ || fd.isSquare || fd.isConstructor || isPreludeSymbol(fd)) return;
+		if(!edge && !queryFrame.function_) foreach(p;fd.params)
+			if(auto inst=cast(CallExp)p.vtype) if(inst.isSquare && isPreludeCall(inst)=="Distribution")
+				values[p]=K.opaque;
+		Declaration latestDraw;
+		foreach(stmt;fd.body_.s){
+			auto e=unscopedStatement(stmt);
+			if(auto o=cast(CObserveExp)e){
+				foreach(reverse;[false,true]){
+					auto source=coordinateOf(reverse?o.val:o.var,values);
+					auto other=reverse?o.var:o.val;
+					auto target=coordinateOf(other,values);
+					// A regular opposite operand remains available, including
+					// an observation of a point against fresh continuous noise.
+					if(target==K.regular || target==K.throughZero && (source!=K.critical ||
+							continuousSite(observationOperand(other)) || latestDraw && refersTo(other,latestDraw))) continue;
+					if(source==K.critical && target==K.zero && self)
+						throw new Exception(text("a recursive observation needs a regular fibre for its changing arguments at ",o.loc));
+					if(source==K.opaque && (target==K.literal || target==K.zero) ||
+							(source==K.collapsed || self && source==K.shiftedAtom) && target==K.zero ||
+							source==K.critical && target==K.throughZero)
+						throw new Exception(text("cobserve needs a fresh continuous coordinate in its incoming joint at ",o.loc));
+				}
+				continue;
+			}
+			Expression predicate;
+			if(auto guard=cast(ObserveExp)e) predicate=guard.e;
+			if(auto guard=cast(AssertExp)e) predicate=guard.e;
+			if(predicate){
+				// Filtering may remove a critical point from this value's
+				// support. A later assignment starts with its own facts.
+				foreach(id;predicate.freeIdentifiers) if(id.meaning) values[id.meaning]=K.unknown;
+				continue;
+			}
+			// Validate the actual inputs of directly observed helpers and
+			// recursive back edges. Never expand a recursive call graph.
+			if(!edge) containsInScope(e,(Expression sub){
+				auto c=cast(CallExp)sub;
+				if(!c || c.isSquare || isPreludeCall(c)) return false;
+				auto callee=receiverMethod(c);
+				if(!callee) if(auto f=cast(Identifier)c.e) if(f.meaning)
+					callee=cast(FunctionDef)f.meaning.canonicalSource;
+				if(!callee || !callee.body_ || !callee.params.length || isPreludeSymbol(callee) ||
+						!containsInScope(callee.body_,(a)=>!!cast(CObserveExp)a)) return false;
+				auto tuple=cast(TupleExp)c.arg;
+				auto args=tuple?tuple.e:[c.arg];
+				if(args.length!=callee.params.length) return false;
+				Coordinates inner;
+				foreach(i,p;callee.params) inner[p]=coordinateOf(args[i],values);
+				checkObservationInputs(callee,inner,true,callee is fd);
+				return false;
+			});
+			if(auto b=cast(DefineExp)e){
+				if(auto id=cast(Identifier)b.e1){
+					auto dest=destination(id,b.replacements);
+					values[dest]=coordinateOf(b.e2,values);
+					if(continuousSite(observationOperand(b.e2))) latestDraw=dest;
+				}
+			}else if(auto b=cast(AAssignExp)e){
+				if(auto id=cast(Identifier)b.e1){
+					auto dest=destination(id,b.replacements);
+					values[dest]=cast(AssignExp)b?coordinateOf(b.e2,values):K.unknown;
+					if(cast(AssignExp)b && continuousSite(observationOperand(b.e2))) latestDraw=dest;
+				}
+			}
+		}
+	}
 
 	// Only total, effect-free real expressions may enter a graph map. Keep
 	// exact rational literals for checking the prelude sampler domains.
@@ -207,11 +423,12 @@ mixin template QObserve(){
 		return Scalar(text("(",value,":ℝ)"),true,value);
 	}
 
-	private Scalar observedScalar(Expression e, Env env){
+	private Scalar observedScalar(Expression e, Env env,string[Expression] axes=null){
 		e=observationOperand(e);
+		if(auto axis=e in axes) return Scalar(*axis);
 		if(auto a=cast(TypeAnnotationExp)e){
 			if(!isSubtype(a.e.type,a.type)) return Scalar.init;
-			return observedScalar(a.e,env);
+			return observedScalar(a.e,env,axes);
 		}
 		if(auto l=cast(LiteralExp)e){
 			if(auto n=l.asIntegerConstant())
@@ -240,13 +457,13 @@ mixin template QObserve(){
 			return Scalar.init;
 		}
 		if(auto u=cast(UMinusExp)e){
-			auto a=observedScalar(u.e,env);
+			auto a=observedScalar(u.e,env,axes);
 			if(!a.term) return Scalar.init;
 			return a.constant?literalScalar(-a.value):Scalar("(-"~a.term~")");
 		}
 		auto b=cast(ABinaryExp)e;
 		if(!b) return Scalar.init;
-		auto l=observedScalar(b.e1,env), r=observedScalar(b.e2,env);
+		auto l=observedScalar(b.e1,env,axes), r=observedScalar(b.e2,env,axes);
 		if(!l.term || !r.term) return Scalar.init;
 		auto literal=l.constant && r.constant;
 		if(cast(AddExp)b)
@@ -307,6 +524,48 @@ mixin template QObserve(){
 			containsInScope(e,(a)=>!!cast(CallExp)a && !a.isDeterministic());
 	}
 
+	private string filteredScore(Expression draw,string y,Env env,string continuation){
+		auto g=filteredSource(draw);
+		auto fd=g.callee;
+		if(!fd || fd in env || hasScopeQuery(fd)) return null;
+		auto inner=env.dup;
+		if(fd.params.length){
+			auto arg=observedScalar(g.argument,env);
+			if(!arg.term) return null;
+			inner[fd.params[0]]=arg.term;
+		}else if(!cast(TupleExp)g.argument) return null;
+		// Leave the earlier draws bound in order. The last axis supplies
+		// a regular fibre, then marginalize every local coordinate before
+		// scoring the caller (which cannot see any of the helper's locals).
+		string[Expression] axes;
+		ContinuousLaw[] laws;
+		foreach(site;g.draws){
+			auto primitive=primitiveLaw(site,inner);
+			if(primitive.kind==Token.none || site in axes) return null;
+			laws~=primitive;
+			axes[site]=fresh();
+		}
+		auto law=laws[$-1], x=axes[g.draws[$-1]];
+		auto value=observedScalar(g.value,inner,axes);
+		if(!value.term) return null;
+		inner[g.name.meaning]=value.term;
+		auto mask=law.support(x);
+		foreach(filter;g.filters){
+			auto predicate=observedPredicate(filter.e,inner);
+			if(!predicate) return null;
+			mask="("~mask~")∧"~predicate;
+		}
+		auto map=observedScalar(g.result,inner);
+		if(!map.term) return null;
+		auto binder="λ("~x~":ℝ).";
+		auto fibre="(maskedGraphD("~binder~"("~mask~"),"~binder~map.term~"))("~y~")";
+		auto kernel="weightD("~binder~law.weight(x)~","~fibre~")";
+		if(laws.length==1) return "bindD("~kernel~","~binder~continuation~")";
+		foreach_reverse(i,site;g.draws[0..$-1])
+			kernel="bindD("~laws[i].distribution(fresh())~",λ("~axes[site]~":ℝ)."~kernel~")";
+		return "scaleD(massD("~kernel~"),"~continuation~")";
+	}
+
 	private string scoreAt(Expression draw,string y,Env env,string continuation){
 		auto law=primitiveLaw(draw,env);
 		if(law.kind!=Token.none){
@@ -314,6 +573,8 @@ mixin template QObserve(){
 			if(active!="true") w="["~active~"]*"~w;
 			return "scaleD("~w~","~continuation~")";
 		}
+
+		if(auto result=filteredScore(draw,y,env,continuation)) return result;
 
 		// Evaluate the expression once. Only successes contribute to the
 		// density. A failed assertion reaches the caller with its own mass.
@@ -474,11 +735,23 @@ mixin template QObserve(){
 				hasReceiverCall(target) || containsInScope(target,(e)=>!!cast(AAssignExp)e || isScopeQuery(e)))
 			return null;
 		auto binder="λ("~x~":ℝ).";
+		if(auto fd=graph.observer){
+			if(fd in observing || fd in env || hasScopeQuery(fd) ||
+					updatingMethod || typeName(fd.ret,env)!=answerType) return null;
+		}
 		string at(string y){
 			auto fibre="(maskedGraphD("~binder~"("~mask~"),"~binder~map.term~"))("~y~")";
 			auto kernel="weightD("~binder~law.weight(x)~","~fibre~")";
 			foreach(w;writes) local[w.dest]=w.name;
-			auto rest=next(local);
+			string rest;
+			if(auto fd=graph.observer){
+				observing[fd]=true;
+				scope(exit) observing.remove(fd);
+				auto p=fresh(), inner=local.dup;
+				inner[fd.params[0]]=p;
+				auto arg=observedScalar(graph.operand,local).term;
+				rest="(λ("~p~":ℝ)."~functionBody(fd,inner,1)~")("~arg~")";
+			}else rest=next(local);
 			foreach_reverse(w;writes)
 				rest="(λ("~w.name~":ℝ)."~rest~")("~w.value~")";
 			return "bindD("~kernel~","~binder~rest~")";

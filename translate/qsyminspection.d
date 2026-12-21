@@ -14,8 +14,12 @@ struct Inspection {
     string term;
     string value, model;
     string marker;
+    string previous, current;
+    FunctionDef helper;
+    bool extended() const { return previous.length != 0; }
 
     string proof(){
+        if(extended) return observationProof();
         return "by\n" ~
             "  have law : source.run = some (" ~ value ~ ") := by\n" ~
             "    unfold source\n" ~
@@ -23,6 +27,23 @@ struct Inspection {
             "    · psi_inspection_step\n    · psi_inspection_step\n    · psi_inspection_step\n" ~
             "    · norm_num\n" ~
             "  try unfold successesReal\n  rw [law]\n  rfl";
+    }
+    string observationProof() {
+        string start="by\n";
+        if(helper) {
+            auto name=text("«call_",helper.getName,"»");
+            start ~= "  have step : ∀ x, ProbeEq (" ~ name ~ " x).run (some " ~ current ~ ".law) := by\n"
+                  ~ "    intro x\n    unfold " ~ name ~ "\n";
+        } else start ~= "  have step : ProbeEq source.run (some " ~ current ~ ".law) := by\n    unfold source recursive\n";
+        start ~= "    refine traceTwo _ _ " ~ previous ~ " _ ?_ ?_ ?_ ?_ ?_\n" ~
+                 "    psi_trace_steps\n";
+        if(helper) start ~=
+                 "  simp only [source, PSI.closure, assign, Option.some_bind, sampleChecked, sample]\n" ~
+                 "  first\n  | refine ((step _).sample _).trans (ProbeEq.of_eq ?_)\n" ~
+                 "  | refine ((ProbeEq.underChecked step _).sample _).trans (ProbeEq.of_eq ?_)\n";
+        else start ~= "  refine step.trans (ProbeEq.of_eq ?_)\n";
+        return start ~ "  simp only [traceToss, tracePoint, traceEmpty]\n" ~
+            "  rw [sub_eq_add_neg, ← neg_one_mul, ← Int.cast_one, ← Int.cast_neg]\n  rfl";
     }
 }
 
@@ -89,18 +110,22 @@ private bool selfCall(FunctionDef fd,Expression x){
     auto call=cast(CallExp)x;
     auto f=call?cast(Identifier)call.e:null;
     auto args=call?cast(TupleExp)call.arg:null;
-    return f && f.meaning && f.meaning.canonicalSource is fd && !call.isSquare &&
-        !call.argumentsFirst && args && args.e.length==0;
+    if(!f || !f.meaning || f.meaning.canonicalSource !is fd || call.isSquare || call.argumentsFirst) return false;
+    if(!fd.params.length) return args && args.e.length==0;
+    auto arg=cast(Identifier)call.arg;
+    return fd.params.length==1 && arg && arg.meaning && arg.meaning.canonicalSource is fd.params[0].canonicalSource;
 }
 
 private alias Row=InspectionRow!Rational;
+
+private string leanReal(Rational r) { return text("((",r,r.integral?" : ℤ":" : ℚ",") : ℝ)"); }
 
 private struct Run {
     FunctionDef fd;
     bool positive;
     bool seen,invalid;
     bool inCallback,hasAnchor,hasCall;
-    string model;
+    string model, trace, term;
     uint budget=256;
 
     bool condition(Expression e,Declaration input,out bool result) {
@@ -153,11 +178,15 @@ private struct Run {
                 hasCall=true;
                 return Row.init;
             }
-            if(number(r.e,v)) {
+            auto param=cast(Identifier)r.e;
+            auto local=fd.params.length==1 && param && param.meaning && param.meaning.canonicalSource is fd.params[0].canonicalSource;
+            if(local || (!fd.params.length && number(r.e,v))) {
                 if(inCallback){
                     hasAnchor=true;
                     return Row.init;
                 }
+                trace=text("(tracePoint (Distribution.Presentation.dirac ",local?"x":leanReal(v),"))");
+                term=text("δ(δ(",local?"@arg@":text("(",v,":ℝ)"),"))");
                 model=text("(inspectPoint (Distribution.Presentation.dirac (",v," : ℝ)))");
                 return Row.point(Row.Atom(v));
             }
@@ -167,9 +196,11 @@ private struct Run {
             Rational p;
             if(toss(choice.cond,p)){
                 auto y=run(yes,input);
-                auto left=model;
+                auto left=model, prior=trace, fst=term;
                 auto n=run(no,input);
                 if(invalid || inCallback) return Row.init;
+                trace=text("(traceToss ",leanReal(p)," ",prior," ",trace,")");
+                term=text("addD(scaleD(((1-",p,"):ℝ),",term,"),scaleD((",p,":ℝ),",fst,"))");
                 model=text("(inspectToss (",p,") ",left," ",model,")");
                 return Row.choose(p,y,n);
             }
@@ -180,6 +211,8 @@ private struct Run {
             if(condition(o.e,input,accept)){
                 if(accept) return run(tail,input);
                 model="inspectEmpty";
+                trace="(traceEmpty)";
+                term="zeroD(Distribution(@carrier@))";
                 return Row.init;
             }
         } else if(auto check=cast(AssertExp)stmt){
@@ -187,6 +220,8 @@ private struct Run {
             if(!inCallback && condition(check.e,input,valid)){
                 if(valid) return run(tail,input);
                 model="(inspectPoint .zero)";
+                trace="(tracePoint Distribution.Presentation.zero)";
+                term="δ(zeroD(@carrier@))";
                 return Row.point(Row.Atom(Rational(),true));
             }
         }
@@ -195,9 +230,27 @@ private struct Run {
     }
 }
 
-Inspection inspection(FunctionDef fd){
+// Restrict extensional rewriting of a helper to a sampled result
+// in the outer checked program. Its continuation is otherwise opaque.
+FunctionDef inspectedHelper(FunctionDef fd) {
+    if(fd.params.length || !fd.body_ || !fd.body_.s.length || fd.context || fd.isSquare) return null;
+    auto stmt=unscopedStatement(fd.body_.s[0]);
+    Expression rhs;
+    if(auto d=cast(DefineExp)stmt) rhs=d.e2;
+    if(auto r=cast(ReturnExp)stmt) rhs=r.e;
+    if(auto sample=primitive(rhs,"sample")) rhs=sample.arg;
+    auto call=cast(CallExp)rhs;
+    if(!call || call.isSquare || call.argumentsFirst) return null;
+    auto id=cast(Identifier)call.e;
+    auto f=id && id.meaning ? cast(FunctionDef)id.meaning.canonicalSource : null;
+    if(!f || f.params.length!=1) return null;
+    return f;
+}
+
+Inspection inspection(FunctionDef fd, bool helper=false){
     import astopt : noCheck;
-    if(noCheck || !fd.body_ || fd.context || fd.params.length || fd.isSquare || fd.ret !is ℝ()) return Inspection.init;
+    if(noCheck || !fd.body_ || fd.context || fd.isSquare ||
+        (helper ? fd.params.length!=1 : fd.params.length || fd.ret !is ℝ())) return Inspection.init;
     auto lower=Run(fd,false), upper=Run(fd,true);
     auto lo=lower.run(fd.body_.s);
     if(!lower.seen || lower.invalid) return Inspection.init;
@@ -208,14 +261,16 @@ Inspection inspection(FunctionDef fd){
             throw new Exception("this recursive error test has no subprobability fixed point");
         case InspectionKind.incomparable:
             throw new Exception("this recursive error test has two incomparable fixed points and no least one");
+        case InspectionKind.second:
+            return Inspection(upper.term,null,null,null,lower.trace,upper.trace,helper ? fd : null);
         case InspectionKind.initial:
+            if(helper) return Inspection.init;
             if(!lo.entries.length) return Inspection("zeroD(Distribution(ℝ))",".zero",lower.model,".zero");
             if(lo.entries.length==1){
                 auto item=lo.entries[0];
                 auto atom=text("δ((",item.marker.value,":ℝ))");
                 auto term="δ("~atom~")";
                 if(!item.weight.one) term=text("scaleD((",item.weight,":ℝ),",term,")");
-                string leanReal(Rational r) { return text("((",r,r.integral?" : ℤ":" : ℚ",") : ℝ)"); }
                 auto marker=text("(.dirac ",leanReal(item.marker.value),")");
                 auto value=".dirac "~marker;
                 if(!item.weight.one) value=text(".scale ",leanReal(item.weight)," (",value,")");

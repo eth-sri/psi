@@ -73,7 +73,13 @@ private void output(FunctionDef entry, string path, ref Command cmd, bool tryRow
 		!cmd.cdf && !astopt.trace;
 	// Source certificates start at the whole law. Its unnormalized error
 	// observation is the same projection as the standalone scalar query.
-	auto term=compiler.translate(entry,cmd.successOnly,cmd.errorOnly && !cmd.sourceProof,cmd.stages);
+	import qsymshape : NeedNativeVector;
+	string term;
+	try term=compiler.translate(entry,cmd.successOnly,cmd.errorOnly && !cmd.sourceProof,cmd.stages);
+	catch(NeedNativeVector ex){
+		if(!tryRows) throw ex;
+		return output(entry,path,cmd,false);
+	}
 	import qsymleansource : Source, leanSource;
 	Source input;
 	if(cmd.sourceProof) input=leanSource(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,compiler.keptRowLoop);

@@ -54,9 +54,14 @@ bool keepRowLoop(ForExp loop, Expression resultType, Identifier seed=null) {
     return false;
 }
 
-// Only change the carrier of a returned local whose constructor and
-// indexed writes are connected by the checker's declaration graph.
-// The loop exit retains the complete continuation, including later draws.
+// A consumer such as a heterogeneous tuple update may need the ordinary
+// native-vector representation. Retry before emitting any result.
+class NeedNativeVector : Exception {
+    this() { super("fixed vector consumer needs native storage"); }
+}
+
+// Preserve row storage from the constructor to the result. A change of
+// carrier does not move the initializer, any write, or the continuation.
 struct VectorFill {
     Expression[] seeds;
     Expression output;
@@ -67,23 +72,43 @@ struct VectorFill {
     }
 }
 
-private Expression vectorSeed(Identifier result, Expression[] body) {
-    import ast.expression : DefineExp;
+// A fixed-width constructor can also travel as a row. Keep a compact
+// carrier at the result boundary when enumerating fields would create
+// a wide product or erase the element type of an empty vector.
+private bool repeatConstructor(Expression e) {
     import ast.semantic_ : isPreludeSymbol;
+    auto call=cast(CallExp)e;
+    if(!call) return false;
+    auto f=call.e;
+    if(auto inst=cast(CallExp)f) if(inst.isSquare) f=inst.e;
+    return isPreludeSymbol(cast(Identifier)f)=="vector";
+}
+
+private Expression vectorSeed(Identifier result, Expression[] body, bool compact) {
+    import ast.expression : ABinaryExp, AssignExp, DefineExp;
     import qsymobserve : unscopedStatement;
     import std.algorithm : canFind;
     auto sources=result.meaning.derivedSequence;
-    foreach(i,s;body) {
-        auto def=cast(DefineExp)unscopedStatement(s);
-        if(!def) continue;
+    foreach_reverse(i,s;body) {
+        auto def=cast(ABinaryExp)unscopedStatement(s);
+        auto assign=cast(AssignExp)def;
+        if(!cast(DefineExp)def && !assign) continue;
         auto id=cast(Identifier)def.e1;
-        auto call=cast(CallExp)def.e2;
-        if(!id || !call || !sources.canFind(id.meaning)) continue;
-        auto f=call.e;
-        if(auto inst=cast(CallExp)f) if(inst.isSquare) f=inst.e;
-        if(isPreludeSymbol(cast(Identifier)f)!="vector") continue;
+        if(!id) continue;
+        auto destination=id.meaning;
+        if(assign) foreach(r;assign.replacements)
+            if(destination is r.previous || destination.isSplitFrom(r.previous)) destination=r.new_;
+        if(!sources.canFind(destination)) continue;
+        // Follow copies in reverse statement order. Projection at each
+        // use is decided by its consumer, so aliases remain aliases.
+        if(auto source=cast(Identifier)withoutIdentityAnnotations(def.e2)) {
+            if(cast(VectorTy)source.type) sources~=source.meaning.derivedSequence;
+            continue;
+        }
+        if(!repeatConstructor(def.e2)) continue;
+        if(compact) return def.e2;
         foreach(step;body[i+1..$])
-            if(keepRowLoop(cast(ForExp)unscopedStatement(step),result.type,id)) return call;
+            if(keepRowLoop(cast(ForExp)unscopedStatement(step),result.type,id)) return def.e2;
     }
     return null;
 }
@@ -144,7 +169,7 @@ VectorFill vectorFill(FunctionDef fd) {
     VectorFill fill;
     if(!fd.body_ || !hasRow(fd.ret)) return fill;
     auto body=fd.body_.s;
-    if(body.length<3) return fill;
+    if(!body.length) return fill;
     auto ret=cast(ReturnExp)unscopedStatement(body[$-1]);
     if(!ret || !ret.e) return fill;
     auto result=withoutForwarding(ret.e);
@@ -168,12 +193,23 @@ VectorFill vectorFill(FunctionDef fd) {
         // escape the entry. The checker then returns an array.
         auto id=cast(Identifier)withoutForwarding(x);
         auto element=fillElement(t);
-        if(id && cast(VectorTy)id.type && element && (cast(ArrayTy)t || t.isTupleTy))
-            if(auto seed=vectorSeed(id,body)) {
+        if(element && (cast(ArrayTy)t || t.isTupleTy)) {
+            bool compact=!tuple && t.isTupleTy && (!t.isTupleTy.length || t.isTupleTy.length>=compactProduct);
+            auto seed=id && cast(VectorTy)id.type ? vectorSeed(id,body,compact) :
+                compact && repeatConstructor(x) ? x : null;
+            if(seed) {
                 fill.seeds~=seed;
                 t=arrayTy(element);
-                if(!tuple) fill.name=id.name;
+                if(!tuple) {
+                    fill.name=id ? id.name : "r";
+                    bool used() {
+                        foreach(p;fd.params) if(p.getName==fill.name) return true;
+                        return false;
+                    }
+                    while(used()) fill.name~="'";
+                }
             }
+        }
         types~=t;
     }
     if(fill.seeds.length) fill.output=tuple?tupleTy(types):types[0];

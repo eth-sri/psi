@@ -1,0 +1,6 @@
+// The law distinguishes a shared choice from independent draws.
+def main(n:ℕ){
+    x:=array(n,flip(1/2));
+    return x; // expected: 1/2·δ([0 for i in 0..n])[x]+1/2·δ([1 for i in 0..n])[x]
+}
+// qsym expectation: [1/2 for i in 0..n]

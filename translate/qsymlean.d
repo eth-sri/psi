@@ -27,11 +27,19 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         Report report;
         import ast.type : ArrayTy, VectorTy;
         import qsym.rowreport : rowReport;
-        if(!errorOnly && (cast(ArrayTy)fd.ret || rowAxis && cast(VectorTy)fd.ret)) {
+        // Preserve the sized representation of a wide vector constructor
+        // before the finite observer tries to materialize every entry.
+        bool grouped=rowAxis && cast(VectorTy)fd.ret && fd.ret.isTupleTy &&
+            fd.ret.isTupleTy.length>=compactProduct && !pmf && !cdf;
+        if(grouped && !errorOnly) {
+            import qsym.rowreport : pointRowReport;
+            report=pointRowReport(arena,syntax,candidate,axis,checked,normalize);
+        }
+        if(!report.available && !errorOnly && (cast(ArrayTy)fd.ret || rowAxis && cast(VectorTy)fd.ret)) {
             auto rows=rowReport(arena,candidate,checked,normalize);
             if(!expectation || rows.meanFromLaw) report=rows;
         }
-        if(!report.available && !errorOnly && !pmf && !cdf &&
+        if(!grouped && !report.available && !errorOnly && !pmf && !cdf &&
            (cast(ArrayTy)fd.ret || cast(VectorTy)fd.ret)) {
             import qsym.rowreport : pointRowReport;
             report=pointRowReport(arena,syntax,candidate,axis,checked,normalize);
@@ -270,10 +278,15 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             "sample, assign, ok, branch, fault, ret, Option.some_bind]\n  rfl";
     }
     if(input.recursive && checked && !fd.params.length) {
-        import qsyminspection : inspection;
+        import qsyminspection : inspection, inspectedHelper;
         auto step=inspection(fd);
+        if(!step.term) if(auto f=inspectedHelper(fd)) step=inspection(f,true);
         if(step.term) {
             source.model~="\n" ~ import("model/PSIInspection.lean");
+            if(step.extended) {
+                source.model~="\n" ~ import("model/PSIInspectionTrace.lean");
+                source.probes=true;
+            }
             source.translationProof=step.proof();
         }
     }

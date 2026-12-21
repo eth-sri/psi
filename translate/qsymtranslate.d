@@ -42,6 +42,7 @@ final class Translator {
     VectorFill fill;
     @property bool hasOutcomeMarkers() const { return tagged; }
     private string answerType;
+    private FunctionDef inspected;
 
     private size_t serial;
     private bool[string] recursive;
@@ -586,9 +587,14 @@ final class Translator {
         if (enter && !recursive[self]) return body;
         auto kernel = "λ(" ~ arg ~ ":" ~ dom ~ ")." ~ body;
         if (recursive[self]) {
-            if (enter && !sourceStage && tagged) {
+            if ((enter || fd is inspected) && !sourceStage && tagged) {
                 import qsyminspection : inspection;
-                if(auto term = inspection(fd).term) return term;
+                import std.string : replace;
+                if(auto term = inspection(fd,!enter).term) {
+                    term=term.replace("@carrier@",answerType);
+                    if(enter) return term;
+                    return "(λ(" ~ arg ~ ":" ~ dom ~ ")." ~ term.replace("@arg@",inner[fd.params[0]]) ~ ")";
+                }
             }
             if (row) return sourceFixed(self,kernel,answerType,dom);
             if (auto calls = self in rankedCalls) if (!calls.escaped && (calls.possible.length || calls.pairs.length) && calls.nested)
@@ -602,7 +608,15 @@ final class Translator {
         if (entry.params.length && (successOnly || errorOnly))
             throw new Exception("outcome projection needs a nullary entry point");
         Env env;
-        if(preferRowLoops) fill=vectorFill(entry);
+        if(preferRowLoops) {
+            fill=vectorFill(entry);
+            // A packed constructor can be the whole row producer.
+            // Give source export and fallback the same carrier decision
+            // even if no recursive update follows the constructor.
+            keptRowLoop=fill.output !is null;
+        }
+        import qsyminspection : inspectedHelper;
+        inspected = inspectedHelper(entry);
         tagged = false;
         pointPayload = null;
         templates = null;

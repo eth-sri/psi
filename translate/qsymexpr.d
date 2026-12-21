@@ -85,6 +85,10 @@ mixin template QExpressions(){
 						"first-class type abstraction requires a concrete instantiation");
 					return functionValue(fn,closure.captured);
 				}
+				if(value in sizedVectors && fill.output && id.type.isTupleTy){
+					import qsymshape : NeedNativeVector;
+					throw new NeedNativeVector;
+				}
 				enforce(value !in sizedVectors,text("runtime-sized vector needs a length, index or array context at ",id.loc));
 				return value;
 			}

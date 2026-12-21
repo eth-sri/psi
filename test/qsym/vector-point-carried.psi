@@ -1,0 +1,10 @@
+// The unused recurrence can disappear without expanding the stored value.
+def main(){
+    x:=vector(1000,2);
+    k:=2;
+    for i in 0..1000{
+        k·=k;
+    }
+    return x; // expected: δ([2 for i in 0..1000])[x]
+}
+// qsym expectation: [2 for i in 0..1000]

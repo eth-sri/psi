@@ -1,0 +1,6 @@
+// Preserve the empty coordinate set at a static result boundary.
+def main(){
+    x:=vector(0,0);
+    return x; // expected: δ()[x]
+}
+// qsym expectation: []

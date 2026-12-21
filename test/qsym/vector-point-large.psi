@@ -1,0 +1,6 @@
+// One typed row represents the constructor at all valid coordinates.
+def main(){
+    x:=vector(1000,0);
+    return x; // expected: δ([0 for i in 0..1000])[x]
+}
+// qsym expectation: [0 for i in 0..1000]

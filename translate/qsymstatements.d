@@ -181,6 +181,7 @@ mixin template QStatements(){
 	}
 
 	string functionBody(FunctionDef fd, Env env, size_t start=0,Expression resultAs=null){
+		if(!start) checkObservationInputs(fd);
 		auto savedMethod=updatingMethod;
 		if(updatingMethod !is fd) updatingMethod=null;
 		scope(exit) updatingMethod=savedMethod;
@@ -229,6 +230,10 @@ mixin template QStatements(){
 			string apply(string container,Expression from){
 				auto valueType=typeForDecl(dest);
 				auto array=container in sizedVectors;
+				if(array && fill.output && valueType.isTupleTy && !cast(VectorTy)valueType){
+					import qsymshape : NeedNativeVector;
+					throw new NeedNativeVector;
+				}
 				auto storage=array?vectorStorage(valueType):valueType;
 				if(array){ container=*array; from=vectorStorage(from); }
 				return use(container,from,storage,(string value){

@@ -249,6 +249,36 @@ private final class SourceWriter {
     // Track literal declaration values by lexical identity. A branch's
     // local dimension can already be known while its merged value is not.
     LiteralExp[Declaration] dimensions;
+
+    // A known array length chooses the bounded iteration semantics.
+    // Keep these facts separate from dimensions. An opened row is
+    // still a row, even if its length witness is known statically.
+    size_t[Declaration] rowWidths;
+    size_t[Declaration] constructorLengths;
+    size_t shortWidth(Expression e) {
+        import std.conv : to;
+        auto x=withoutIdentityAnnotations(e);
+        if(auto t=cast(TypeAnnotationExp)x) x=t.e;
+        if(auto id=cast(Identifier)x) return rowWidths.get(id.meaning,size_t.max);
+        if(auto v=cast(VectorExp)x) return v.e.length;
+        if(auto cat=cast(CatExp)x) {
+            auto l=shortWidth(cat.e1),r=shortWidth(cat.e2);
+            return l<=loopUnrollThreshold && r<=loopUnrollThreshold ? l+r : size_t.max;
+        }
+        if(auto c=cast(CallExp)x) {
+            auto n=c.arg;
+            if(!zeroArray(c)) {
+                auto f=c.e;
+                if(auto inst=cast(CallExp)f) if(inst.isSquare) f=inst.e;
+                auto args=cast(TupleExp)n;
+                if(!arrayFamily(f) || !args || args.e.length!=2) return size_t.max;
+                n=args.e[0];
+            }
+            auto width=n.asIntegerConstant(true);
+            if(width && width.get()>=0 && width.get()<=loopUnrollThreshold) return width.get().to!size_t;
+        }
+        return size_t.max;
+    }
     // A vector stored as a row still uses finite stages when carried by
     // a range. An opened array has the same carrier but uses a kernel.
     enum Storage { ordinary, array, compactVector }
@@ -1943,6 +1973,7 @@ private final class SourceWriter {
         if(!old) throw unsupported(index);
         auto inner=env.dup;
         // An element write preserves the length of this row.
+        if(auto n=id.meaning in rowWidths) rowWidths[dest]=*n;
         auto name=local(id.name);
         inner[dest]=name;
         string update(string cell,Expression type,Then store) {
@@ -2394,6 +2425,25 @@ private final class SourceWriter {
                     sequence("assign " ~ paren(v) ~ " " ~ callee,name,rest,resultType));
             }
             if(cast(ArrayTy)rhs.type || aliasesRow(rhs)) {
+                auto n=shortWidth(rhs);
+                if(n<=loopUnrollThreshold) {
+                    rowWidths[d]=n;
+                    // Opening an array introduces a natural witness for
+                    // its length. It refers to the captured declaration.
+                    auto assignment=cast(AssignExp)a;
+                    auto witnesses=def?def.witnesses:assignment?assignment.witnesses:null;
+                    if(witnesses.length && witnesses[0].vtype is ℕt()) {
+                        auto witness=witnesses[0];
+                        rowWidths[witness]=n;
+                        // checkedArray samples its initializer once. The
+                        // continuation receives an opaque row, but every
+                        // successful constructor has the declared length.
+                        // Keep the entire checked computation and use
+                        // only its literal extent to build the range.
+                        if(checked && cast(CallExp)withoutIdentityAnnotations(rhs))
+                            constructorLengths[witness]=n;
+                    }
+                } else rowWidths.remove(d);
                 auto id=cast(Identifier)withoutIdentityAnnotations(rhs);
                 openedArrays[d]=id && !cast(ArrayTy)rhs.type && storage(id.meaning)==Storage.compactVector ?
                     Storage.compactVector : Storage.array;
@@ -2688,8 +2738,9 @@ private final class SourceWriter {
         if(!r || !f.loopVar) throw unsupported(f);
         bool runtime;
         string bound(Expression e) {
-            if(auto id=cast(Identifier)e) if(id.meaning in dimensions)
+            if(auto id=cast(Identifier)e) if(id.meaning in dimensions || !insideStep && id.meaning in rowWidths)
                 if(auto name=lookup(id.meaning,env)) {
+                    if(auto n=id.meaning in constructorLengths) return text(*n);
                     if(id.type is ℕt()) return "(Int.ofNat " ~ name ~ ")";
                     if(id.type is ℤt()) return name;
                 }
@@ -2717,6 +2768,8 @@ private final class SourceWriter {
             auto width(Expression e) {
                 if(auto id=cast(Identifier)e) if(auto n=id.meaning in dimensions)
                     return (*n).asIntegerConstant(true);
+                if(auto id=cast(Identifier)e) if(auto n=id.meaning in rowWidths)
+                    return LiteralExp.makeInteger(*n).asIntegerConstant(true);
                 return e.asIntegerConstant(true);
             }
             auto lo=width(r.left),hi=width(r.right);

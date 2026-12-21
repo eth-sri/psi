@@ -1,0 +1,10 @@
+// Earlier assignments carry no information to the final state. The last
+// draw uses the final loop index, not the bound or the initial index.
+def main(){
+    x := 0:ℕ;
+    for i in 0..500{
+        x = if flip(1/4) { i+1 } else { 2*i };
+    }
+    return x; // expected: 3/4·δ(998)[x]+1/4·δ(500)[x]
+}
+// qsym expectation: 1747/2

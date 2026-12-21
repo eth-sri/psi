@@ -1,0 +1,5 @@
+def main(k:ℕ){
+    x:=vector(1000,k+1);
+    return x; // expected: δ([k+1 for i in 0..1000])[x]
+}
+// qsym expectation: [k+1 for i in 0..1000]

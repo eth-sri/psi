@@ -6,10 +6,11 @@ module qsymleanobserve;
 // score on an earlier binding, or a function of the coordinate being bound.
 // Keep the graph and support in Lean. Solving the fibre belongs to qsym.
 mixin template LeanObservations() {
-    import qsymobserve : continuousSite, observingFunction, graphObservation, graphTargetExpression, observationOperand, unscopedStatement;
+    import qsymobserve : filteredSource, continuousSite, observingFunction, graphObservation, graphTargetExpression, observationOperand, unscopedStatement;
     import ast.expression, ast.declaration, ast.type;
     import ast.semantic_ : isPreludeCall;
     import std.conv : text;
+    import std.algorithm : canFind;
 
     private bool hasParameter(Expression e) {
         foreach(id;e.freeIdentifiers) return true;
@@ -26,18 +27,19 @@ mixin template LeanObservations() {
     }
 
     // Only total pointwise arithmetic is allowed inside a coordinate map.
-    private string realCoordinate(Expression e,Locals env,Locals maps=null) {
+    private string realCoordinate(Expression e,Locals env,Locals maps=null,string[Expression] axes=null) {
         visit();
         e=observationOperand(e);
+        if(auto axis=e in axes) return "some " ~ *axis;
         if(auto id=cast(Identifier)e) {
             if(auto v=lookup(id.meaning,maps)) return v;
             return widenValue(atomic(e,env),e.type,ℝ());
         }
         if(auto a=cast(TypeAnnotationExp)e)
             if(isNumericTy(a.e.type) && isNumericTy(a.e.type)<=isNumericTy(a.type))
-                return realCoordinate(a.e,env,maps);
-        if(auto u=cast(UMinusExp)e) if(hasParameter(u.e))
-            return "negR " ~ paren(realCoordinate(u.e,env,maps));
+                return realCoordinate(a.e,env,maps,axes);
+        if(auto u=cast(UMinusExp)e) if(axes.length || hasParameter(u.e))
+            return "negR " ~ paren(realCoordinate(u.e,env,maps,axes));
         if(auto t=cast(IteExp)e) {
             if(!t.then || !t.othw || t.then.s.length!=1 || t.othw.s.length!=1) throw unsupported(e);
             auto test=coordinateTest(t.cond,env,maps);
@@ -47,10 +49,10 @@ mixin template LeanObservations() {
         }
         if(auto b=cast(ABinaryExp)e) {
             auto op=cast(AddExp)b?"addR":cast(SubExp)b?"subR":cast(MulExp)b?"mulR":null;
-            if(cast(DivExp)b && hasParameter(b.e1) && !hasParameter(b.e2)) op="divR";
-            if(op) return op ~ " " ~ paren(realCoordinate(b.e1,env,maps)) ~ " " ~ paren(realCoordinate(b.e2,env,maps));
+            if(cast(DivExp)b && (axes.length || hasParameter(b.e1)) && !hasParameter(b.e2)) op="divR";
+            if(op) return op ~ " " ~ paren(realCoordinate(b.e1,env,maps,axes)) ~ " " ~ paren(realCoordinate(b.e2,env,maps,axes));
             if(cast(PowExp)b && cast(LiteralExp)b.e2) if(auto n=b.e2.asIntegerConstant()) if(n.get()>=0)
-                return text("Option.map (fun (x : ℝ) => x ^ (",n.get()," : ℕ)) ",paren(realCoordinate(b.e1,env,maps)));
+                return text("Option.map (fun (x : ℝ) => x ^ (",n.get()," : ℕ)) ",paren(realCoordinate(b.e1,env,maps,axes)));
         }
         return "some (literalReal " ~ constant(e) ~ ")";
     }
@@ -111,6 +113,40 @@ mixin template LeanObservations() {
 
     private string observation(CObserveExp o,Locals env,Expression resultType,Finish next) {
         string apply(Expression draw,string y) {
+            auto g=filteredSource(draw);
+            if(auto fd=g.callee) if(auto source=continuousSource(g.draws[$-1],env)) {
+                continuous=true;
+                string[Expression] axes;
+                foreach(site;g.draws) {
+                    auto name=local(g.name.name);
+                    if(g.draws.length>1 || env.byValue.canFind(name))
+                        name=local(g.name.name,text("axis",++serial));
+                    axes[site]=name;
+                }
+                auto x=axes[g.draws[$-1]];
+                Locals maps;
+                if(fd.params.length) maps[fd.params[0]]=realCoordinate(g.argument,env);
+                maps[g.name.meaning]=realCoordinate(g.value,env,maps,axes);
+                foreach(filter;g.filters) {
+                    auto test=coordinateTest(filter.e,env,maps);
+                    source="observeSource " ~ paren(source) ~ " (fun " ~ x ~ " => " ~ test ~ ")";
+                }
+                auto graph="fun " ~ x ~ " => " ~ realCoordinate(g.result,env,maps);
+                auto fibre="cobserveMap " ~ paren(source) ~ " " ~ paren(graph) ~ " " ~ paren(y);
+                if(g.draws.length>1) {
+                    foreach_reverse(site;g.draws[0..$-1]) {
+                        auto saved=checked;
+                        checked=false;
+                        scope(exit) checked=saved;
+                        auto d=program(site,env,ℝ());
+                        fibre="sampleReal " ~ paren(d) ~ " fun " ~ axes[site] ~ " =>\n" ~ fibre;
+                    }
+                    return "Program.mk (Distribution.scaleValue (Distribution.massValue " ~
+                        paren(fibre) ~ ".run) " ~ paren(next(env)) ~ ".run)";
+                }
+                auto op=!checked && resultType is ℝ()?"sampleReal":"sample";
+                return op ~ " " ~ paren(fibre) ~ " fun _ =>\n" ~ next(env);
+            }
             return likelihood(draw,env) ~ " " ~ paren(y) ~ " <|\n" ~ next(env);
         }
         if(freshDraw(o.val))
@@ -208,7 +244,22 @@ mixin template LeanObservations() {
             y=bindingName(g.named.name.name,after);
             after[g.named.dest]=y;
         }
-        auto rest=resume ~ statements(seq[g.end..$],after,resultType,finish);
+        string rest;
+        if(auto fd=g.observer) {
+            if(fd in observing || fd.ret !is resultType) throw unsupported(g.site);
+            auto previous=current;
+            observing[fd]=true;
+            current=fd;
+            scope(exit) { current=previous; observing.remove(fd); }
+            auto p=local(fd.params[0].getName);
+            auto arg=realCoordinate(g.operand,after);
+            after[fd.params[0]]=p;
+            rest=resume ~ "assign " ~ paren(arg) ~ " fun " ~ p ~ " =>\n" ~
+                statements(fd.body_.s[1..$],after,fd.ret,(Locals env){
+                    if(fd.ret is unit) return point("some ()");
+                    throw unsupported(fd);
+                });
+        } else rest=resume ~ statements(seq[g.end..$],after,resultType,finish);
         string apply(string target) {
             auto fibre="cobserveMap " ~ paren(source) ~ " " ~ paren(graph) ~ " " ~ paren(target);
             auto op=!checked && resultType is ℝ()?"sampleReal":"sample";

@@ -1,0 +1,7 @@
+// A copy preserves the row representation at the result.
+def main(){
+    x:=vector(257,4);
+    y:=x;
+    return y; // expected: δ([4 for i in 0..257])[y]
+}
+// qsym expectation: [4 for i in 0..257]

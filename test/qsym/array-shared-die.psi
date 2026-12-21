@@ -1,0 +1,6 @@
+// Integrate every component of a finite mixture pointwise.
+def main(n:ℕ){
+    x:=array(n,uniformInt(1,6));
+    return x; // expected: 1/6·δ([1 for i in 0..n])[x]+1/6·δ([2 for i in 0..n])[x]+1/6·δ([3 for i in 0..n])[x]+1/6·δ([4 for i in 0..n])[x]+1/6·δ([5 for i in 0..n])[x]+1/6·δ([6 for i in 0..n])[x]
+}
+// qsym expectation: [7/2 for i in 0..n]
