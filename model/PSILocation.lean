@@ -28,5 +28,12 @@ def locateRowZ [RowChoice α] (xs : Option (Row α)) (i : Option ℤ)
     (use : Option α → (Option α → Option (Row α)) → Checked β) : Checked β :=
   withRowIndexZ i (rowLength xs) fun j => use (lookupRow xs j) (replaceRowAt xs j)
 
+-- A nested write descends through partial lookups. Keep the open reads
+-- in the same componentwise form as the binding evaluator before it
+-- compares the loop bodies. Both rewrites hold for undefined rows too.
+macro "psi_open_locations " program:ident : tactic => `(tactic| (
+  conv_lhs => simp only [$program:ident, locateVector, locateVectorZ, locateRow, locateRowZ,
+    replaceRowAt, ← readEntry_eq, ← readField_eq]))
+
 end
 end QSym.PSI

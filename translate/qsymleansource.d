@@ -2238,6 +2238,15 @@ private final class SourceWriter {
                 return paren("literalReal " ~ constant(a));
             }
             continuous=true;
+            // Lower a computed location exactly as for gaussAt. Identifiers
+            // and literal locations keep the existing direct source term.
+            auto location=args.e[0];
+            if(hasParameter(location) && !(cast(Identifier)location && location.type is ℝ())) {
+                auto m=fresh();
+                return "assign " ~ paren(realCoordinate(location,env)) ~ " fun " ~ m ~ " =>\n" ~
+                    "cobserveGauss " ~ m ~ " " ~ constant(args.e[1]) ~
+                    " " ~ realValue(o.val) ~ " <|\n" ~ next(env);
+            }
             return "cobserveGauss " ~ realValue(args.e[0]) ~ " " ~ constant(args.e[1]) ~
                 " " ~ realValue(o.val) ~ " <|\n" ~ next(env);
         }

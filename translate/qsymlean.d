@@ -213,6 +213,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             readableLean(arena,result,true).definition;
         auto prove=input.ranges && input.rowSplits ?
             "simp only [" ~ (["source"] ~ input.stateHelpers).join(", ") ~ "]\n  psi_split_range_translation" :
+            input.ranges && input.locations ?
+            "psi_open_locations source\n  psi_range_translation source" :
             input.ranges ? "psi_range_translation source" :
             input.countedLoop ? "psi_repeat_translation source" :
             rowKernel ?
