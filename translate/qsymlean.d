@@ -17,7 +17,7 @@ import std.exception : enforce;
 string structuralView(FunctionDef fd, bool checked, bool success, bool presentation, bool expectation,
                       bool raw, bool errorOnly, Arena arena, ref FunctionSyntax syntax, FunctionResult result,
                       Source input, string path, bool pmf, bool cdf, bool noNormalize, bool tryOnly=false,
-                      string rowAxis=null) {
+                      string rowAxis=null, scope string delegate() tryFold=null) {
     import std.array : join;
     auto axis=rowAxis?rowAxis:fd.retNames.join(",");
     auto normalize = fd.getName=="main" && !noNormalize;
@@ -59,9 +59,17 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         }
         return report;
     }
-    auto report=presentation ? Report.init : observeFinite(result,&observe);
+    // Keep the ordinary fold ahead of speculative path expansion. In
+    // particular, do not replace a working fold and its source witness
+    // merely because we can now unroll the compact representation.
+    auto report=presentation ? Report.init : observeFinite(result,&observe,tryFold is null);
     auto law=report.law;
     auto available=report.available;
+    import qsym.projected : retryProjection;
+    if (tryFold !is null && !expectation && !errorOnly && !pmf && !cdf && retryProjection(arena,result,report)) {
+        auto image = tryFold();
+        if (image.length) return image;
+    }
     if(report.relation=="Factored" && (pmf || errorOnly || cdf || expectation)) {
         if(tryOnly) return null;
         report=Report.init;
@@ -174,6 +182,9 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     string model=import("model/PSI.lean")[header.length..$];
     if(input.continuous) model~="\n" ~ import("model/PSIContinuous.lean");
     if(input.unions) model~="\n" ~ import("model/PSIUnion.lean");
+    if(input.recordPaths) model~="\n" ~ import("model/PSIPaths.lean");
+    if(input.recordHeights) model~="\n" ~ import("model/PSITraversal.lean");
+    if(input.recordHeights && !checked) model~="\n" ~ import("model/PSIRealTraversal.lean");
     if(input.locations) model~="\n" ~ import("model/PSILocation.lean");
     if(input.tupleRows) model~="\n" ~ import("model/PSITupleRow.lean");
     if(input.slices) model~="\n" ~ import("model/PSISlice.lean");
@@ -202,7 +213,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             readableLean(arena,result,true).definition;
         auto prove=input.ranges && input.rowSplits ?
             "simp only [" ~ (["source"] ~ input.stateHelpers).join(", ") ~ "]\n  psi_split_range_translation" :
-            input.ranges ? "psi_range_translation" :
+            input.ranges ? "psi_range_translation source" :
             input.countedLoop ? "psi_repeat_translation source" :
             rowKernel ?
             "simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons,\n" ~

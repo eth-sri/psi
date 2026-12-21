@@ -18,7 +18,7 @@ struct Source {
     string[] rankProofs;
     bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
-    bool locations, retry;
+    bool locations, retry, recordPaths, recordHeights;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
@@ -76,7 +76,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -1336,11 +1336,11 @@ private final class SourceWriter {
                 "negBinomialLaw " ~ paren(x) ~ " " ~ paren(y)));
         }
         if(op=="Flip" || op=="Bernoulli" || op=="Geometric" || op=="Gauss" ||
-           op=="Gamma" || op=="Beta" || op=="Exponential" || op=="Laplace") {
-            continuous |= op=="Gauss" || op=="Gamma" || op=="Beta" || op=="Exponential" || op=="Laplace";
+           op=="Gamma" || op=="Beta" || op=="Exponential" || op=="Laplace" || op=="Uniform") {
+            continuous |= op=="Gauss" || op=="Gamma" || op=="Beta" || op=="Exponential" || op=="Laplace" || op=="Uniform";
             auto arrow=cast(FunTy)c.e.type;
             if(!arrow) throw unsupported(c);
-            auto name=op=="Geometric"?"geometricLaw":op=="Gauss"?"gaussLaw":
+            auto name=op=="Uniform"?"uniformLaw":op=="Geometric"?"geometricLaw":op=="Gauss"?"gaussLaw":
                 op=="Gamma"?"gammaLaw":op=="Beta"?"betaLaw":op=="Exponential"?"exponentialLaw":op=="Laplace"?"laplaceLaw":"flipLaw";
             return argument(c.arg,arrow.dom,env,resultType,(v)=>name ~ " " ~ paren(v));
         }
@@ -1601,6 +1601,13 @@ private final class SourceWriter {
         if(auto v=cast(VectorExp)e) return literal(v,v.e,env);
         if(auto i=cast(IndexExp)e) {
             auto fields=aliasesRow(i.e)?null:shape(i.e.type).isTupleTy;
+            // A proved-safe dynamic index can also read a computed row
+            // (e.g. a field). Bind the row before evaluating the index.
+            if(!fields && !checked && rowElement(i.e.type) && isSubtype(i.a.type,ℕt())) {
+                unions=true;
+                return read(i.e,env,resultType,(row)=>read(i.a,env,resultType,(index)=>
+                    point("readEntry " ~ paren(row) ~ " " ~ paren(castValue(index,i.a.type,ℕt())))));
+            }
             if(!fields && checked && (cast(VectorTy)i.e.type || cast(ArrayTy)i.e.type)) {
                 unions=true;
                 auto signed=i.a.type is ℤt();
@@ -1920,8 +1927,12 @@ private final class SourceWriter {
         }
         if(auto f=cast(FieldExp)address) {
             if(!recordOf(f.e.type)) throw unsupported(f);
-            return locate(f.e,changes,env,answer,next,(xs,ty,store)=>
-                slot(recordShape(ty).isTupleTy,xs,fieldNumber(f),store));
+            return locate(f.e,changes,env,answer,next,(xs,ty,store){
+                auto record=recordOf(ty);
+                auto index=fieldNumber(f);
+                if(!pathFamily(record).length) return slot(recordShape(ty).isTupleTy,xs,index,store);
+                return use(projectMember(ty,xs,index),f.type,(v)=>store(replaceMember(ty,xs,index,v)));
+            });
         }
         auto idx=cast(IndexExp)address;
         if(!idx || hasReceiverCall(idx.a)) throw unsupported(address);
@@ -2551,7 +2562,10 @@ private final class SourceWriter {
         Declaration[Declaration] guardExit;
         Expression[] types;
         string[] names, initial;
-        bool staged;
+        // A loop visiting the immediate children of a recursive receiver
+        // consumes its finite range before the traversal descends again.
+        bool traversal=index && rowRange && traversesChildren(block,methodKernels);
+        bool staged=traversal;
         foreach(d;block.blscope_.splitVars) if(auto seed=lookup(d.splitFrom,env))
             foreach(outgoing;block.blscope_.mergedVars)
                 if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) {
@@ -2694,7 +2708,8 @@ private final class SourceWriter {
                     if(!homogeneous) promotedField=true;
                 }
             }
-            auto op=staged?"forRows " ~ rowRange:indexed?
+            auto bounded=traversal && !checked && resultType is ℝ() ? "forRowsReal " : "forRows ";
+            auto op=staged?bounded ~ rowRange:indexed?
                 (homogeneous?"forUntilInts ":"forUntil ") ~ rowRange:"forRange " ~ count;
             if(staged || indexed) op~=" " ~ projectIndex;
             head=op ~ " (fun " ~ before[index] ~ " " ~ param;

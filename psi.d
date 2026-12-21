@@ -61,7 +61,7 @@ private void nameResults(FunctionDef entry){
 	if(changed) finalizeRetNames(entry);
 }
 
-private void output(FunctionDef entry, string path, ref Command cmd, bool tryRows=true){
+private void output(FunctionDef entry, string path, ref Command cmd, bool tryRows=true, string* candidate=null){
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
 		"--success and --error-mass require a nullary entry function");
 	if(tryRows) nameResults(entry);
@@ -113,9 +113,17 @@ private void output(FunctionDef entry, string path, ref Command cmd, bool tryRow
 	if(cmd.sourceProof || !cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages && !cmd.formats.active()){
 		import qsymlean : structuralView;
 		auto named=namedSyntax(syntax,aliases);
+		// An opaque product continuation may have a stronger finite
+		// observation. Keep the compact report if that trial fails.
+		string tryFold(){
+			string trial;
+			output(entry,path,cmd,false,&trial);
+			return trial;
+		}
 		auto view=structuralView(entry,compiler.hasOutcomeMarkers,cmd.successOnly,cmd.presentation,cmd.expectation,cmd.raw,cmd.rawError||cmd.errorOnly,
 			session.arena,named,result,input,cmd.leanPath,cmd.pmf,cmd.cdf,cmd.noNormalize||cmd.errorOnly,
-			compiler.keptRowLoop,compiler.fill.name);
+			compiler.keptRowLoop || candidate !is null,compiler.fill.name,compiler.keptRowLoop ? &tryFold : null);
+		if(candidate !is null){ *candidate=view; return; }
 		// If qsym could not observe the recursive row, retry the ordinary short
 		// fold, including its own source embedding for proof export.
 		if(compiler.keptRowLoop && !view) return output(entry,path,cmd,false);

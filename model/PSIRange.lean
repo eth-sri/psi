@@ -40,6 +40,14 @@ private theorem rangeCast (x : ℕ) :
     Functions.castNZ.apply (some x) = some (x : ℤ) := by
   simp [Function1.apply, Functions.castNZ]
 
+private theorem rangeRat (x : ℤ) :
+    Functions.castZQ.apply (some x) = some (x : ℚ) := by
+  simp [Function1.apply, Functions.castZQ]
+
+private theorem rangeReal (x : ℚ) :
+    Functions.castQR.apply (some x) = some (x : ℝ) := by
+  simp [Function1.apply, Functions.castQR]
+
 -- A lower endpoint is rounded up by negating the floor of its
 -- negative. Cancel both signs when the endpoint is already natural.
 private theorem integralEndpoint (n : ℕ) :
@@ -97,15 +105,23 @@ private theorem counterAdvance {β : Type} (state : ℤ × β) (step : ℤ) :
 
 -- Keep the recursive body shared while simplifying the integer index.
 -- Expanding general Option.bind here can duplicate every later step.
-macro "psi_range_translation" : tactic => `(tactic| (
+macro "psi_range_translation " program:ident : tactic => `(tactic| (
   conv_rhs => simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons, Readable.vector,
     Distribution.Convolution.eval_mul, Distribution.Convolution.eval_add, evalIntAdd, evalNatAdd, evalIntMul,
     repeatInitial, repeatDecrement, rangeInitial, readRangeIndex,
     readCounter, Option.map, Value.mask, counterAdvance, integralEndpoint]
-  -- Keep casts in the loop body and prelude checks intact whenever possible.
-  -- Negative offsets in vector slot comparisons are part of the body.
-  -- Try the definitional translation before reducing their products.
-  first | rfl
+  -- A promoted value in the body may come from a checked binding
+  -- before the loop. Resolve the counter casts first, then normalize
+  -- total arithmetic on both sides without expanding continuations.
+  first | unfold $program:ident
+          simp only [toRat, toReal]
+          conv_rhs => simp only [rangeIndex, Option.map, rangeCast, rangeAdvance, rangeMul]
+          simp only [negZ, addZ, mulZ, toInt, rangeCast, rangeAdvance, rangeMul, rangeRat, rangeReal]
+          rfl
+        -- Otherwise preserve casts in the loop body and prelude checks
+        -- whenever possible. Try the definitional translation before
+        -- reducing products such as negative offsets in slot comparisons.
+        | rfl
         | conv_rhs => simp only [rangeMul]
           rfl
         | conv_rhs => simp only [rangeAdvance, rangeMul]

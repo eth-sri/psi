@@ -8,6 +8,8 @@ mixin template LeanRecords() {
     import std.conv : text;
     import qsymrecordlayout : RecordLayout;
     mixin RecordLayout!();
+    import qsymleanpaths : LeanPaths;
+    mixin LeanPaths!();
 
     // A record is the product of the declared members followed by the
     // bindings closed over at its declaration. The latter travel with an
@@ -37,6 +39,8 @@ mixin template LeanRecords() {
         if(d in describing) throw unsupported(t); // recursive records use a path representation
         describing[d]=true;
         scope(exit) describing.remove(d);
+        auto family=pathFamily(recordOf(t));
+        if(family.length) return pathCarrier(family,parameter);
         auto fields=recordShape(t);
         return parameter ? parameterType(fields) : carrier(fields);
     }
@@ -71,7 +75,22 @@ mixin template LeanRecords() {
             if(!v) throw unsupported(slot);
             values~="some " ~ v;
         }
+        auto family=pathFamily(record);
+        if(family.length) return pathNode(record,family,values);
         return values.length ? product(recordShape(current.ret).isTupleTy,values) : "some ()";
+    }
+
+    // The same reconstruction applies to a direct assignment and to a
+    // record nested inside another address. Recompute any derived label
+    // slots (row lengths, height) from the new set of children.
+    string replaceMember(Expression ty,string old,size_t index,string value) {
+        auto record=recordOf(ty);
+        auto fields=recordShape(ty).isTupleTy;
+        auto family=pathFamily(record);
+        string[] items;
+        foreach(i;0..fields.length)
+            items~=i==index ? value : family.length ? projectMember(ty,old,i) : projection(fields,old,i);
+        return family.length ? pathNode(record,family,items) : product(fields,items);
     }
 
     string storeMember(FieldExp f,Expression ty,string value,AAssignExp.Replacement[] changes,
@@ -92,15 +111,11 @@ mixin template LeanRecords() {
         foreach(change;changes) if(dest is change.previous || dest.isSplitFrom(change.previous)) dest=change.new_;
         auto old=dest in env ? env[dest] : lookup(id.meaning,env);
         if(!old) throw unsupported(f);
-        auto fields=recordShape(id.type).isTupleTy;
-        auto index=fieldNumber(f);
-        string[] items;
-        foreach(i;0..fields.length)
-            items~=i==index ? widenValue(value,ty,f.type) : projection(fields,"some " ~ old,i);
+        auto updated=replaceMember(id.type,"some " ~ old,fieldNumber(f),widenValue(value,ty,f.type));
         auto name=local(id.name,text("updated",++serial));
         env[dest]=name;
         if(updating(current) && isReceiver(id,current.context)) env[current.context]=name;
-        return "assign " ~ paren(product(fields,items)) ~ " fun " ~ name ~ " =>\n" ~ next(env);
+        return "assign " ~ paren(updated) ~ " fun " ~ name ~ " =>\n" ~ next(env);
     }
 
     string memberValue(FieldExp f,Locals env) {
@@ -112,7 +127,7 @@ mixin template LeanRecords() {
             return "some " ~ v;
         }
         if(auto v=atomic(f.e,env))
-            return projection(recordShape(f.e.type).isTupleTy,v,fieldNumber(f));
+            return projectMember(f.e.type,v,fieldNumber(f));
         return null;
     }
 
@@ -120,6 +135,9 @@ mixin template LeanRecords() {
     // receiver. This also exposes the parent fields of nested constructors.
     string unpackRecord(Expression ty,string receiver,ref Locals env) {
         auto record=recordOf(ty);
+        // A recursive receiver is not a product. Its field expressions
+        // perform observations of the receiver itself as they are used.
+        if(pathFamily(record).length) return null;
         string[] names;
         Declaration[] members;
         foreach(d;recordFields(record)) members~=d;
@@ -287,12 +305,48 @@ mixin template LeanRecords() {
         return bind(0,env);
     }
 
+    // Recursive methods take the receiver as part of the kernel state.
+    // A recursive invocation can therefore construct or select a different
+    // receiver before evaluating the arguments of that invocation.
+    private string[FunctionDef] methodKernels;
+    private string readOnlyKernel(FunctionDef method,Expression ty,Expression domain,Locals env,
+                                  string self,string arg) {
+        auto state=tupleTy([domain.eval(),ty.eval()]);
+        auto input=product(state.isTupleTy,[arg,self]);
+        auto apply="assign " ~ paren(input) ~ " ";
+        if(auto kernel=method in methodKernels) return apply ~ *kernel;
+        recursive=true;
+        auto next=fresh(), packed=fresh(), actual=fresh();
+        auto receiver=local("this",text("recv",++serial));
+        methodKernels[method]=next;
+        scope(exit) methodKernels.remove(method);
+        auto body=unpackFields(state,packed,[actual,receiver]) ~ "assign (some " ~ actual ~ ") " ~
+            memberFunction(method,ty,env,receiver);
+        auto node=recordOf(ty), family=pathFamily(node);
+        string operator="recursiveAt";
+        if(usesHeight(family) && !containsInScope(method.body_,(Expression e){
+            if(receiverMethod(e) !is method) return false;
+            auto selector=cast(FieldExp)(cast(CallExp)e).e;
+            return !receiverEdge(selector.e,method,family);
+        })) {
+            auto x=fresh();
+            auto selfValue=projection(state.isTupleTy,"some " ~ x,1,true);
+            auto traversal=!checked && method.ret is ℝ() ? "recordTraverseReal" : "recordTraverse";
+            operator=traversal ~ " (fun " ~ paren(x ~ " : " ~ carrier(state)) ~ " => " ~
+                labelAtRoot(node,family,selfValue,0) ~ ")";
+        }
+        return apply ~ "(" ~ operator ~ " fun " ~ next ~ " " ~ paren(packed ~ " : " ~ carrier(state)) ~ " =>\n  " ~
+            indent(body) ~ ")";
+    }
+
     string memberCall(CallExp c,Locals env,Expression answer) {
         if(auto method=receiverMethod(c)) {
             if(changesReceiver(method) || method.isSquare) throw unsupported(c);
             auto f=cast(FieldExp)c.e;
             auto arrow=cast(FunTy)f.type;
             return read(f.e,env,answer,(v)=>argument(c.arg,arrow.dom,env,answer,(arg){
+                if(method in methodKernels || containsInScope(method.body_,(Expression e)=>receiverMethod(e) is method))
+                    return readOnlyKernel(method,f.e.type,arrow.dom,env,v,arg);
                 auto receiver=local("this",text("recv",++serial));
                 auto body=memberFunction(method,f.e.type,env,receiver);
                 return "assign " ~ paren(v) ~ " fun " ~ receiver ~ " =>\nassign " ~ paren(arg) ~ " " ~ body;
@@ -312,8 +366,7 @@ mixin template LeanRecords() {
         if(!recordOf(f.e.type)) return null;
         if(cast(VarDecl)f.f.meaning) {
             if(auto v=memberValue(f,env)) return point(v);
-            auto fields=recordShape(f.e.type).isTupleTy;
-            return read(f.e,env,answer,(v)=>point(projection(fields,v,fieldNumber(f))));
+            return read(f.e,env,answer,(v)=>point(projectMember(f.e.type,v,fieldNumber(f))));
         }
         if(auto method=cast(FunctionDef)f.f.meaning) {
             auto receiver=local("this",text("recv",++serial));

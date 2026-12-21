@@ -143,12 +143,18 @@ def checkedLaplace (args : Option (Fields 2 ℝ)) : Checked ℝ :=
 def laplaceLaw (args : Option (Fields 2 ℝ)) : Checked (Law ℝ) :=
   withScale args laplaceDraw fun d => inferLaw fun _ => draw d
 
-def checkedUniform (args : Option (Fields 2 ℝ)) : Checked ℝ :=
+private def withInterval (args : Option (Fields 2 ℝ)) (k : Program ℝ → Checked α) : Checked α :=
   assign args fun v =>
   let lo := v ⟨0, by decide⟩
   let hi := v ⟨1, by decide⟩
   assign (Value.le (some lo) (some hi)) fun valid =>
-  check (some valid) <| draw (uniformDraw lo hi)
+  check (some valid) <| k (uniformDraw lo hi)
+
+def checkedUniform (args : Option (Fields 2 ℝ)) : Checked ℝ :=
+  withInterval args draw
+
+def uniformLaw (args : Option (Fields 2 ℝ)) : Checked (Law ℝ) :=
+  withInterval args fun d => inferLaw fun _ => draw d
 
 /-- A fresh continuous observation is a density likelihood. Only successful
     values contribute a density. An assertion in the observed expression

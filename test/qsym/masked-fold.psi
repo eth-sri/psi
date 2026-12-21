@@ -1,0 +1,6 @@
+// Two disjoint input cells have the same image and opposite orientation.
+def main(){
+    x := uniform(0,1);
+    return (x<1/2)·(1-x)+(x>=1/2)·x; // expected: ([1/2≤r∧r≤1]·2)·λ[r]
+}
+// qsym expectation: 3/4

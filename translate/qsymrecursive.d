@@ -6,90 +6,18 @@ module qsymrecursive;
 // that kind. Children can therefore be recovered, also for empty arrays.
 mixin template QRecursiveRecords(){
     import ast.declaration, ast.expression, ast.type;
-    import std.algorithm : canFind, sort;
     import std.conv : text;
-    import std.exception : enforce;
-
-    private AggregateTy[][DatDecl] pathFamilies;
-
-    private AggregateTy pathChild(VarDecl field){
-        auto ty=field.vtype;
-        if(auto arr=cast(ArrayTy)ty) ty=arr.next;
-        return recordOf(ty);
-    }
-
-    private AggregateTy[] pathFamily(AggregateTy root){
-        if(auto known=root.decl in pathFamilies) return *known;
-        AggregateTy[] reachable;
-        void visit(AggregateTy node){
-            if(reachable.canFind(node)) return;
-            reachable~=node;
-            foreach(field;recordFields(node)) if(auto child=pathChild(field)) visit(child);
-        }
-        visit(root);
-        bool returns(AggregateTy node,AggregateTy[] seen){
-            if(seen.canFind(node)) return false;
-            foreach(field;recordFields(node)) if(auto child=pathChild(field))
-                if(child is root || returns(child,seen~node)) return true;
-            return false;
-        }
-        AggregateTy[] family;
-        foreach(node;reachable) if(returns(node,null)) family~=node;
-        // Mutually recursive nominal declarations must agree on functions'
-        // positions, independently of the declaration first queried.
-        family.sort!((a,b)=>a.decl.getName<b.decl.getName);
-        foreach(i,node;family){
-            enforce(!i || node.decl.getName!=family[i-1].decl.getName,"recursive record names must be distinct within their family");
-            enforce(!node.decl.hasParams && !recordCaptures(node).length,
-                "recursive record families with type parameters or captured declarations require an indexed path label");
-            pathFamilies[node.decl]=family;
-        }
-        return pathFamilies[root.decl]=family;
-    }
-
-    private bool isPathEdge(VarDecl field,AggregateTy[] family){
-        auto child=pathChild(field);
-        return child && family.canFind(child);
-    }
-
-    private bool[DatDecl] heightWitnesses;
 
     private bool smallerReceiver(Expression child,FunctionDef method,AggregateTy[] family,Env env=null){
-        if(auto forward=cast(LetExp)child) if(auto source=forward.isForward(true)) child=source;
-        auto index=cast(IndexExp)child;
-        if(index) child=index.e;
-        auto edge=cast(FieldExp)child;
-        if(!edge || !isReceiver(edge.e,method.context)) return false;
+        auto edge=receiverEdge(child,method,family);
+        if(!edge) return false;
         if(env !is null){
             auto base=edge.e;
             while(auto ann=cast(TypeAnnotationExp)base) base=ann.e;
             auto receiver=cast(Identifier)base;
             if(!receiver || splitValue(receiver.meaning,env)!=methodReceivers[method]) return false;
         }
-        auto field=cast(VarDecl)edge.f.meaning;
-        return field && isPathEdge(field,family) && (!!index == !!cast(ArrayTy)field.vtype);
-    }
-
-    private bool usesHeight(AggregateTy[] family){
-        if(!family.length) return false;
-        if(auto exists=family[0].decl in heightWitnesses) return *exists;
-        bool needed;
-        foreach(node;family) foreach(member;node.decl.body_.s){
-            auto fd=cast(FunctionDef)member;
-            if(!fd || fd.isSquare || fd.isConstructor || changesReceiver(fd)) continue;
-            if(containsInScope(fd.body_,(Expression e){
-                auto call=cast(CallExp)e;
-                if(!call || receiverMethod(call) !is fd) return false;
-                return smallerReceiver((cast(FieldExp)call.e).e,fd,family);
-            })) needed=true;
-        }
-        return heightWitnesses[family[0].decl]=needed;
-    }
-
-    private size_t labelFields(AggregateTy node,AggregateTy[] family){
-        size_t n=usesHeight(family)?1:0;
-        foreach(field;recordFields(node)) if(!isPathEdge(field,family)||cast(ArrayTy)field.vtype) ++n;
-        return n;
+        return true;
     }
 
     private string recordHeight(string value,AggregateTy kind,AggregateTy[] family){
@@ -97,15 +25,7 @@ mixin template QRecursiveRecords(){
     }
 
     private bool boundedRecordTraversal(Expression body){
-        foreach(method,_;recursiveMethods){
-            auto family=pathFamily(recordOf(method.context.vtype));
-            if(!usesHeight(family)) continue;
-            if(containsInScope(body,(Expression e){
-                auto call=cast(CallExp)e;
-                return call && receiverMethod(call) is method && smallerReceiver((cast(FieldExp)call.e).e,method,family);
-            })) return true;
-        }
-        return false;
+        return traversesChildren(body,recursiveMethods);
     }
 
     private string constructedHeight(AggregateTy node,AggregateTy[] family,string[] values){
@@ -133,14 +53,6 @@ mixin template QRecursiveRecords(){
         return packType(fields);
     }
 
-    private bool singleEdge(AggregateTy[] family){
-        foreach(node;family){
-            size_t edges;
-            foreach(f;recordFields(node)) if(isPathEdge(f,family) && ++edges>1) return false;
-        }
-        return true;
-    }
-
     private string stepType(AggregateTy[] family){ return singleEdge(family)?"ℕ":"(ℕ^2)"; }
     private string pathType(AggregateTy[] family){ return arrayType(stepType(family)); }
     private string emptyPath(AggregateTy[] family){ return "((0:ℕ),λ("~fresh()~":ℕ).undefined("~stepType(family)~"))"; }
@@ -149,11 +61,6 @@ mixin template QRecursiveRecords(){
         string[] functions;
         foreach(node;family) functions~="("~pathType(family)~"→"~pathLabel(node,family,env)~")";
         return packType(functions);
-    }
-
-    private size_t kindIndex(AggregateTy node,AggregateTy[] family){
-        foreach(i,t;family) if(node is t) return i;
-        assert(0,"a path observation must name a member of the recursive family");
     }
 
     private string observePath(string value,AggregateTy kind,AggregateTy[] family,string path){
