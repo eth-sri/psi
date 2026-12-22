@@ -1,0 +1,7 @@
+def main(){
+    x := gauss(3,2);
+    repeat 1000 {
+        x = max(gauss(3,2),x);
+    }
+    return x; // expected: (1001·sqrt(4·π)⁻¹·(1/2·erf((x-3)·(1/4)·sqrt(4))+1/2)^1000·exp(-1/4·(x-3)^2))·λ[x]
+}

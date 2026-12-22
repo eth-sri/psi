@@ -1,0 +1,8 @@
+def main(){
+    x := uniform(-3,5);
+    repeat 37 {
+        x = max(uniform(-3,5),x);
+    }
+    return x; // expected: ([-3≤x∧x≤5]·(19/4·(x·(1/8)+3/8)^37))·λ[x]
+}
+// qsym expectation: 187/39

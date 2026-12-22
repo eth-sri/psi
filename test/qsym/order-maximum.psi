@@ -1,0 +1,8 @@
+def main(){
+    x := gauss(-1,2);
+    for i in 0..2 {
+        x = max(gauss(-1,2),x);
+    }
+    return x; // expected: (3·sqrt(4·π)⁻¹·(1/2·erf((x+1)·(1/4)·sqrt(4))+1/2)^2·exp(-1/4·(x+1)^2))·λ[x]
+}
+// qsym expectation: -1+3/2·sqrt(2·π⁻¹)

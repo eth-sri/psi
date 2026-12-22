@@ -1,0 +1,8 @@
+def main(){
+    x := gauss(2,1/2);
+    repeat 1 {
+        x = min(gauss(2,1/2),x);
+    }
+    return x; // expected: (2·sqrt(π)⁻¹·(-1/2·erf((x-2))+1/2)·exp(-(x-2)^2))·λ[x]
+}
+// qsym expectation: 2-sqrt(1/2·π⁻¹)

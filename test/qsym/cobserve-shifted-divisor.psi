@@ -1,0 +1,9 @@
+// The exceptional point lies inside the support. The inverse of the
+// observed graph has scale 2*x-1, and the failure is confined to x=1/2.
+def main(){
+    x := uniform(0,1);
+    y := uniform(0,1);
+    cobserve(y/(2*x-1),3);
+    return x; // expected: ([1/2<x∧x≤2/3]·(72·x-36))·λ[x]
+}
+// qsym expectation: 11/18

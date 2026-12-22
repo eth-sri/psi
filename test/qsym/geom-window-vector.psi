@@ -1,0 +1,10 @@
+// args: --nonormalize
+// A common geometric observation has one evidence factor for the whole
+// point. Each coordinate of its unnormalized first moment has that factor.
+def main(p){
+    x := geometric(p);
+    observe(x < 2);
+    m := Expectation(x);
+    return (m,m); // expected: if 0<p∧p≤1 then (1-(1-p)^2)·δ(p·(1-p)/(p+p·(1-p)))[m₁]·δ(p·(1-p)/(p+p·(1-p)))[m₂] else 0
+}
+// qsym expectation: if 0<p∧p≤1 then ((1-(1-p)^2)·(p·(1-p)/(p+p·(1-p))),(1-(1-p)^2)·(p·(1-p)/(p+p·(1-p)))) else (0,0)

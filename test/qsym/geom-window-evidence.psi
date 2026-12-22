@@ -1,0 +1,9 @@
+// args: --nonormalize
+// At p = 1 the retained window still contains the only successful index.
+def main(p){
+    x := geometric(p);
+    observe(x < 2);
+    return Expectation(x); // expected: if 0<p∧p≤1 then (1-(1-p)^2)·δ((1-p)/p-2·(1-p)^2/(1-(1-p)^2))[r] else 0
+}
+// qsym expectation: if 0<p∧p≤1 then (1-(1-p)^2)·((1-p)/p-2·(1-p)^2/(1-(1-p)^2)) else 0
+// qsym raw-error: [p≤0∨1<p]

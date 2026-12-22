@@ -1,0 +1,8 @@
+def main(){
+    x := uniform(2,4);
+    for i in 0..5 {
+        x = min(uniform(2,4),x);
+    }
+    return x; // expected: ([2≤x∧x≤4]·(3·(-x·(1/2)+2)^5))·λ[x]
+}
+// qsym expectation: 16/7
