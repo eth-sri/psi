@@ -1827,7 +1827,9 @@ private final class SourceWriter {
                 bool checkedArgs=name=="exponential" ? hasParameter(c.arg) || !isPositive(c.arg,true) :
                     pair && pair.e.length==2 && (hasParameter(pair.e[1]) ||
                         (name=="uniform" ? hasParameter(pair.e[0]) : !literalScale(pair.e[1])));
-                if(checkedArgs) {
+                // A closed argument can still sample. Preserve its evaluation
+                // order and casts before applying the checked prelude operation.
+                if(checkedArgs || freshDraw(c.arg)) {
                     auto op=preludeOperation(name);
                     return argument(c.arg,(cast(FunTy)c.e.type).dom,env,resultType,
                         (v)=>op ~ " " ~ paren(v));

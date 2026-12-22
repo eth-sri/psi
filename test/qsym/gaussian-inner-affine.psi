@@ -1,0 +1,7 @@
+// The same affine expression determines both the validity cuts and the inner mean.
+def main(){
+    p := gauss(0,1);
+    k := infer(()=>flip((p+1)/2));
+    return expectation(k); // expected: ([0≤r∧r≤1]·(sqrt(1/2·π)⁻¹·exp(-2·(r-1/2)^2)))·λ[r]
+}
+// qsym raw-error: erfc(sqrt(1/2))
