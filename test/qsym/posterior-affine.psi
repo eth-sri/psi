@@ -1,0 +1,9 @@
+// Conditioning on z gives x a posterior mean of -11/5 and variance 6/5.
+// The reflection changes both the location and the scale.
+def main() {
+    x := gauss(-1,2);
+    z := gauss(x,3);
+    cobserve(z,-4);
+    return 3-2*x; // expected: (sqrt(48/5·π)⁻¹·exp(-5/48·(r-37/5)^2))·λ[r]
+}
+// qsym expectation: 37/5

@@ -251,7 +251,7 @@ def check():
         assert gaussian.startswith("p[y|a,b] = if 0≤b then if b=0 then δ(a)[y] else ")
         assert "exp(" in gaussian and gaussian.endswith("·λ[y] else 0\nPr[error|a,b] = [b<0]")
         assert "∫" not in gaussian
-        assert run("--expectation", case) == "𝔼[y|¬error,a,b] = if 0≤b then a else 0\nPr[error] = [b<0]"
+        assert run("--expectation", case) == "𝔼[y|a,b,¬error] = if 0≤b then a else 0\nPr[error|a,b] = [b<0]"
         assert "if b=0 then [a≤y]" in run("--raw", "--cdf", case)
         assert run("--expectation", "test/binomial2.psi") == (
             "𝔼[r|p,¬error] = if 0≤p∧p≤1 then 3·p else 0\nPr[error|p] = [p<0∨1<p]")

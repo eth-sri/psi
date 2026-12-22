@@ -1,0 +1,7 @@
+// The mean of the minimum is minus half the mean absolute difference.
+// The difference has variance five.
+def main() {
+    x := gauss(0,2);
+    y := gauss(0,3);
+    return Expectation(if x < y { x } else { y }); // expected: δ(-1/2·sqrt(10·π⁻¹))[r]
+}

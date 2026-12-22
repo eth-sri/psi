@@ -1,0 +1,14 @@
+def main() {
+    t := 0;
+    count := 0;
+    repeat 5 {
+        if count < 2 {
+            t += 3;
+            if uniform(-2,2) < count {
+                count += 1;
+            }
+        }
+    }
+    return t; // expected: 3/8·δ(6)[t]+9/32·δ(9)[t]+21/128·δ(12)[t]+23/128·δ(15)[t]
+}
+// qsym expectation: 1209/128

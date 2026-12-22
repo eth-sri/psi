@@ -1,0 +1,6 @@
+// The mean of the larger draw shifts by the common location.
+def main() {
+    x := gauss(2,1);
+    y := gauss(2,1);
+    return Expectation(if x > y { x } else { y }); // expected: δ(sqrt(π⁻¹)+2)[r]
+}

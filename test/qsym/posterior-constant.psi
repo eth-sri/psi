@@ -1,0 +1,9 @@
+// The returned mean is independent of the latent coordinate.
+// The likelihood still determines the mass before normalization.
+def main() {
+    x := gauss(-1,2);
+    z := gauss(x,3);
+    cobserve(z,-4);
+    return Expectation(x); // expected: δ(-11/5)[r]
+}
+// qsym expectation: -11/5
