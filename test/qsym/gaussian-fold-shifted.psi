@@ -1,0 +1,8 @@
+// The linear form is centered even though neither input is. The
+// square root of its scaling factor is irrational.
+def main(){
+    x:=gauss(2,3);
+    y:=gauss(-1,5);
+    return ((x+2*y)^2*3)^(1/2); // expected: ([0≤r]·(2·sqrt(138·π)⁻¹·exp(-1/138·r^2)))·λ[r]
+}
+// qsym expectation: sqrt(π)⁻¹·sqrt(138)

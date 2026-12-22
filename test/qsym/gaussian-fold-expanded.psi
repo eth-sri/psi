@@ -1,0 +1,7 @@
+// The rank-one form is expanded, with no syntactic square to cancel.
+def main(){
+    x:=gauss(0,2);
+    y:=gauss(0,3);
+    return (x*x-6*x*y+9*y*y)^(1/2); // expected: ([0≤r]·(2·sqrt(58·π)⁻¹·exp(-1/58·r^2)))·λ[r]
+}
+// qsym expectation: sqrt(π)⁻¹·sqrt(58)
