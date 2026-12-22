@@ -1,0 +1,10 @@
+// The disagreement updates the law of the latent success probability.
+def main(){
+    p := uniform(0,1);
+    a := flip(p);
+    b := flip(p);
+    c := flip(p);
+    d := flip(p);
+    observe(a != b);
+    return (a,c,d); // expected: 3/20·δ(0)[a]·δ(0)[c]·δ(0)[d]+3/20·δ(1)[a]·δ(0)[c]·δ(0)[d]+1/10·δ(0)[a]·δ(1)[c]·δ(0)[d]+1/10·δ(1)[a]·δ(1)[c]·δ(0)[d]+1/10·δ(0)[a]·δ(0)[c]·δ(1)[d]+1/10·δ(1)[a]·δ(0)[c]·δ(1)[d]+3/20·δ(0)[a]·δ(1)[c]·δ(1)[d]+3/20·δ(1)[a]·δ(1)[c]·δ(1)[d]
+}

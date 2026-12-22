@@ -1,0 +1,13 @@
+// The normalized readings are 0, 1/9, 1/5 and finally 1/8.
+// The unnormalized atom weights grow even as the last reading decreases.
+def main():ℝ {
+    p := errorPr(infer(() {
+        if flip(1/2) { return 0; }
+        return main();
+    }));
+    if flip(1/8) { assert(false); }
+    if p<1/10 { observe(false); }
+    if flip(1/7) { assert(false); }
+    if p<3/25 { observe(false); }
+    return 7; // expected: 3/4·δ(7)[r]
+}

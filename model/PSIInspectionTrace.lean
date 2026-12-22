@@ -81,15 +81,48 @@ def traceToss (p : ℝ) (yes no : TraceRow α) (a : 0 ≤ p := by norm_num)
   ⟨.add (.scale (1-p) no.law) (.scale p yes.law), _,
    presents_sum (presents_scale no.tracks (sub_nonneg.mpr b)) (presents_scale yes.tracks a)⟩
 
-/-- Locality is checked at each stage at this specific argument. Other
-arguments may be undefined and can contain higher-order data. -/
-theorem traceTwo (body : (σ → Program α) → σ → Program α) (x : σ)
-    (a b : TraceRow α)
+/-- A checked trace follows the actual (unnormalized) body, including
+rejected branches and visits. Rational comparisons are evaluated separately
+at each step. Only this argument is fixed, so callbacks may be higher order. -/
+def TracePath (body : (σ → Program α) → σ → Program α) (x : σ)
+    (a b : TraceRow α) : Prop :=
+  ∃ s : ℕ → TraceRow α,
+    s 0 = a ∧
+    (∀ n f, (f x).run = some (s n).law → (body f x).run = some (s (n+1)).law) ∧
+    Monotone (fun n => (s n).model) ∧
+    (⨆ n, (s n).model) = b.model
+
+theorem TracePath.done {body : (σ → Program α) → σ → Program α} {x : σ}
+    {a : TraceRow α} (same : ∀ f, (f x).run = some a.law → (body f x).run = some a.law) :
+    TracePath body x a a := by
+  exact ⟨fun _ => a, rfl, fun _ => same, monotone_const, iSup_const⟩
+
+theorem TracePath.next {body : (σ → Program α) → σ → Program α} {x : σ}
+    (b : TraceRow α) {a c : TraceRow α}
+    (move : ∀ f, (f x).run = some a.law → (body f x).run = some b.law)
+    (inc : a.model ≤ b.model) (tail : TracePath body x b c) :
+    TracePath body x a c := by
+  obtain ⟨s, rfl, follow, mono, top⟩ := tail
+  let u : ℕ → TraceRow α := fun n => Nat.casesOn n a s
+  refine ⟨u, rfl, ?_, monotone_nat_of_le_succ ?_, ?_⟩
+  · rintro (_|n)
+    · exact move
+    · exact follow n
+  · rintro (_|n)
+    · exact inc
+    · exact mono (Nat.le_succ n)
+  · rw [← top]
+    apply le_antisymm
+    · apply iSup_le
+      rintro (_|n)
+      · exact inc.trans (le_iSup (fun k => (s k).model) 0)
+      · exact le_iSup (fun k => (s k).model) n
+    · exact iSup_le fun n => le_iSup (fun k => (u k).model) (n+1)
+
+theorem traceFinite (body : (σ → Program α) → σ → Program α) (x : σ)
+    (b : TraceRow α)
     (missing : ∀ f, (f x).run = none → (body f x).run = none)
-    (first : ∀ f, (f x).run = some .zero → (body f x).run = some a.law)
-    (second : ∀ f, (f x).run = some a.law → (body f x).run = some b.law)
-    (stable : ∀ f, (f x).run = some b.law → (body f x).run = some b.law)
-    (inc : a.model ≤ b.model) :
+    (path : TracePath body x traceEmpty b) :
     ProbeEq (recursiveAt body x).run (some b.law) := by
   let step : (σ → Option (D α)) → σ → Option (D α) := fun f y => (body (fun z => ⟨f z⟩) y).run
   let F := fun f => some (step f)
@@ -105,42 +138,39 @@ theorem traceTwo (body : (σ → Program α) → σ → Program α) (x : σ)
     exact Option.noConfusion ((absent k).symm.trans (h k le_rfl))
   rw [never]
   change ProbeEq (limitValue (fun n => iterateKernel step n x)) _
-  have start : iterateKernel step 1 x = some a.law := first (fun _ => reject) rfl
-  have tail (n : ℕ) : iterateKernel step (n+2) x = some b.law := by
+  obtain ⟨s, start, follow, mono, top⟩ := path
+  have tracks : Approximates (fun n => iterateKernel step n x) (fun n => (s n).model) := by
+    refine ⟨mono,fun n => ⟨(s n).law, ?_, (s n).tracks⟩⟩
     induction n with
-    | zero => exact second (fun z => ⟨iterateKernel step 1 z⟩) start
-    | succ i ih => exact stable (fun z => ⟨iterateKernel step (i+2) z⟩) ih
-  let s : ℕ → Model α := fun n => if n = 0 then ⊥ else if n = 1 then a.model else b.model
-  have tracks : Approximates (fun n => iterateKernel step n x) s := by
-    constructor
-    · intro i j ij
-      dsimp [s]
-      split_ifs <;> first | omega | exact bot_le | exact le_rfl | exact inc
-    · rintro (_|_|n)
-      · exact ⟨.zero, rfl, Represents.zero, visited_zero⟩
-      · exact ⟨_,start,a.tracks⟩
-      · exact ⟨_,tail n,b.tracks⟩
-  have sup : (⨆ n, s n) = b.model := by
-    refine le_antisymm (iSup_le fun n => ?_) (le_iSup s 2)
-    dsimp [s]
-    split_ifs <;> first | exact bot_le | exact inc | exact le_rfl
+    | zero => rw [start]; rfl
+    | succ i ih => exact follow i (fun z => ⟨iterateKernel step i z⟩) ih
   obtain ⟨v,hv,hp⟩ := realize_presents b.tracks
-  rw [limitValue_eq tracks,sup,realizeChain_of_some hv]
+  rw [limitValue_eq tracks,top,realizeChain_of_some hv]
   exact (hp.eq_iff b.tracks).mp rfl
 
 private theorem program_mk {a : Program α} {v : Option (D α)} (h : a.run = v) :
     a = ⟨v⟩ := congrArg Program.mk h
 
-macro "psi_trace_steps" : tactic => `(tactic|(
-    all_goals try (
-      intro f h
-      try simp only [traceToss, tracePoint, traceEmpty, assign, Option.some_bind] at h ⊢
-      rw [program_mk h]
-      psi_inspection_step)
-    constructor
-    · intro z
-      simp [traceToss, tracePoint, traceEmpty, scaleModel, sumModel]
-    · simp [traceToss, tracePoint, traceEmpty, scaleModel, sumModel]))
+/-- A branch is represented by scaling with 1 - p. QSym writes this
+    coefficient using addition, multiplication and cast integer literals. -/
+theorem traceComplement (p : ℝ) : 1 - p = ((1 : ℤ) : ℝ) + ((-1 : ℤ) : ℝ) * p := by
+  simp [sub_eq_add_neg]
+
+macro "psi_trace_step" : tactic => `(tactic|(
+    intro f h
+    try simp only [traceToss, tracePoint, traceEmpty, assign, Option.some_bind] at h ⊢
+    rw [program_mk h]
+    psi_inspection_step))
+
+macro "psi_trace_increasing" : tactic => `(tactic|(
+    first
+    | exact bot_le
+    | exact le_rfl
+    | constructor
+      · intro z
+        simp [traceToss, tracePoint, traceEmpty, scaleModel, sumModel]
+        all_goals gcongr <;> first | positivity | exact le_add_self | exact le_self_add
+      · simp [traceToss, tracePoint, traceEmpty, scaleModel, sumModel]))
 
 end
 end QSym.PSI

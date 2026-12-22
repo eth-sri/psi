@@ -1,0 +1,6 @@
+// A translated and scaled sensor. The evidence must be positive before cancellation.
+def main(){
+    u := gauss(-2,3^(1/2));
+    cobserve(gauss(2*u+1,4),3);
+    return 2-3*u; // expected: (sqrt(2·(-9/2·sqrt(3)+27/2)·π)⁻¹·exp(-(1/54·sqrt(3)+1/18)·(r-9/2·sqrt(3)+11/2)^2))·λ[r]
+}

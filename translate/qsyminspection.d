@@ -3,20 +3,20 @@ module qsyminspection;
 import ast.declaration, ast.expression, ast.type;
 import ast.semantic_ : isPreludeCall;
 import qsymobserve : unscopedStatement;
-import qsym.inspection : InspectionRow, InspectionKind, inspectRows;
+import qsym.inspection : InspectionRow, InspectionKind, inspectRows, RowStep, rowStep;
 import qsym.number : Rational, BigInt;
 import std.conv : text;
 
-// A finite inspection may distinguish the presence of errors even inside a
-// normalized callback. Preserve the two rows separately. The zero stage has
-// no errors and every strictly positive error has the same control flow.
+// Read normalized probabilities from a finite callback tree. The outer
+// computation stays unnormalized, including the weight of every failure.
+// Presence-only predicates also admit a global two-row classification.
 struct Inspection {
     string term;
     string value, model;
     string marker;
-    string previous, current;
+    string[] stages;
     FunctionDef helper;
-    bool extended() const { return previous.length != 0; }
+    bool extended() const { return stages.length != 0; }
 
     string proof(){
         if(extended) return observationProof();
@@ -29,21 +29,24 @@ struct Inspection {
             "  try unfold successesReal\n  rw [law]\n  rfl";
     }
     string observationProof() {
+        auto current=stages[$-1];
         string start="by\n";
         if(helper) {
             auto name=text("«call_",helper.getName,"»");
             start ~= "  have step : ∀ x, ProbeEq (" ~ name ~ " x).run (some " ~ current ~ ".law) := by\n"
                   ~ "    intro x\n    unfold " ~ name ~ "\n";
         } else start ~= "  have step : ProbeEq source.run (some " ~ current ~ ".law) := by\n    unfold source recursive\n";
-        start ~= "    refine traceTwo _ _ " ~ previous ~ " _ ?_ ?_ ?_ ?_ ?_\n" ~
-                 "    psi_trace_steps\n";
+        start ~= "    refine traceFinite _ _ _ ?_ ?_\n    · psi_trace_step\n";
+        foreach(step;stages)
+            start ~= "    refine TracePath.next " ~ step ~ " ?_ ?_ ?_\n" ~
+                "    · psi_trace_step\n    · psi_trace_increasing\n";
+        start ~= "    refine TracePath.done ?_\n    psi_trace_step\n";
         if(helper) start ~=
                  "  simp only [source, PSI.closure, assign, Option.some_bind, sampleChecked, sample]\n" ~
                  "  first\n  | refine ((step _).sample _).trans (ProbeEq.of_eq ?_)\n" ~
                  "  | refine ((ProbeEq.underChecked step _).sample _).trans (ProbeEq.of_eq ?_)\n";
         else start ~= "  refine step.trans (ProbeEq.of_eq ?_)\n";
-        return start ~ "  simp only [traceToss, tracePoint, traceEmpty]\n" ~
-            "  rw [sub_eq_add_neg, ← neg_one_mul, ← Int.cast_one, ← Int.cast_neg]\n  rfl";
+        return start ~ "  simp only [traceToss, tracePoint, traceEmpty, traceComplement]\n  rfl";
     }
 }
 
@@ -92,7 +95,7 @@ private CallExp primitive(Expression e,string name){
 
 // Anchoring proves that the denominator is positive at every stage.
 // In particular a diverging self-call and a failed inference are distinct.
-private bool anchored(FunctionDef fd,Expression e) {
+private bool anchored(FunctionDef fd,Expression e,Row seed,out Rational probability) {
     auto read=primitive(e,"errorPr");
     auto infer=read?primitive(read.arg,"infer"):null;
     auto closure=infer?cast(LambdaExp)infer.arg:null;
@@ -102,8 +105,11 @@ private bool anchored(FunctionDef fd,Expression e) {
     Run callback;
     callback.fd=fd;
     callback.inCallback=true;
-    callback.run(closure.fd.body_.s);
-    return !callback.invalid && callback.hasAnchor && callback.hasCall;
+    callback.seed=seed;
+    auto law=callback.run(closure.fd.body_.s);
+    if(callback.invalid || !callback.hasAnchor || !callback.hasCall) return false;
+    probability=law.errorProbability;
+    return true;
 }
 
 private bool selfCall(FunctionDef fd,Expression x){
@@ -122,13 +128,15 @@ private string leanReal(Rational r) { return text("((",r,r.integral?" : ℤ":" :
 
 private struct Run {
     FunctionDef fd;
-    bool positive;
+    Row seed;
+    bool zeroOnly;
+    struct Reading { Declaration input; Rational value; }
     bool seen,invalid;
     bool inCallback,hasAnchor,hasCall;
     string model, trace, term;
     uint budget=256;
 
-    bool condition(Expression e,Declaration input,out bool result) {
+    bool condition(Expression e,Reading[] inputs,out bool result) {
         if(auto l=cast(LiteralExp)e) {
             auto n=l.asIntegerConstant();
             if(!n || (n.get()!=0 && n.get()!=1)) return false;
@@ -136,7 +144,7 @@ private struct Run {
             return true;
         }
         if(auto u=cast(UNotExp)e) {
-            if(!condition(u.e,input,result)) return false;
+            if(!condition(u.e,inputs,result)) return false;
             result=!result;
             return true;
         }
@@ -146,44 +154,55 @@ private struct Run {
         foreach(reverse;[false,true]){
             auto lhs=reverse?b.e2:b.e1;
             auto rhs=reverse?b.e1:b.e2;
-            Rational q;
-            if(!number(rhs,q) || !q.zero) continue;
+            Rational q, p;
+            if(!number(rhs,q) || (zeroOnly && !q.zero)) continue;
             auto id=cast(Identifier)lhs;
-            if(!input || !id || id.meaning !is input) {
-                if(!anchored(fd,lhs)) return false;
+            bool found;
+            if(id) foreach_reverse(reading;inputs) if(id.meaning is reading.input) {
+                p=reading.value;
+                found=true;
+                break;
+            }
+            if(!found) {
+                if(!anchored(fd,lhs,seed,p)) return false;
                 seen=true;
             }
-            if(cast(EqExp)b || (reverse?!!cast(GeExp)b:!!cast(LeExp)b)) result=!positive;
-            else if(cast(NeqExp)b || (reverse?!!cast(LtExp)b:!!cast(GtExp)b)) result=positive;
+            if(cast(EqExp)b) result=p==q;
+            else if(cast(NeqExp)b) result=p!=q;
+            else if(cast(GeExp)b) result=reverse ? p<=q : p>=q;
+            else if(cast(GtExp)b) result=reverse ? p<q : p>q;
+            else if(cast(LeExp)b) result=reverse ? p>=q : p<=q;
+            else if(cast(LtExp)b) result=reverse ? p>q : p<q;
             else return false;
             return true;
         }
         return false;
     }
 
-    Row run(Expression[] seq,Declaration input=null){
+    Row run(Expression[] seq,Reading[] inputs=null){
         if(invalid || !budget || !seq.length) { invalid=true; return Row.init; }
         --budget;
         auto stmt=unscopedStatement(seq[0]);
         auto tail=seq[1..$];
         if(auto def=cast(DefineExp)stmt){
             auto id=cast(Identifier)def.e1;
-            if(!inCallback && id && id.meaning && anchored(fd,def.e2)){
+            Rational p;
+            if(!inCallback && id && id.meaning && anchored(fd,def.e2,seed,p)){
                 seen=true;
-                return run(tail,id.meaning);
+                return run(tail,inputs~Reading(id.meaning,p));
             }
         } else if(auto r=cast(ReturnExp)stmt){
             Rational v;
             if(inCallback && selfCall(fd,r.e)){
                 hasCall=true;
-                return Row.init;
+                return seed;
             }
             auto param=cast(Identifier)r.e;
             auto local=fd.params.length==1 && param && param.meaning && param.meaning.canonicalSource is fd.params[0].canonicalSource;
             if(local || (!fd.params.length && number(r.e,v))) {
                 if(inCallback){
                     hasAnchor=true;
-                    return Row.init;
+                    return Row.point(Row.Atom(v));
                 }
                 trace=text("(tracePoint (Distribution.Presentation.dirac ",local?"x":leanReal(v),"))");
                 term=text("δ(δ(",local?"@arg@":text("(",v,":ℝ)"),"))");
@@ -195,21 +214,22 @@ private struct Run {
             auto no=choice.othw?choice.othw.s~tail:tail;
             Rational p;
             if(toss(choice.cond,p)){
-                auto y=run(yes,input);
+                auto y=run(yes,inputs);
                 auto left=model, prior=trace, fst=term;
-                auto n=run(no,input);
-                if(invalid || inCallback) return Row.init;
+                auto n=run(no,inputs);
+                if(invalid) return Row.init;
+                if(inCallback) return Row.choose(p,y,n);
                 trace=text("(traceToss ",leanReal(p)," ",prior," ",trace,")");
                 term=text("addD(scaleD(((1-",p,"):ℝ),",term,"),scaleD((",p,":ℝ),",fst,"))");
                 model=text("(inspectToss (",p,") ",left," ",model,")");
                 return Row.choose(p,y,n);
             }
             bool take;
-            if(condition(choice.cond,input,take)) return run(take?yes:no,input);
+            if(condition(choice.cond,inputs,take)) return run(take?yes:no,inputs);
         } else if(auto o=cast(ObserveExp)stmt){
             bool accept;
-            if(condition(o.e,input,accept)){
-                if(accept) return run(tail,input);
+            if(condition(o.e,inputs,accept)){
+                if(accept) return run(tail,inputs);
                 model="inspectEmpty";
                 trace="(traceEmpty)";
                 term="zeroD(Distribution(@carrier@))";
@@ -217,8 +237,8 @@ private struct Run {
             }
         } else if(auto check=cast(AssertExp)stmt){
             bool valid;
-            if(!inCallback && condition(check.e,input,valid)){
-                if(valid) return run(tail,input);
+            if(!inCallback && condition(check.e,inputs,valid)){
+                if(valid) return run(tail,inputs);
                 model="(inspectPoint .zero)";
                 trace="(tracePoint Distribution.Presentation.zero)";
                 term="δ(zeroD(@carrier@))";
@@ -251,20 +271,23 @@ Inspection inspection(FunctionDef fd, bool helper=false){
     import astopt : noCheck;
     if(noCheck || !fd.body_ || fd.context || fd.isSquare ||
         (helper ? fd.params.length!=1 : fd.params.length || fd.ret !is ℝ())) return Inspection.init;
-    auto lower=Run(fd,false), upper=Run(fd,true);
+    // Presence tests admit a useful global classification. Keep that
+    // diagnostic path separate from checking an actual chain of rows.
+    auto lower=Run(fd,Row.init,true), upper=Run(fd,Row.point(Row.Atom(Rational(),true)),true);
     auto lo=lower.run(fd.body_.s);
-    if(!lower.seen || lower.invalid) return Inspection.init;
+    if(lower.invalid) return followRows(fd,helper);
+    if(!lower.seen) return Inspection.init;
     auto hi=upper.run(fd.body_.s);
-    if(!upper.seen || upper.invalid) return Inspection.init;
+    if(!upper.seen || upper.invalid) return followRows(fd,helper);
     final switch(inspectRows(lo,hi)){
         case InspectionKind.impossible:
             throw new Exception("this recursive error test has no subprobability fixed point");
         case InspectionKind.incomparable:
             throw new Exception("this recursive error test has two incomparable fixed points and no least one");
         case InspectionKind.second:
-            return Inspection(upper.term,null,null,null,lower.trace,upper.trace,helper ? fd : null);
+            return Inspection(upper.term,null,null,null,[lower.trace,upper.trace],helper ? fd : null);
         case InspectionKind.initial:
-            if(helper) return Inspection.init;
+            if(helper) return followRows(fd,helper);
             if(!lo.entries.length) return Inspection("zeroD(Distribution(ℝ))",".zero",lower.model,".zero");
             if(lo.entries.length==1){
                 auto item=lo.entries[0];
@@ -279,5 +302,30 @@ Inspection inspection(FunctionDef fd, bool helper=false){
             break;
         case InspectionKind.unknown: break;
     }
+    return followRows(fd,helper);
+}
+
+// Evaluate exact anchored readings only on reachable approximants. All
+// comparisons are rational. Equality of rows suffices for prediction, but
+// the certificate also checks that the last presentation repeats exactly.
+private Inspection followRows(FunctionDef fd,bool helper){
+    Row seed;
+    string[] stages;
+    foreach(i;0..16){
+        auto step=Run(fd,seed);
+        auto next=step.run(fd.body_.s);
+        if(step.invalid || !step.seen) return Inspection.init;
+        final switch(rowStep(seed,next)){
+            case RowStep.decrease: return Inspection.init;
+            case RowStep.grow:
+                stages~=step.trace;
+                seed=next;
+                break;
+            case RowStep.equal:
+                if(!stages.length || stages[$-1]!=step.trace) stages~=step.trace;
+                return Inspection(step.term,null,null,null,stages,helper ? fd : null);
+        }
+    }
+    // The search budget bounds compilation, never the inferred law.
     return Inspection.init;
 }

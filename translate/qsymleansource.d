@@ -298,15 +298,23 @@ private final class SourceWriter {
         if(openedArray(id.meaning)) return true;
         return (wanted?wanted:e.type).isTupleTy && rowElement(shape(id.type));
     }
+    // A specialized parameter stays known when passed as a witness to a
+    // nested call. Only the carrier is specialized. The witness expression
+    // itself still runs in its original position before the arguments.
+    LiteralExp knownWidth(Expression e) {
+        if(auto k=e.asIntegerConstant())
+            if(k.get()>=0 && k.get()<=size_t.max) return LiteralExp.makeInteger(k.get());
+        if(auto id=cast(Identifier)e)
+            for(auto d=id.meaning;d;d=d.splitFrom)
+                if(auto n=d in dimensions) return *n;
+        return null;
+    }
     // A checked refinement can expose a fixed length without rebuilding
     // the array. Its indices still read and update the original row.
     Expression shape(Expression t,Declaration decl=null) {
         if(auto v=cast(VectorTy)t) if(openedArray(decl)) return arrayTy(v.next);
         if(auto v=cast(VectorTy)t) if(!v.isTupleTy) {
-            if(auto id=cast(Identifier)v.num) {
-                for(auto d=id.meaning;d;d=d.splitFrom) if(auto n=d in dimensions)
-                    return vectorTy(v.next,*n);
-            }
+            if(auto n=knownWidth(v.num)) return vectorTy(v.next,n);
         }
         return t;
     }
@@ -1222,9 +1230,8 @@ private final class SourceWriter {
                 return null;
             auto p=indices.params[0];
             if(call.isSquare) {
-                auto width=call.arg.asIntegerConstant();
                 if(p.vtype !is ℕt()) return null;
-                if(width && width.get()>=0) dimensions[p]=LiteralExp.makeInteger(width.get());
+                if(auto width=knownWidth(call.arg)) dimensions[p]=width;
             }
             auto name=local(p.getName,text("arg",i));
             captures[p]=name;
@@ -1285,7 +1292,7 @@ private final class SourceWriter {
     // Read each natural witness once, left to right, before evaluating
     // the ordinary arguments. Several rows can share a witness.
     string dependentTupleCall(CallExp c, Locals env, Expression answer, bool strictLet,
-                              string binder=null,string continuation=null) {
+                              string binder=null,string continuation=null,Stateful stateful=null) {
         auto inst=cast(CallExp)c.e;
         if(!inst || !inst.isSquare || c.isSquare) return null;
         auto id=cast(Identifier)inst.e;
@@ -1331,16 +1338,29 @@ private final class SourceWriter {
                 helpers~=fn ~ " : " ~ carrier(state) ~ " → " ~ (checked?"Checked ":"Program ") ~
                     carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
             }
-            string applyRow(size_t i,string[] args) {
-                if(i<actual.length) return argument(actual[i],types[i],env,answer,(x)=>applyRow(i+1,args~x));
+            // Each witness and each ordinary operand is consumed once.
+            // A mutating method publishes its receiver before the next
+            // operand, even if the result row has length zero.
+            string applyRow(size_t i,string[] args,Locals live) {
+                if(i<actual.length) {
+                    auto e=actual[i], t=types[i];
+                    if(stateful && hasReceiverCall(e))
+                        return effect(e,live,answer,(x,after)=>applyRow(i+1,args~widenValue(x,e.type,t),after));
+                    return argument(e,t,live,answer,(x)=>applyRow(i+1,args~x,live));
+                }
                 auto call="assign " ~ paren(product(state.isTupleTy,args)) ~ " " ~ fn;
+                if(stateful) {
+                    auto draw=fresh();
+                    return sequence(call,draw,stateful("some " ~ draw,live),answer);
+                }
                 if(binder) return sequence(call,binder,continuation,answer);
                 if(!producesRow || strictLet) return call;
                 auto row=fresh();
                 return sequence(call,row,point("some " ~ row),answer);
             }
-            return applyRow(0,null);
+            return applyRow(0,null,env);
         }
+        if(stateful) return null;
         // Fixed-width vectors have the same finite carrier as products.
         // Instantiate their length indices at the argument boundary too.
         if(binder || !fd.isTuple && !(cast(VectorTy)fd.ftype.dom && c.arg.type.isTupleTy)) return null;
@@ -1350,9 +1370,9 @@ private final class SourceWriter {
         dimensions=previous.dup;
         scope(exit) dimensions=previous;
         string suffix;
-        foreach(i,p;outer.params) if(auto k=indices[i].asIntegerConstant()) {
-            dimensions[p]=LiteralExp.makeInteger(k.get());
-            suffix~=text("_",i,"x",k.get());
+        foreach(i,p;outer.params) if(auto k=knownWidth(indices[i])) {
+            dimensions[p]=k;
+            suffix~=text("_",i,"x",k.asIntegerConstant().get());
         }
         auto name=local(outer.getName,"call" ~ suffix);
         if(!tupleFamilies.get(outer,null).get(suffix,false)) {
@@ -1761,10 +1781,13 @@ private final class SourceWriter {
             // just as for an application with a dependent tuple argument.
             if(!strictLet && rowElement(resultType))
                 if(auto call=readProducer(c,env,resultType,&point)) return call;
-            if(auto v=cast(VectorTy)resultType) if(auto t=v.isTupleTy)
-                if(auto init=fixedVector(c,v,t,env,resultType)) return init;
-            if(auto v=cast(VectorTy)resultType) if(!v.isTupleTy)
-                if(auto row=rowConstructor(e,v.next,env,resultType,(x)=>point(x))) return row;
+            // A direct return uses the same instantiated carrier as a
+            // local binding, even when the width came through another call.
+            if(auto v=cast(VectorTy)shape(resultType)) {
+                if(auto t=v.isTupleTy) {
+                    if(auto init=fixedVector(c,v,t,env,resultType)) return init;
+                } else if(auto row=rowConstructor(e,v.next,env,resultType,(x)=>point(x))) return row;
+            }
             if(auto term=memberCall(c,env,resultType)) return term;
             if(auto term=lawOperation(c,env,resultType)) return term;
             if(auto term=observedCall(c,env,resultType)) return term;

@@ -1,0 +1,9 @@
+// Several branches contribute to each pair of counts.
+def main(){
+    p := uniform(0,1);
+    a := flip(p);
+    b := flip(p);
+    c := flip(p);
+    d := flip(p);
+    return (a+b,c+d); // expected: 1/5·δ(0)[r₁]·δ(0)[r₂]+1/10·δ(1)[r₁]·δ(0)[r₂]+1/30·δ(2)[r₁]·δ(0)[r₂]+1/10·δ(0)[r₁]·δ(1)[r₂]+2/15·δ(1)[r₁]·δ(1)[r₂]+1/10·δ(2)[r₁]·δ(1)[r₂]+1/30·δ(0)[r₁]·δ(2)[r₂]+1/10·δ(1)[r₁]·δ(2)[r₂]+1/5·δ(2)[r₁]·δ(2)[r₂]
+}

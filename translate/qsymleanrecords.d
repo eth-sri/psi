@@ -203,6 +203,21 @@ mixin template LeanRecords() {
         return point(product(methodResultType(current).isTupleTy,[result,"some " ~ self]));
     }
 
+    // A product conversion can leave partial values under projections.
+    // In that case bind the same (argument, receiver) pair as the
+    // translated method before projecting either component.
+    string applyMember(CallExp c,Expression domain,string self,string arg,string receiver,string body) {
+        if(domain.isTupleTy && !isEqual(c.arg.type,domain,null)) {
+            auto f=cast(FieldExp)c.e;
+            auto pair=tupleTy([domain.eval(),f.e.type.eval()]).isTupleTy;
+            auto packed=fresh();
+            return "assign " ~ paren(product(pair,[arg,self])) ~ " fun " ~ packed ~ " =>\n" ~
+                "assign " ~ paren(projection(pair,"some " ~ packed,1)) ~ " fun " ~ receiver ~ " =>\n" ~
+                "assign " ~ paren(projection(pair,"some " ~ packed,0)) ~ " " ~ body;
+        }
+        return "assign " ~ paren(self) ~ " fun " ~ receiver ~ " =>\nassign " ~ paren(arg) ~ " " ~ body;
+    }
+
     alias Stateful=string delegate(string,Locals);
     string methodUpdate(CallExp c,FunctionDef method,Locals env,Expression answer,Stateful next) {
         auto f=cast(FieldExp)c.e;
@@ -211,8 +226,7 @@ mixin template LeanRecords() {
         auto receiver=local("this",text("recv",++serial));
         auto body=memberFunction(method,f.e.type,env,receiver);
         string apply(string self,string arg) {
-            return "assign " ~ paren(self) ~ " fun " ~ receiver ~ " =>\nassign " ~
-                paren(widenValue(arg,c.arg.type,argType)) ~ " " ~ body;
+            return applyMember(c,argType,self,widenValue(arg,c.arg.type,argType),receiver,body);
         }
         string invoke(string self,string arg,Locals after,Identifier id) {
             auto result=fresh();
@@ -281,6 +295,8 @@ mixin template LeanRecords() {
             return methodUpdate(cast(CallExp)e,fn,env,answer,next);
         if(auto l=cast(LetExp)e)
             return statements(l.s.s,env,answer,(inner)=>effect(l.e,inner,answer,next));
+        if(auto c=cast(CallExp)e)
+            if(auto row=dependentTupleCall(c,env,answer,true,null,null,next)) return row;
         Expression[] args;
         if(auto b=cast(ABinaryExp)e) {
             if(cast(AndThenExp)e || cast(OrElseExp)e) throw unsupported(e);
@@ -378,7 +394,7 @@ mixin template LeanRecords() {
                     return readOnlyKernel(method,f.e.type,arrow.dom,env,v,arg);
                 auto receiver=local("this",text("recv",++serial));
                 auto body=memberFunction(method,f.e.type,env,receiver);
-                return "assign " ~ paren(v) ~ " fun " ~ receiver ~ " =>\nassign " ~ paren(arg) ~ " " ~ body;
+                return applyMember(c,arrow.dom,v,arg,receiver,body);
             }));
         }
         if(auto id=cast(Identifier)c.e) if(id.meaning)

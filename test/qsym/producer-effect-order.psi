@@ -1,0 +1,12 @@
+dat Counter {
+    n: ℕ;
+    def Counter() { this.n = 0:ℕ; }
+    def bump(): ℕ { this.n += 1; return this.n; }
+}
+def fill[n:ℕ](x: ℕ, y: ℕ): ℕ^n { return vector(n, x); }
+def main(): ℕ {
+    n := if flip(1/2) { 0:ℕ } else { 2:ℕ };
+    c := Counter();
+    xs := fill[n](c.bump(), c.bump());
+    return 10*c.n + (if n==0 { 0 } else { xs[0] }); // expected: 1/2·δ(21)[r]+1/2·δ(20)[r]
+}

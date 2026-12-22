@@ -1,0 +1,9 @@
+// Choose the uniform row first when rebuilding the homogeneous vector.
+def main(n:ℕ){
+    r := array(n,0);
+    for i in 0..n { r[i] = uniform(0,1)+flip(1/2); }
+    s := array(n,0);
+    for j in 0..n { s[j] = uniform(0,1); }
+    return (s,r); // expected: (∏(i<n). ([0≤s[i]∧s[i]≤1]·λ[s[i]]))·(∏(i<n). (1/2·([0≤r[i]∧r[i]≤2]+[r[i]=1])·λ[r[i]]))
+}
+// qsym expectation: ([1/2 for i in 0..n],[1 for i in 0..n])

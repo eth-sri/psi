@@ -1,0 +1,8 @@
+// Different variances and centers. The quadratic form is isotropic only
+// after standardizing the independent coordinates.
+def main(){
+    x:=gauss(2,4);
+    y:=gauss(-1,2);
+    return (x-2)^2+2*(y+1)^2; // expected: ([0<r]·(1/8·exp(-r·(1/8))))·λ[r]
+}
+// qsym expectation: 8

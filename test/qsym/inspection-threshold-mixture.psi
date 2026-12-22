@@ -1,0 +1,11 @@
+// Two different success markers survive at the fixed row.
+def main():ℝ {
+    p := errorPr(infer(() {
+        if flip(1/3) { return 0; }
+        return main();
+    }));
+    if p>1/3 { assert(false); }
+    if flip(1/3) { return 2; }
+    return 5; // expected: 2/3·δ(5)[r]+1/3·δ(2)[r]
+}
+// qsym expectation: 4

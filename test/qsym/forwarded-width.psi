@@ -1,0 +1,8 @@
+def fill[n:ℕ](seed: ℝ^n, x: ℝ): ℝ^n { return vector(n, seed[0]+x); }
+def outer[n:ℕ](seed: ℝ^n): ℝ {
+    v := fill(seed, 1);
+    return v[1];
+}
+def main(): ℝ {
+    return outer((2,3))+outer((4,5,6)); // expected: δ(8)[r]
+}

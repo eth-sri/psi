@@ -1,0 +1,7 @@
+// Retain the product scale for two affine sensors and an irrational prior variance.
+def main_(){
+    x := gauss(-1,2^(1/2));
+    cobserve(gauss(3*x+2,1),6);
+    cobserve(gauss(x,4),3);
+    return x; // expected: (sqrt(2·(-8/1361·sqrt(2)+148/1361)·π)⁻¹·sqrt(16·(1/2·sqrt(2)+37/4)·π^2·sqrt(2))⁻¹·exp(-(1/4·sqrt(2)+37/8)·(x+176/1361·sqrt(2)-1895/1361)^2-1936/1361·sqrt(2)-501/2722))·λ[x]
+}
