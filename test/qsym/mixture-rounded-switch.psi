@@ -1,0 +1,8 @@
+// The same cell both chooses a rounded value and decides a comparison.
+// Overlapping outputs from different input intervals must be collected.
+def main(){
+    x := flip(1/2);
+    t := if x { uniform(-1,3) } else { uniform(0,4) };
+    return (floor(t/2),t<1); // expected: 1/4·δ(0)[r₁]·δ(1)[r₂]+1/4·δ(0)[r₁]·δ(0)[r₂]+3/8·δ(1)[r₁]·δ(0)[r₂]+1/8·δ(-1)[r₁]·δ(1)[r₂]
+}
+// qsym expectation: (1/4,3/8)

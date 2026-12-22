@@ -1,0 +1,8 @@
+// args: --nonormalize
+// One partition determines both the sign and the ceiling of the same draw.
+def main(){
+    k := uniformInt(-1,1);
+    t := uniform(-1,1);
+    return (k,t<0,ceil(t)); // expected: 1/6·δ(-1)[k]·δ(1)[r₁]·δ(0)[r₂]+1/6·δ(-1)[k]·δ(0)[r₁]·δ(1)[r₂]+1/6·δ(0)[k]·δ(1)[r₁]·δ(0)[r₂]+1/6·δ(0)[k]·δ(0)[r₁]·δ(1)[r₂]+1/6·δ(1)[k]·δ(1)[r₁]·δ(0)[r₂]+1/6·δ(1)[k]·δ(0)[r₁]·δ(1)[r₂]
+}
+// qsym expectation: (0,1/2,1/2)

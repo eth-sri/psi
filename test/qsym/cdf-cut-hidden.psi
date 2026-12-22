@@ -1,0 +1,9 @@
+// args: --cdf --nonormalize
+def main(){
+    u:=uniform(0,1);
+    x:=uniform(-1,1);
+    y:=uniform(-2,1);
+    observe(u<1/2);
+    observe(y<=x);
+    return (x,y); // expected: 1/12·(max(0,x+1)-max(0,x-1))·max(0,y+2)-1/24·max(0,y+1)^2+1/24·max(0,y-max(0,x+1)+max(0,x-1)+1)^2
+}

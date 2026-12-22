@@ -1,0 +1,6 @@
+// args: --cdf
+def main(){
+    x:=uniform(0,1);
+    y:=uniform(-1,1);
+    return (x+y,x-y); // expected: -1/8·max(0,r₂-1)^2+1/8·max(0,r₂+max(0,r₁+1)-max(0,r₁)-1)^2+1/8·max(0,r₂-max(0,r₁+1)+max(0,r₁)-1)^2-1/8·max(0,r₂)^2+1/8·max(0,r₂+max(0,r₁)-max(0,r₁-1))^2+1/8·max(0,r₂-2)^2-1/8·max(0,r₂+max(0,r₁)-max(0,r₁-1)-2)^2+1/8·max(0,r₂+1)^2-1/8·max(0,r₂-max(0,r₁-1)+max(0,r₁-2)+1)^2-1/8·max(0,r₂+max(0,r₁-1)-max(0,r₁-2)-1)^2
+}

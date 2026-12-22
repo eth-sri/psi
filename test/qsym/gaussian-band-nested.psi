@@ -1,0 +1,7 @@
+// Both validity cuts lie above the prior mean. One omitted tail crosses it.
+def main(){
+    p := gauss(-1,1/2);
+    k := infer(()=>flip(p));
+    return expectation(k); // expected: ([0≤r∧r≤1]·(sqrt(π)⁻¹·exp(-(r+1)^2)))·λ[r]
+}
+// qsym raw-error: -1/2·erfc(1)+1/2·erfc(2)+1

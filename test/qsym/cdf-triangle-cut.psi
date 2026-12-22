@@ -1,0 +1,7 @@
+// args: --cdf
+def main(){
+    x:=uniform(-2,2);
+    y:=uniform(1,4);
+    observe(y<1+(x+2)*3/4);
+    return (x,y); // expected: 1/6·(max(0,x+2)-max(0,x-2))·max(0,y-1)-1/9·max(0,y-1)^2+1/9·max(0,y-3/4·(max(0,x+2)-max(0,x-2))-1)^2
+}

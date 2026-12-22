@@ -1,0 +1,7 @@
+// args: --cdf
+def main(){
+    x:=uniform(0,1);
+    y:=uniform(0,1);
+    observe(x+y<3/2);
+    return (x,y); // expected: 8/7·(max(0,x)-max(0,x-1/2))·max(0,y)-8/7·(max(0,x)-max(0,x-1/2))·max(0,y-1)+8/7·(max(0,x-1/2)-max(0,x-1))·max(0,y)+4/7·max(0,y-1)^2-4/7·max(0,y+max(0,x-1/2)-max(0,x-1)-1)^2
+}

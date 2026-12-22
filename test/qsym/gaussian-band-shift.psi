@@ -1,0 +1,7 @@
+// Both failed tails contribute the same probability.
+def main(){
+    x := gauss(3,1/2);
+    assert(1<=x && x<=5);
+    return x; // expected: ([1≤x∧x≤5]·(sqrt(π)⁻¹·exp(-(x-3)^2)))·λ[x]
+}
+// qsym raw-error: erfc(2)

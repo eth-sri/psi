@@ -1,0 +1,7 @@
+// Reversing the image exchanges both cuts and multiplies the variance by four.
+def main(){
+    x := gauss(1,2);
+    assert(0<=x && x<=3);
+    return 5-2*x; // expected: ([-1≤r∧r≤5]·(sqrt(16·π)⁻¹·exp(-1/16·(r-3)^2)))·λ[r]
+}
+// qsym raw-error: 1/2·erfc(1/2)+1/2·erfc(1)

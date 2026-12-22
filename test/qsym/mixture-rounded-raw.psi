@@ -1,0 +1,9 @@
+// args: --nonormalize
+// The two branches each contribute mass 1/6 before conditioning.
+def main(){
+    k := flip(1/3);
+    t := uniform(0,4);
+    observe(t<(if k { 2 } else { 1 }));
+    return (k,floor(t)); // expected: 1/6·δ(0)[k]·δ(0)[r]+1/12·δ(1)[k]·δ(0)[r]+1/12·δ(1)[k]·δ(1)[r]
+}
+// qsym expectation: (1/6,1/12)

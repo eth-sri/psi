@@ -1,0 +1,6 @@
+// args: --cdf
+def main(){
+    x:=uniform(-3,2);
+    y:=uniform(1,4);
+    return (x,y); // expected: 1/15·(max(0,x+3)-max(0,x-2))·max(0,y-1)-1/15·(max(0,x+3)-max(0,x-2))·max(0,y-4)
+}
