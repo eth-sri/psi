@@ -1,0 +1,9 @@
+// args: --nonormalize
+// Keep the evidence factor once, including when the priors are dependent.
+def main(){
+    x := gauss(0,1);
+    y := gauss(x,1);
+    z := gauss(y,2);
+    observe(0<z);
+    return (y,x); // expected: (π⁻¹·(1/4)·exp(-1/2·x^2-1/2·(y-x)^2)·erfc(-y·(1/2)))·λ[y]·λ[x]
+}

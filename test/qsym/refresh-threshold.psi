@@ -1,0 +1,14 @@
+// The reachable state changes the probability of refreshing.
+// The test can reach the endpoint and then move outside the support.
+def main(){
+    x := 0;
+    u := uniform(0,6);
+    repeat 12 {
+        if x+1 <= u {
+            x += 1;
+            u = uniform(0,6);
+        }
+    }
+    return x; // expected: 1/6·δ(0)[x]+5/18·δ(1)[x]+5/18·δ(2)[x]+5/27·δ(3)[x]+25/324·δ(4)[x]+5/324·δ(5)[x]
+}
+// qsym expectation: 575/324

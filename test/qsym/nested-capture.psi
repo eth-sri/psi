@@ -1,0 +1,9 @@
+// The outer draw is shared by the two visits of the inner step.
+def main(){
+    s:=0;
+    for i in 0..2{
+        b:=flip(1/2);
+        for j in 0..2{ s+=b; }
+    }
+    return s; // expected: 1/4·δ(0)[s]+1/2·δ(2)[s]+1/4·δ(4)[s]
+}

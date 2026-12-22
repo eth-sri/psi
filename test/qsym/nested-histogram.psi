@@ -1,0 +1,12 @@
+// The same input cells are read while accumulating both counts.
+def main(){
+    a:=array(2,0);
+    for i in 0..2{ a[i]=flip(1/2); }
+    r:=array(2,0);
+    for i in 0..2{
+        for j in 0..2{
+            if a[j]==i{ r[i]+=1; }
+        }
+    }
+    return r[0]; // expected: 1/4·δ(2)[r₀]+1/2·δ(1)[r₀]+1/4·δ(0)[r₀]
+}

@@ -4,7 +4,7 @@ module qsymleansource;
 
 import ast.declaration, ast.expression, ast.type;
 import ast.semantic_ : BuiltIn, isBuiltIn, isBuiltInCall, isPreludeCall, isOpAssignExp, typeForDecl;
-import qsymshape : rowProducer, groupedRow, compactRow, keepRowLoop, loopUnrollThreshold, VectorFill, vectorFill;
+import qsymshape : rowProducer, groupedRow, compactRow, keepRowLoop, loopUnrollThreshold, shortRangeCount, LoopBudget, VectorFill, vectorFill;
 import std.array : join, replace;
 import std.conv : text;
 import std.exception : enforce;
@@ -18,7 +18,7 @@ struct Source {
     string[] rankProofs;
     bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
-    bool locations, retry, recordPaths, recordHeights;
+    bool locations, retry, recordPaths, recordHeights, computedRange;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
@@ -76,7 +76,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -92,6 +92,7 @@ private final class SourceWriter {
     import qsymleanrecords : LeanRecords;
     mixin LeanRecords!();
 
+    bool computedRange;
     bool checked, continuous, recursive, retry, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
     bool slices;
@@ -2688,13 +2689,14 @@ private final class SourceWriter {
 
     // Only updated locals travel around the back edge. Values read from the
     // enclosing scope remain captures, so repeated reads share a single draw.
-    bool insideStep, preferRowLoops;
+    LoopBudget loopBudget;
+    bool preferRowLoops;
     VectorFill fill;
     bool[Declaration] rowIndices;
     Declaration[Declaration] rowBounds;
     string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
                      Expression condition,string count,Declaration index=null,string rowRange=null,string runtimeCount=null,
-                     bool rowKernel=false) {
+                     bool rowKernel=false,int trips=-1) {
         if(!block.blscope_) throw unsupported(block);
         recursive=true;
         string prefix;
@@ -2750,7 +2752,7 @@ private final class SourceWriter {
         }
         // A runtime repeat or one nested in a loop step retains a recursive counter.
         // The exit resumes the outer continuation with all updated values.
-        bool nested=(runtimeCount || insideStep && count) && !index;
+        bool nested=(runtimeCount || loopBudget.nested && count) && !index;
         string remaining, resume;
         if(nested) {
             remaining=fresh();
@@ -2799,9 +2801,9 @@ private final class SourceWriter {
             return "assign " ~ paren(pack(values)) ~ " again";
         }
         string runBody(Locals entry) {
-            auto outer=insideStep;
-            insideStep=true;
-            scope(exit) insideStep=outer;
+            auto outer=loopBudget;
+            loopBudget=outer.body(staged || indexed || nested ? -1 : trips);
+            scope(exit) loopBudget=outer;
             return statements(block.s,entry,resultType,&resumeWith);
         }
         if(condition && hasReceiverCall(condition)) {
@@ -2882,7 +2884,8 @@ private final class SourceWriter {
         countedLoop |= count.get()>0;
         string visits(string n) {
             auto initial=count.get()>loopUnrollThreshold ? "some (" ~ n ~ " : ℕ)" : null;
-            return iteration(r.bdy,env,resultType,next,null,n,null,null,initial);
+            import std.conv : to;
+            return iteration(r.bdy,env,resultType,next,null,n,null,null,initial,false,initial ? -1 : count.get().to!int);
         }
         // A global literal contributes a known width but is still read
         // through its source declaration.
@@ -2898,7 +2901,7 @@ private final class SourceWriter {
         if(!r || !f.loopVar) throw unsupported(f);
         bool runtime;
         string bound(Expression e) {
-            if(auto id=cast(Identifier)e) if(id.meaning in dimensions || !insideStep && id.meaning in rowWidths)
+            if(auto id=cast(Identifier)e) if(id.meaning in dimensions || !loopBudget.nested && id.meaning in rowWidths)
                 if(auto name=lookup(id.meaning,env)) {
                     if(auto n=id.meaning in constructorLengths) return text(*n);
                     if(id.type is ℕt()) return "(Int.ofNat " ~ name ~ ")";
@@ -2918,24 +2921,26 @@ private final class SourceWriter {
         auto bounds=interval(r,&bound);
         auto index=rangeIndex(typeForDecl(f.loopVar));
         auto halfOpen=!r.step && !r.leftExclusive && r.rightExclusive;
-        bool rowKernel=preferRowLoops && !insideStep && keepRowLoop(f,resultType);
-        // Long half-open literal ranges, like ranges with a runtime
-        // endpoint, use a recursive counter and packed loop state.
-        if(!runtime && halfOpen) {
-            // for-in captures its bounds in locals. Resolve their lexical
-            // widths for the counter representation, while still evaluating
-            // the actual endpoint expressions exactly once below.
-            auto width(Expression e) {
-                if(auto id=cast(Identifier)e) if(auto n=id.meaning in dimensions)
-                    return (*n).asIntegerConstant(true);
-                if(auto id=cast(Identifier)e) if(auto n=id.meaning in rowWidths)
-                    return LiteralExp.makeInteger(*n).asIntegerConstant(true);
-                return e.asIntegerConstant(true);
+        bool rowKernel=preferRowLoops && !loopBudget.nested && keepRowLoop(f,resultType);
+        // A captured bound may be a short range even if its expression
+        // (e.g. a difference of dimensions) must be read at runtime.
+        auto trips=shortRangeCount(r,(Expression e,out size_t n) {
+            import std.conv : to;
+            if(auto id=cast(Identifier)e) {
+                if(auto width=id.meaning in dimensions) e=*width;
+                else if(auto width=id.meaning in rowWidths) {
+                    n=*width;
+                    return true;
+                } else if(auto literal=cast(LiteralExp)id.getInitializer()) e=literal;
             }
-            auto lo=width(r.left),hi=width(r.right);
-            if(lo && hi && hi.get()-lo.get()>loopUnrollThreshold || rowKernel)
-                runtime=true;
-        }
+            auto k=e.asIntegerConstant();
+            if(!k || k.get()<0 || k.get()>size_t.max) return false;
+            n=k.get().to!size_t;
+            return true;
+        });
+        bool finite=loopBudget.admits(trips) && !rowKernel;
+        bool computed=runtime && halfOpen && finite;
+        if(halfOpen && !finite) runtime=true;
         if(runtime && !halfOpen) throw unsupported(f);
         if(runtime && !checked) if(auto hi=cast(FieldExp)r.right)
             if(hi.f.name=="length" && !hi.f.meaning) if(auto xs=cast(Identifier)hi.e)
@@ -2943,11 +2948,20 @@ private final class SourceWriter {
                     rowBounds[f.loopVar]=xs.meaning;
         scope(exit) rowBounds.remove(f.loopVar);
         auto count=runtime?null:bounds ~ " " ~ index;
-        if(!halfOpen) return iteration(f.bdy,env,resultType,next,null,count,f.loopVar);
+        if(!halfOpen) return iteration(f.bdy,env,resultType,next,null,count,f.loopVar,null,null,false,trips);
         // Evaluate computed endpoints once, in order, before the loop.
-        return read(r.left,env,resultType,(lo)=>read(r.right,env,resultType,(hi)=>
-            iteration(f.bdy,env,resultType,next,null,count,f.loopVar,
-                paren(castValue(lo,r.left.type,ℤt())) ~ " " ~ paren(castValue(hi,r.right.type,ℤt())),null,rowKernel)));
+        return read(r.left,env,resultType,(lo)=>read(r.right,env,resultType,(hi) {
+            auto left=paren(castValue(lo,r.left.type,ℤt()));
+            auto right=paren(castValue(hi,r.right.type,ℤt()));
+            if(computed) {
+                computedRange=true;
+                auto a=fresh(), b=fresh();
+                count="(range " ~ a ~ " " ~ b ~ ") " ~ index;
+                return "assign " ~ left ~ " fun " ~ a ~ " =>\nassign " ~ right ~ " fun " ~ b ~ " =>\n" ~
+                    iteration(f.bdy,env,resultType,next,null,count,f.loopVar,left ~ " " ~ right,null,false,trips);
+            }
+            return iteration(f.bdy,env,resultType,next,null,count,f.loopVar,left ~ " " ~ right,null,rowKernel,trips);
+        }));
     }
 
     string loop(WhileExp w,Locals env,Expression resultType,Finish next) {

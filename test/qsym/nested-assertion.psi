@@ -1,0 +1,12 @@
+// An assertion failure must not resume either continuation.
+def main(){
+    n:=0;
+    for i in 0..2{
+        for j in 0..2{
+            assert(flip(1/2));
+            n+=1;
+        }
+    }
+    return n; // expected: 1/16·δ(4)[n]
+}
+// qsym raw-error: 15/16

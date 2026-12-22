@@ -1,5 +1,3 @@
-// skipped
-
 def main(){
     N := 2;
     infected := array(N,0);
@@ -15,9 +13,10 @@ def main(){
         }
         infected = newInfected;
     }
-    return infected[1]; // expected: 7·δ(0)[-r₁+1]·⅟8+δ(0)[-r₁]·⅟8
+    // Legacy result: 7·δ(0)[-r₁+1]·⅟8+δ(0)[-r₁]·⅟8
+    return infected[1]; // expected: 1/8·δ(0)[infected₁]+7/8·δ(1)[infected₁]
 }
-
+// qsym expectation: 7/8
 
 /+
 def main(){
@@ -52,7 +51,7 @@ def main(){
         }
     }
     infected = newInfected;+/
-    return newInfected[1]; // expected: 7·δ(0)[-r₁+1]·⅟8+δ(0)[-r₁]·⅟8
+    //return newInfected[1]; // expected: 7·δ(0)[-r₁+1]·⅟8+δ(0)[-r₁]·⅟8
     //return (N,newInfected,newInfected[1]);
     //return (infected,newInfected,infected[1]);
 }

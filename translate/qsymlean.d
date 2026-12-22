@@ -195,6 +195,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.bitwise) model~="\n" ~ import("model/PSIBits.lean");
     if(input.ranges || input.rowSplits || input.fixedComprehensions) model~="\n" ~ import("model/PSIIterator.lean");
     if(input.ranges || input.rowSplits) model~="\n" ~ import("model/PSIRange.lean");
+    if(input.ranges && input.computedRange) model~="\n" ~ import("model/PSIComputedRange.lean");
     if(input.rowSplits) model~="\n" ~ import("model/PSIRowSplit.lean");
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
     if(input.rankProofs.length) source.translationProof="by\n  first\n  | rfl\n" ~ input.rankProofs.join("\n");
@@ -211,11 +212,12 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             input.promotedState ? (input.promotedField?"widened loop state":"integer loop state") : input.wideInteger ? "integer literals" : input.promotedProjection ? "widened projections" : "signed powers";
         source.declarations~="\n/- The unsimplified qsym term, including " ~ detail ~ ". -/\n" ~
             readableLean(arena,result,true).definition;
+        auto rangeProof=input.computedRange ? "psi_computed_range_translation source" : "psi_range_translation source";
         auto prove=input.ranges && input.rowSplits ?
             "simp only [" ~ (["source"] ~ input.stateHelpers).join(", ") ~ "]\n  psi_split_range_translation" :
             input.ranges && input.locations ?
-            "psi_open_locations source\n  psi_range_translation source" :
-            input.ranges ? "psi_range_translation source" :
+            "psi_open_locations source\n  " ~ rangeProof :
+            input.ranges ? rangeProof :
             input.countedLoop ? "psi_repeat_translation source" :
             rowKernel ?
             "simp only [Binding.Expr.evalDirect_eq, Binding.Expr.eval, Expr.eval, Binding.Env.cons,\n" ~

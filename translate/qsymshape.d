@@ -3,7 +3,7 @@
 module qsymshape;
 
 import ast.declaration : FunctionDef;
-import ast.expression : CallExp, CatExp, Expression, ForExp, Identifier, LetExp, ReturnExp, VectorForExp, withoutIdentityAnnotations;
+import ast.expression : CallExp, CatExp, Expression, ForExp, ForRange, Identifier, LetExp, ReturnExp, VectorForExp, withoutIdentityAnnotations;
 import ast.semantic_ : isPreludeCall;
 import ast.type : VectorTy, FunTy;
 
@@ -11,6 +11,60 @@ import ast.type : VectorTy, FunTy;
 // source embedding. A short literal loop can expand to a fold. Longer
 // and symbolic loops keep their counters in a recursive kernel.
 enum loopUnrollThreshold = 10;
+
+// Limit the product of static trip counts along each path. A residual
+// kernel must keep its back edge as a direct application, so its body
+// has no allowance for passing that edge to a nested step combinator.
+struct LoopBudget {
+    private int remaining=loopUnrollThreshold;
+    bool nested;
+    bool admits(int trips) const {
+        return remaining>0 && trips>=0 && trips<=remaining;
+    }
+    LoopBudget body(int trips) const {
+        return LoopBudget(admits(trips) && trips>0 ? remaining/trips : 0,true);
+    }
+}
+
+// Resolve the same finite range shape in both embeddings. Only the
+// representation of a loop depends on this calculation. Its bounds
+// are still evaluated once in the original program order.
+int shortRangeCount(ForRange range, scope bool delegate(Expression, out size_t) natural) {
+    import ast.expression : SubExp, UMinusExp;
+    import util : ℤ, floordiv, floormod;
+    bool known(Expression e, out ℤ value) {
+        size_t n;
+        if(natural(e,n)) {
+            value=ℤ(n);
+            return true;
+        }
+        if(auto sub=cast(SubExp)e) {
+            size_t l,r;
+            if(!natural(sub.e1,l) || !natural(sub.e2,r)) return false;
+            value=ℤ(l)-ℤ(r);
+            return true;
+        }
+        if(auto neg=cast(UMinusExp)e) if(natural(neg.e,n)) {
+            value=-ℤ(n);
+            return true;
+        }
+        return false;
+    }
+    ℤ l,u,step=ℤ(1);
+    if(!known(range.left,l) || !known(range.right,u)) return -1;
+    if(range.step && (!known(range.step,step) || step==0)) return -1;
+    // Align the first index with the same anchor as forLoop. For a
+    // descending range the floor remainder has the sign of the step.
+    auto anchor=range.leftExclusive==range.rightExclusive?floordiv(l+u,ℤ(2)):range.leftExclusive?u:l;
+    auto adjust=floormod(anchor-l,step);
+    if(range.leftExclusive && adjust==0) adjust=step;
+    auto index=l+adjust;
+    foreach(int i;0..loopUnrollThreshold+1){
+        if((step>0?index>u:index<u) || (range.rightExclusive && index==u)) return i;
+        index+=step;
+    }
+    return -1;
+}
 
 // A type family argument is selected before supplying the runtime
 // parameters of an ordinary call.

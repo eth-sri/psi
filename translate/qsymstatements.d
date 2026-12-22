@@ -577,8 +577,7 @@ mixin template QStatements(){
 	// Count visits only when the source bounds determine a small integer
 	// progression. Other ranges and a zero step keep the usual test.
 	private int shortLoopCount(Expression loop,Env env){
-		import qsymshape : loopUnrollThreshold;
-		import util : ℤ, floordiv, floormod;
+		import qsymshape : loopUnrollThreshold, shortRangeCount;
 		if(auto r=cast(RepeatExp)loop){
 			size_t n;
 			return staticNatural(r.num,env,n) && n<=loopUnrollThreshold ? cast(int)n : -1;
@@ -586,44 +585,15 @@ mixin template QStatements(){
 		auto f=cast(ForExp)loop;
 		if(!f) return -1;
 		auto range=f.aggr.isRange;
-		bool known(Expression e,out ℤ value){
-			size_t n;
+		return shortRangeCount(range,(Expression e,out size_t n){
 			auto length=lengthLocation(e,env);
 			if(length.root && !length.fields.length) if(auto size=length.root in arraySizes)
 				if(size.first==size.last){
-					value=ℤ(size.first);
+					n=size.first;
 					return true;
 				}
-			if(staticNatural(e,env,n)){
-				value=ℤ(n);
-				return true;
-			}
-			if(auto sub=cast(SubExp)e){
-				size_t l,r;
-				if(!staticNatural(sub.e1,env,l) || !staticNatural(sub.e2,env,r)) return false;
-				value=ℤ(l)-ℤ(r);
-				return true;
-			}
-			if(auto neg=cast(UMinusExp)e) if(staticNatural(neg.e,env,n)){
-				value=-ℤ(n);
-				return true;
-			}
-			return false;
-		}
-		ℤ l,u,step=ℤ(1);
-		if(!known(range.left,l) || !known(range.right,u)) return -1;
-		if(range.step && (!known(range.step,step) || step==0)) return -1;
-		// Align the first index with the same anchor as forLoop. For a
-		// descending range the floor remainder has the sign of the step.
-		auto anchor=range.leftExclusive==range.rightExclusive?floordiv(l+u,ℤ(2)):range.leftExclusive?u:l;
-		auto adjust=floormod(anchor-l,step);
-		if(range.leftExclusive && adjust==0) adjust=step;
-		auto index=l+adjust;
-		foreach(int i;0..loopUnrollThreshold+1){
-			if((step>0?index>u:index<u) || (range.rightExclusive && index==u)) return i;
-			index+=step;
-		}
-		return -1;
+			return staticNatural(e,env,n);
+		});
 	}
 
 	// A type can decay on the first analysis of a loop, e.g. x : T^n
@@ -694,10 +664,8 @@ mixin template QStatements(){
 		bool arrayStorage;
 	}
 
-	// A back edge of a residual loop must remain a direct kernel call.
-	// Passing it inside a continuation to a composed step would make the
-	// syntactic admissibility check treat it as a possible inspection.
-	private bool insideLoopStep;
+	import qsymshape : LoopBudget;
+	private LoopBudget loopBudget;
 	bool preferRowLoops, keptRowLoop;
 
 	// The semantic scope graph identifies the variables that flow around the
@@ -756,10 +724,11 @@ mixin template QStatements(){
 			auto t=typeName(typeForDecl(indexVar),current);
 			current[indexVar]=t=="𝔹"?"("~ix~"≠0)":t=="ℕ"?"floorN("~ix~")":t=="ℤ"?ix:"("~ix~":"~t~")";
 		}
+		int foldedTrips=-1;
 		string again(Env live){
-			auto saved=insideLoopStep;
-			insideLoopStep=true;
-			scope(exit) insideLoopStep=saved;
+			auto saved=loopBudget;
+			loopBudget=saved.body(foldedTrips);
+			scope(exit) loopBudget=saved;
 			auto enclosing=queryFrame.visits;
 			if(countVisits) queryFrame.visits=enclosing~QueryVisit(sourceLoop,ordinal,null,body,target.loop is sourceLoop);
 			scope(exit) queryFrame.visits=enclosing;
@@ -795,14 +764,18 @@ mixin template QStatements(){
 		// continuation would duplicate the nested lookups at every step.
 		bool returnsVector=cast(ForExp)sourceLoop && carriesArray && cast(VectorTy)resultType;
 		import qsymshape : keepRowLoop;
-		bool rowKernel=carriesVector && !insideLoopStep && !sourceStage && !countVisits &&
+		bool rowKernel=carriesVector && !loopBudget.nested && !sourceStage && !countVisits &&
 			!boundedRecordTraversal(body) && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType);
 		if(rowKernel) keptRowLoop=true;
-		if(start && !insideLoopStep && !sourceStage && !countVisits && !carriesVector && !returnsVector && !boundedRecordTraversal(body)){
+		// A bounded range inside a shared finite step is another fold.
+		// Nested repeats retain their recursive counter in the source model.
+		bool canFold=!loopBudget.nested || cast(ForExp)sourceLoop;
+		if(start && canFold && !sourceStage && !countVisits && !carriesVector && !returnsVector && !boundedRecordTraversal(body)){
 			auto trips=shortLoopCount(sourceLoop,outer);
-			if(trips>=0 && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType))
+			if(trips>=0 && !loopBudget.nested && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType))
 				keptRowLoop=true;
-			else if(trips>=0){
+			else if(loopBudget.admits(trips)){
+				foldedTrips=trips;
 				// The repeat counter is positive on every back edge. A
 				// truncated subtraction would branch again at each step.
 				if(cast(RepeatExp)sourceLoop) increment=(string i)=>"floorN("~i~"-1)";
