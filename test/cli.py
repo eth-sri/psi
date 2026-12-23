@@ -158,6 +158,9 @@ def check():
         "p[r] = 1/2·δ(log(2))[r]\nPr[error] = 1/4")
     assert run("--raw", "--nonormalize", "test/cobserveSum.psi") == (
         "([0≤x∧x≤1/2])·λ[x]·δ(-x+1/2)[y]")
+    # T rejects half the draws in the last tenth of each mixture.
+    assert run("--raw", "--nonormalize", "test/sve/tracking_query0.psi") == (
+        "([0≤d∧d≤10]·(361/4000))·λ[d]")
     assert run("--raw", "--nonormalize", "test/condExponential.psi") == "(exp(-2))·δ(18)[r]"
     assert run("--raw", "--nonormalize", "test/conditionalWaitMoment.psi") == "(exp(-4))·δ(7/2)[r]"
     assert run("--raw", "--nonormalize", "test/renormalizeMarginal.psi") == "1/2·δ(1/2)[r]"

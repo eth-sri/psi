@@ -1,0 +1,7 @@
+// A single bind can construct several nested singleton dimensions.
+def main(){
+    x := uniform(0,1);
+    return [[x]]; // expected: [0≤r∧r≤1]·λ[r]
+}
+
+// qsym expectation: ((1/2,),)

@@ -4,6 +4,7 @@ def T(){ // T(10,1,0)
     return x;
 }
 
+// Each unobserved tracking draw has mass 19/20 independent of d.
 def main(){ // tracking
     data := readCSV("data/tracking/query1.csv");
     d := uniform(0,10);
@@ -11,5 +12,5 @@ def main(){ // tracking
         which := uniform(0,1);
         tracking := if which < 0.05 { uniform(0,10) } else { if which < 0.9 { gauss(d,2) } else { T() }};
     }
-    return d; // expected: 1/10·[-10+d≤0]·[-d≤0]·λ[d]
+    return d; // expected: ([0≤d∧d≤10]·(1/10))·λ[d]
 }

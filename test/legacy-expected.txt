@@ -1,6 +1,5 @@
 # Programs with // expected: results still awaiting comparison with native
 # --raw output. Remove each path when validating its inline expectation.
-array4.psi
 cobserveIndependent.psi
 datMethodCall2.psi
 firstClassPolymorphism.psi
@@ -21,7 +20,6 @@ presentation-example2.psi
 productTyRenaming.psi
 samplefrom2.psi
 squid.psi
-sve/tracking_query0.psi
 tt_ssa.psi
 tt_ssa2.psi
 uniformGaussMix.psi

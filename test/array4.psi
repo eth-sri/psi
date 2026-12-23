@@ -2,5 +2,7 @@ def main(){
     n := 2;
     x := [0];
     x[0] = beta(1,1);
-    return x; // expected: [-1+x≤0]·[-x≤0]·λ[x]
+    return x; // expected: [0≤x∧x≤1]·λ[x]
 }
+
+// qsym expectation: (1/2,)
