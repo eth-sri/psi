@@ -1,0 +1,6 @@
+// A centered product after distributing both translations and the scale.
+def main() {
+    x := gauss(2,2);
+    y := gauss(-1,1/2);
+    return 2*x*y+2*x-4*y-5; // expected: (if r≠-1 then besselK(0,1/2·abs(r+1))/(2·π) else 0)·λ[r]
+}

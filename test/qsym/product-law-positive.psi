@@ -1,0 +1,6 @@
+// args: --nonormalize
+def main() {
+    u := uniform(2,4);
+    x := gauss(0,1/2);
+    return u*x; // expected: (if r≠0 then (E1(r^2/16)-E1(r^2/4))/(4·sqrt(π)) else log(2)/(2·sqrt(π)))·λ[r]
+}

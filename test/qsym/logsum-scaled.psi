@@ -1,0 +1,6 @@
+// args: --nonormalize
+def main() {
+    x := uniform(0,1);
+    y := uniform(0,1);
+    return exp(1/2*x)+exp(-3/2*y); // expected: (if exp(0)+exp(-3/2)<r∧r<exp(1/2)+exp(0) then (log(min(exp(1/2),r-exp(-3/2))/max(exp(0),r-exp(0)))+log(min(exp(0),r-exp(0))/max(exp(-3/2),r-exp(1/2))))/(3/4)/r else 0)·λ[r]
+}

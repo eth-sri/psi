@@ -1,0 +1,6 @@
+// args: --nonormalize
+def main(){
+    u := uniform(1,4);
+    v := uniform(2,5);
+    return log(exp(4-v)+u); // expected: (([1+exp(-1)<exp(r)]·([exp(r)-1<exp(2)]·((log(exp(r)-1)+1)·(1/3))+[exp(2)≤exp(r)-1])+[4+exp(-1)<exp(r)]·([exp(r)-4<exp(2)]·(-1/3·(log(exp(r)-4)+1))+[exp(2)≤exp(r)-4]·-1))·(1/3)·exp(r))·λ[r]
+}

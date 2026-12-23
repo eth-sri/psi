@@ -1,0 +1,3 @@
+def main(){
+    return log(exp(uniform(-2,3))+exp(uniform(-1,1))); // expected: (if exp(-2)+exp(-1)<exp(r)∧exp(r)<exp(3)+exp(1) then (log(min(exp(3),exp(r)-exp(-1))/max(exp(-2),exp(r)-exp(1)))+log(min(exp(1),exp(r)-exp(-2))/max(exp(-1),exp(r)-exp(3))))/10 else 0)·λ[r]
+}

@@ -1,0 +1,6 @@
+// A conditional Gaussian mean can supply the shear directly.
+def main() {
+    x := gauss(0,2);
+    y := gauss(3*x-1,4);
+    return x*(y+1); // expected: (if r≠0 then exp(3/4·r)·besselK(0,sqrt(11/16)·abs(r))/(π·sqrt(8)) else 0)·λ[r]
+}

@@ -1,0 +1,6 @@
+// The multiplier crosses zero in the interior.
+def main() {
+    g := gauss(1,2);
+    u := uniform(1,5);
+    return 4+(u-2)*(g-1); // expected: (if r≠4 then (E1((r-4)^2/4)+E1((r-4)^2/36))/(16·sqrt(π)) else 0)·λ[r]
+}

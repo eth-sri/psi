@@ -1,0 +1,5 @@
+def main() {
+    u := uniform(-1,1);
+    x := gauss(0,1);
+    return u*x; // expected: (if r≠0 then E1(r^2/2)/(2·sqrt(2·π)) else 0)·λ[r]
+}
