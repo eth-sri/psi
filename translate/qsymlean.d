@@ -200,6 +200,10 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.rowSplits) model~="\n" ~ import("model/PSIRowSplit.lean");
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
     if(input.rankProofs.length) source.translationProof="by\n  first\n  | rfl\n" ~ input.rankProofs.join("\n");
+    else if(input.queryVisits) {
+        source.model~="\n" ~ import("model/PSIVisits.lean");
+        source.translationProof="by\n  repeat\n    psi_visit_step\n    · rfl\n    intro d\n  rfl";
+    }
     // Avoid unfolding one fixed point while comparing the next one.
     // This selects a translation proof, independently of the cell laws.
     bool rowKernel = input.recursive && (report.composition !is null && report.composition.cells.length ||

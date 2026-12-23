@@ -18,7 +18,7 @@ struct Source {
     string[] rankProofs;
     bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
-    bool locations, retry, recordPaths, recordHeights, computedRange, uniformGuards;
+    bool locations, retry, recordPaths, recordHeights, computedRange, uniformGuards, queryVisits;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
@@ -76,7 +76,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -92,7 +92,7 @@ private final class SourceWriter {
     import qsymleanrecords : LeanRecords;
     mixin LeanRecords!();
 
-    bool computedRange, uniformGuards;
+    bool computedRange, uniformGuards, queryVisits;
     bool checked, continuous, recursive, retry, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
     bool slices;
@@ -3140,6 +3140,7 @@ private final class SourceWriter {
         auto joint=reach(current.body_,replay.entry);
         auto name=text("visit",++serial);
         auto op=mean?(checked?"checkedMean":"mean"):"normalizedLaw";
+        if(path.length) queryVisits=true;
         replay.definitions~="let " ~ name ~ " := " ~ op ~ " <|\n  " ~ indent(joint) ~ "\n";
         return replay.saved[q][path]=name;
     }
