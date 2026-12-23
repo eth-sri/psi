@@ -1,6 +1,7 @@
-//skipped
+// The normalized sampler must give the same law as conditioning.
 
 def main() {
     x := truncatedGauss(0,2,-10.0,10.0);
-    return x;
+    return x; // expected: ([-10≤x∧x≤10]·((erf(5))⁻¹·sqrt(π)⁻¹·(1/2)·exp(-1/4·x^2)))·λ[x]
 }
+// qsym expectation: 0
