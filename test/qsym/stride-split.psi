@@ -1,0 +1,3 @@
+// Both recursive calls contribute to the multiplier.
+def f(n:ℕ):ℝ ⇒ if n<4 then 0 else f(n-4)+f(n-4)+(n:ℝ);
+def main(n:ℕ) ⇒ f(n); // expected: δ(-n+2^divN(n,4)·(n+8-4·divN(n,4))-8)[r]

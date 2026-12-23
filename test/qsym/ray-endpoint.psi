@@ -1,0 +1,6 @@
+// The integrand is defined and nonzero at the endpoint.
+def main(){
+    x := gamma(1,1);
+    return (1+x^(1/2))*(x+2);
+}
+// qsym expectation: 7/4·sqrt(π)+3

@@ -1,0 +1,7 @@
+// Excluding zero makes the reciprocal defined everywhere on the support.
+def main(){
+    x := gamma(1,1);
+    observe(x!=0);
+    return (x^(1/2)+2)/x^(1/2);
+}
+// qsym expectation: 2·sqrt(π)+1

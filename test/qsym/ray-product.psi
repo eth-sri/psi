@@ -1,0 +1,6 @@
+// Both sums contribute cross terms after multiplication.
+def main(){
+    x := gamma(1,1);
+    return (x+x^(1/2))*(x^(1/2)+2);
+}
+// qsym expectation: 7/4·sqrt(π)+3

@@ -1,0 +1,8 @@
+// Both bounds depend on the hidden draw. The likelihood alone sets
+// the posterior interval, while the prior changes the evidence.
+def main(){
+    x := uniform(0,2);
+    y := uniform(2*x,5*x);
+    cobserve(y,1);
+    return x; // expected: ([x≤1/2∧1/5≤x]·(x⁻¹·log(5/2)⁻¹))·λ[x]
+}

@@ -1,0 +1,3 @@
+// The recursive coefficient cancels, so its inverse would be undefined.
+def f(n:ℕ):ℝ ⇒ if n<2 then 0 else f(n-2)-f(n-2)+(n:ℝ)^2;
+def main(n:ℕ) ⇒ f(n); // expected: δ([divN(n,2)≠0]·n^2)[r]

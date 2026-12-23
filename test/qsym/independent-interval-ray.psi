@@ -1,0 +1,7 @@
+// The interval indicator is lifted from natural numbers. Keep the
+// coordinates in return order even though their draws are reversed.
+def main(){
+    x := gamma(1/2,1);
+    y := uniform(0,1);
+    return (y,x); // expected: ([0≤y∧(y≤1∧0<x)]·(sqrt(x)⁻¹·sqrt(π)⁻¹·exp(-x)))·λ[y]·λ[x]
+}

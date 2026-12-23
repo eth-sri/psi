@@ -3310,8 +3310,10 @@ private final class SourceWriter {
                 e=c.arg;
             }
             if(!query) {
-                if(s is seq[i])
-                    if(auto body=operandQueries(e,seq,i,initial,resultType,finish)) return body;
+                // Only the first statement of each enclosing block was
+                // entered above. Its operands have the same execution
+                // prefix as the block, including for a split declaration.
+                if(auto body=operandQueries(e,seq,i,initial,resultType,finish)) return body;
                 continue;
             }
             auto mean=isBuiltInCall(query)==BuiltIn.Expectation;

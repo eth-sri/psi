@@ -1,0 +1,3 @@
+// The exponential cost is integer valued. The stride and index are natural.
+def f(n:ℕ):ℤ ⇒ if n<3 then 0 else f(n-3)+2^n;
+def main(n:ℕ) ⇒ f(n); // expected: δ(floor(-8/7·2^(n sub 3·divN(n,3))+8/7·2^(n sub 3·divN(n,3))·8^divN(n,3)))[r]

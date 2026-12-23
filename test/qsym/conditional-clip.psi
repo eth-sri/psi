@@ -1,0 +1,7 @@
+// The lower cutoff comes from the prior, the upper from the likelihood.
+def main(){
+    x := uniform(1,3);
+    y := uniform(x,4*x);
+    cobserve(y,2);
+    return x; // expected: ([x≤2∧1≤x]·(x⁻¹·log(2)⁻¹))·λ[x]
+}
