@@ -9,7 +9,6 @@ fun/truncatedGaussian/truncatedGaussianA.psi
 fun/truncatedGaussian/truncatedGaussianB.psi
 gaussFlip2.psi
 gaussian-mixture.psi
-hmm.psi
 list.psi
 more_or_less_simple_trueskill.psi
 negstddev.psi

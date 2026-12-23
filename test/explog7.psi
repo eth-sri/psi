@@ -1,6 +1,5 @@
-// skipped
+// The two log terms account for the two coordinates on a level set.
 
 def main(){
-	return log(exp(uniform(0,10))+exp(uniform(0,5))); // expected: (∫dξ₁[-10+ξ₁≤0]·[-5+log(-e^ξ₁+e^r)≤0]·[-e^r+1+e^ξ₁≤0]·[-ξ₁≤0]·⅟(-e^ξ₁+e^r))·[∫dξ₁(∫dξ₂[-10+ξ₂≤0]·[-5+log(-e^ξ₂+e^ξ₁)≤0]·[-e^ξ₁+1+e^ξ₂≤0]·[-ξ₂≤0]·⅟(-e^ξ₂+e^ξ₁))·e^ξ₁≠0]·e^r·⅟(∫dξ₁(∫dξ₂[-10+ξ₂≤0]·[-5+log(-e^ξ₂+e^ξ₁)≤0]·[-e^ξ₁+1+e^ξ₂≤0]·[-ξ₂≤0]·⅟(-e^ξ₂+e^ξ₁))·e^ξ₁)
-	// TODO: improve constraint linearization
+	return log(exp(uniform(0,10))+exp(uniform(0,5))); // expected: (if exp(0)+exp(0)<exp(r)∧exp(r)<exp(10)+exp(5) then (log(min(exp(10),exp(r)-exp(0))/max(exp(0),exp(r)-exp(5)))+log(min(exp(5),exp(r)-exp(0))/max(exp(0),exp(r)-exp(10))))/50 else 0)·λ[r]
 }
