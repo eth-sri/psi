@@ -1,0 +1,6 @@
+// args: --cdf --nonormalize
+def main(){
+    u := uniform(0,3);
+    v := uniform(-1,1);
+    return log(exp(2*v-1)+exp(1-u)); // expected: if exp(r)≤exp(-2)+exp(-3) then 0 else if exp(1)+exp(1)≤exp(r) then 1 else (4·(log(max(exp(-2),exp(r)-exp(1)))+2)+(r+3)·log(min(exp(1),exp(r)-exp(-3))/max(exp(-2),exp(r)-exp(1)))+polylog(2,max(exp(-2),exp(r)-exp(1))/exp(r))-polylog(2,min(exp(1),exp(r)-exp(-3))/exp(r)))/12
+}

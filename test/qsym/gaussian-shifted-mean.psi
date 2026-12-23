@@ -2,5 +2,5 @@
 def main() {
     x := gauss(2,1);
     y := gauss(2,1);
-    return Expectation(if x > y { x } else { y }); // expected: δ(sqrt(π⁻¹)+2)[r]
+    return Expectation(if x > y { x } else { y }); // expected: δ(2+sqrt(π)⁻¹)[r]
 }
