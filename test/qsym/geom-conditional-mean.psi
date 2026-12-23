@@ -1,0 +1,7 @@
+// The left operand of && can reject the call before the draw.
+def main(rate) {
+    observe(0 <= rate && rate <= 1);
+    x := geometric(rate);
+    observe(x < 3);
+    return Expectation(x); // expected: if 0<rate∧rate≤1 then δ((1-rate)/rate-3·(1-rate)^3/(1-(1-rate)^3))[r] else 0
+}

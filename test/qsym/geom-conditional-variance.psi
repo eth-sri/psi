@@ -1,0 +1,8 @@
+// The same conditional variance is returned on either retained index.
+def main(p) {
+    observe(0 <= p && p <= 1);
+    x := geometric(p);
+    observe(x < 2);
+    m := Expectation(x);
+    return Expectation((x-m)^2); // expected: if 0<p∧p≤1 then δ((1-p)/p^2-4·(1-p)^2/(1-(1-p)^2)^2)[r] else 0
+}
