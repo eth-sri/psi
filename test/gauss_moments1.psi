@@ -1,5 +1,3 @@
-// skipped
-
 def Variance(x:Distribution[ℝ]){
     //return expectation(then_((x)=>x^2)(x))-expectation(x)^2; // TODO: make this work
 	return Expectation(sample(x)^2)-Expectation(sample(x))^2;

@@ -16,3 +16,5 @@ def main(){
     }
     return c; // expected: TODO: simplify this better
 }
+
+// qsym expectation: (0,)

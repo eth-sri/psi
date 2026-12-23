@@ -3,3 +3,5 @@ def main(){
     y := x*(x+1)*(x+2);
     return y; // expected: TODO: figure this out
 }
+
+// qsym expectation: 9/4
