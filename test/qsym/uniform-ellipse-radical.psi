@@ -1,0 +1,7 @@
+// The area contains the square root of the product of the squared radii.
+def main() {
+    y := uniform(-1,1);
+    x := uniform(-1,1);
+    return 2*x*x + 3*y*y < 1; // expected: (-1/4·π·sqrt(1/6)+1)·δ(0)[r]+(1/4·π·sqrt(1/6))·δ(1)[r]
+}
+// qsym expectation: 1/4·π·sqrt(1/6)

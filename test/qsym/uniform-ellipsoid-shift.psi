@@ -1,0 +1,8 @@
+// Complete the squares after subtracting the two sides of the inequality.
+def main() {
+    x := uniform(1,4);
+    y := uniform(-3,1);
+    z := uniform(-1,1);
+    return x^2 + 4*y^2 + z*z <= 2*x + 2*y - 1/4; // expected: (-1/72·π+1)·δ(0)[r]+(1/72·π)·δ(1)[r]
+}
+// qsym expectation: 1/72·π

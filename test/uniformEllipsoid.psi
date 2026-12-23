@@ -5,3 +5,4 @@ def main(){
     // In unit coordinates the ellipsoid has semiaxes 1/2, 1/2, 1.
     return 1 < x*x + 4*y^2 + z^2; // expected: (1/24·π)·δ(0)[r]+(-1/24·π+1)·δ(1)[r]
 }
+// qsym expectation: -1/24·π+1
