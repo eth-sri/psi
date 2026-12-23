@@ -181,6 +181,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     enum header="import QSym\n";
     string model=import("model/PSI.lean")[header.length..$];
     if(input.continuous) model~="\n" ~ import("model/PSIContinuous.lean");
+    if(input.uniformGuards) model~="\n" ~ import("model/PSIUniformComparison.lean");
     if(input.unions) model~="\n" ~ import("model/PSIUnion.lean");
     if(input.recordPaths) model~="\n" ~ import("model/PSIPaths.lean");
     if(input.recordHeights) model~="\n" ~ import("model/PSITraversal.lean");
@@ -303,9 +304,11 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             source.model~="\n" ~ import("model/PSIInspection.lean");
             if(step.extended) {
                 source.model~="\n" ~ import("model/PSIInspectionTrace.lean");
+                if(step.fixed.length) source.model~="\n" ~ import("model/PSIInspectionLeast.lean");
                 source.probes=true;
             }
-            source.translationProof=step.proof();
+            import qsymleansource : inspectionFields;
+            source.translationProof=step.helper ? inspectionFields(step.helper,step.proof()) : step.proof();
         }
     }
     auto code=observationCertificate(arena,syntax,result,projected ? Report.init : report,

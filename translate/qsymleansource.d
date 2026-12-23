@@ -18,7 +18,7 @@ struct Source {
     string[] rankProofs;
     bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
-    bool locations, retry, recordPaths, recordHeights, computedRange;
+    bool locations, retry, recordPaths, recordHeights, computedRange, uniformGuards;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
@@ -76,7 +76,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
     auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -92,7 +92,7 @@ private final class SourceWriter {
     import qsymleanrecords : LeanRecords;
     mixin LeanRecords!();
 
-    bool computedRange;
+    bool computedRange, uniformGuards;
     bool checked, continuous, recursive, retry, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
     bool slices;
@@ -1461,12 +1461,12 @@ private final class SourceWriter {
                 "negBinomialLaw " ~ paren(x) ~ " " ~ paren(y)));
         }
         if(op=="Flip" || op=="Bernoulli" || op=="Geometric" || op=="Gauss" ||
-           op=="Gamma" || op=="Beta" || op=="Exponential" || op=="Laplace" || op=="Uniform") {
-            continuous |= op=="Gauss" || op=="Gamma" || op=="Beta" || op=="Exponential" || op=="Laplace" || op=="Uniform";
+           op=="Gamma" || op=="Beta" || op=="Weibull" || op=="Exponential" || op=="Laplace" || op=="Uniform") {
+            continuous |= op=="Gauss" || op=="Gamma" || op=="Beta" || op=="Weibull" || op=="Exponential" || op=="Laplace" || op=="Uniform";
             auto arrow=cast(FunTy)c.e.type;
             if(!arrow) throw unsupported(c);
             auto name=op=="Uniform"?"uniformLaw":op=="Geometric"?"geometricLaw":op=="Gauss"?"gaussLaw":
-                op=="Gamma"?"gammaLaw":op=="Beta"?"betaLaw":op=="Exponential"?"exponentialLaw":op=="Laplace"?"laplaceLaw":"flipLaw";
+                op=="Gamma"?"gammaLaw":op=="Beta"?"betaLaw":op=="Weibull"?"weibullLaw":op=="Exponential"?"exponentialLaw":op=="Laplace"?"laplaceLaw":"flipLaw";
             return argument(c.arg,arrow.dom,env,resultType,(v)=>name ~ " " ~ paren(v));
         }
         if(op!="sample" && op!="errorPr" && op!="expectation") return null;
@@ -1844,7 +1844,7 @@ private final class SourceWriter {
             if(name=="log" && checked)
                 return argument(c.arg,ℝ(),env,resultType,(v)=>"checkedLog " ~ paren(v));
             if(name=="binomial" || name=="negBinomial" || name=="uniformInt" || name=="geometric" || name=="poisson" ||
-               name=="gamma" || name=="beta" || name=="cauchy" ||
+               name=="gamma" || name=="beta" || name=="weibull" || name=="cauchy" ||
                name=="chiSquared" || name=="rayleigh" || name=="studentT") {
                 if(!checked) throw unsupported(c);
                 continuous |= name!="binomial" && name!="negBinomial" && name!="uniformInt" && name!="geometric" && name!="poisson";
@@ -1939,6 +1939,25 @@ private final class SourceWriter {
                     return read(c.e,env,resultType,(f)=>argument(c.arg,arrow.dom,env,resultType,
                         (v)=>"applyClosure " ~ paren(f) ~ " " ~ paren(v)));
             throw unsupported(e);
+        }
+        if(auto b=cast(ABinaryExp)e) {
+            import qsymfresh : uniformComparison;
+            auto guard=uniformComparison(b);
+            if(guard.op) {
+                continuous=uniformGuards=true;
+                string operand(Expression x) {
+                    if(auto d=cast(DivExp)x) return paren(operand(d.e1) ~ " / " ~ operand(d.e2));
+                    if(auto u=cast(UMinusExp)x) return "(-" ~ operand(u.e) ~ ")";
+                    return constant(x);
+                }
+                auto args=" ." ~ guard.op ~ " " ~ text(guard.reversed) ~ " " ~
+                    operand(guard.lo) ~ " " ~ operand(guard.hi) ~ " ";
+                string guardTerm(string term) { return checked?"draw " ~ paren(term):term; }
+                if(!guard.condition) return guardTerm("uniformGuard" ~ args ~ operand(guard.cut));
+                auto cuts=guard.yes?operand(guard.yes) ~ " " ~ operand(guard.no):"1 0";
+                return read(guard.condition,env,resultType,(v) =>
+                    "uniformGuardChoice" ~ (checked?"Checked":"") ~ args ~ cuts ~ " " ~ paren(v));
+            }
         }
         if(auto b=cast(ABinaryExp)e) if(cast(AndThenExp)e || cast(OrElseExp)e)
             return read(b.e1,env,resultType,(x){
@@ -3416,12 +3435,14 @@ private final class SourceWriter {
         }
         backEdges.remove(fd);
         callsSelf.remove(fd);
-        if(!names.length) return rec?"recursive fun self =>\n  " ~ indent(body):body;
+        import qsyminspection : pointInspection;
+        bool inspect=rec && checked && pointInspection(fd);
+        if(!names.length) return rec?(inspect?"inspectSelf":"recursive") ~ " fun self =>\n  " ~ indent(body):body;
         if(!state) state=fd.ftype.dom;
         bool unpack=indices || (callbacksHere ? names.length>1 : fd.isTuple);
         auto name=unpack?fresh():names[0];
         if(unpack) body=unpackFields(state,name,names) ~ body;
-        auto prefix=rec?"recursiveAt fun self ":"fun ";
+        auto prefix=rec?(inspect?"inspectAt":"recursiveAt") ~ " fun self ":"fun ";
         return prefix ~ paren(name ~ " : " ~ carrier(state)) ~ " =>\n  " ~ indent(body);
     }
 
@@ -3466,4 +3487,22 @@ private final class SourceWriter {
         }
         return unpack;
     }
+}
+
+// Use the same product and homogeneous-suffix convention as unpackFields.
+string inspectionFields(FunctionDef fd,string proof) {
+    if(!fd.isTuple) return proof.replace("@field0@","x");
+    auto writer=new SourceWriter;
+    writer.checked=true;
+    auto first=writer.suffixStart(fd.ftype.dom.isTupleTy);
+    string name="x";
+    string[] xs;
+    foreach(i,p;fd.params) {
+        auto field=i<first ? name ~ ".1" : text("(",name," ⟨",i-first,", by decide⟩)");
+        proof=proof.replace(text("@field",i,"@"),field);
+        if(i>=first) xs~="some " ~ field;
+        if(i<first) name~=".2";
+    }
+    auto eta=text("    have eta : fields ",xs.length," [",xs.join(", "),"] = some ",name," := by psi_pack_fields\n");
+    return proof.replace("@repack@",eta);
 }

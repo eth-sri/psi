@@ -1,0 +1,9 @@
+// An unbounded count with a fresh decimal threshold test.
+def main(): ℝ {
+    n := 0;
+    while uniform(0,1)<0.3 {
+        n += 1;
+    }
+    return n; // expected: ∑(i:ℕ). 7/10·(3/10)^i·δ(i)[n]
+}
+// qsym expectation: 3/7

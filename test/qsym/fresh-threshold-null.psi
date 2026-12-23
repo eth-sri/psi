@@ -1,0 +1,5 @@
+// Equality has zero mass even at an interior cut.
+def main(){
+    return uniform(-2,5)==3; // expected: δ(0)[r]
+}
+// qsym expectation: 0

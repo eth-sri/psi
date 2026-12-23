@@ -1,0 +1,10 @@
+// The current state selects the cut. The two continuation probabilities
+// are 1/2 and 3/4, with a new continuous draw at every visit.
+def main(){
+    odd := false;
+    while uniform(-1,3) < (if odd then 2 else 1) {
+        odd = !odd;
+    }
+    return odd; // expected: 4/5·δ(0)[odd]+1/5·δ(1)[odd]
+}
+// qsym expectation: 1/5

@@ -1,0 +1,5 @@
+// The CDF saturates above the support.
+def main(){
+    return 8 >= uniform(-2,5); // expected: δ(1)[r]
+}
+// qsym expectation: 1

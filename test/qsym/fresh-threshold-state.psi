@@ -1,0 +1,9 @@
+// Numeric promotion of the Boolean state gives cuts 0 and 1.
+def main(){
+    odd := false;
+    while uniform(-1,2) < odd {
+        odd = !odd;
+    }
+    return odd; // expected: 6/7·δ(0)[odd]+1/7·δ(1)[odd]
+}
+// qsym expectation: 1/7

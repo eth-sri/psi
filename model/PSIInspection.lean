@@ -106,7 +106,8 @@ theorem firstInspection (body : Program α → Program α) (x : α) {d : D α} {
     rw [zero]
     exact realizeChain_zero s
 
-macro "psi_inspection_step" : tactic => `(tactic|(
+open Lean.Parser.Tactic in
+macro "psi_inspection_step" loc:(location)? : tactic => `(tactic|(
     norm_num [sampleChecked, sample, assign, draw, fault, check, branch, observe,
         Binding.conditionalValue, ok, ret, reject, PSI.flip, PSI.coin, PSI.literalReal,
         inferLaw, errorPr, bitReal, nonzeroR, eqR, subR, divR, addR, mulR, negR, realOfNat,
@@ -114,7 +115,7 @@ macro "psi_inspection_step" : tactic => `(tactic|(
         toInt, toRat, toReal, Functions.castNZ, Functions.castZQ, Functions.castQR, Function1.apply,
         bindValue, Distribution.bind, addValue, scaleValue, zeroValue, diracValue,
         massValue, weightValue, weight, integrate, Value.add, Value.mul, Value.inv, Value.nonzero,
-        Value.not, Value.mask, Value.lt, Value.le, Option.map, Option.bind]))
+        Value.not, Value.mask, Value.lt, Value.le, Option.map, Option.bind] $[$loc]?))
 
 end
 end QSym.PSI

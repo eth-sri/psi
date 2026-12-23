@@ -3,8 +3,9 @@ module qsyminspection;
 import ast.declaration, ast.expression, ast.type;
 import ast.semantic_ : isPreludeCall;
 import qsymobserve : unscopedStatement;
-import qsym.inspection : InspectionRow, InspectionKind, inspectRows, RowStep, rowStep;
-import qsym.number : Rational, BigInt;
+import qsym.inspection : InspectionRow, InspectionKind, inspectRows, RowStep, rowStep, ReadingPartition, leastRow;
+import qsym.number : Rational;
+import qsymfresh : number;
 import std.conv : text;
 
 // Read normalized probabilities from a finite callback tree. The outer
@@ -16,6 +17,8 @@ struct Inspection {
     string marker;
     string[] stages;
     FunctionDef helper;
+    string[] fixed;
+    bool minimal;
     bool extended() const { return stages.length != 0; }
 
     string proof(){
@@ -35,50 +38,45 @@ struct Inspection {
             auto name=text("«call_",helper.getName,"»");
             start ~= "  have step : ∀ x, ProbeEq (" ~ name ~ " x).run (some " ~ current ~ ".law) := by\n"
                   ~ "    intro x\n    unfold " ~ name ~ "\n";
-        } else start ~= "  have step : ProbeEq source.run (some " ~ current ~ ".law) := by\n    unfold source recursive\n";
-        start ~= "    refine traceFinite _ _ _ ?_ ?_\n    · psi_trace_step\n";
+        } else start ~= "  have step : ProbeEq source.run (some " ~ current ~ ".law) := by\n    unfold source " ~
+                         (fixed.length ? "inspectSelf" : "recursive") ~ "\n";
+        if(!fixed.length) return finish(start ~ path());
+        if(helper && helper.isTuple) start~="@repack@";
+        start ~= minimal ? "    refine inspectAt_minimal _ _ _ ?_ ?_ ?_\n" :
+                           "    refine inspectAt_least _ _ _ ?_ ?_\n";
+        if(helper && helper.isTuple) start~="    all_goals simp only [eta, consField, Option.some_bind, Option.map, assign]\n";
+        start ~= "    · psi_trace_step\n    · psi_least_cases\n      all_goals\n        first\n";
+        foreach(row;fixed) {
+            start ~= "        | refine ⟨" ~ row ~ ", ?_, ?_⟩\n" ~
+                "          · solve | norm_num [tracePoint, traceToss, traceEmpty, one_div] <;> first | assumption | symm; assumption\n";
+            if(minimal) start ~= "          · intro sub\n            first\n" ~
+                "            | solve | psi_trace_increasing\n" ~
+                "            | have seen := sub.2\n" ~
+                "              simp [tracePoint, traceEmpty, traceToss, Distribution.Atomic.sumModel, Distribution.Atomic.scaleModel] at seen\n";
+            else start ~= "          · psi_trace_increasing\n";
+        }
+        if(minimal) start ~= path();
+        return finish(start);
+    }
+
+    string path() {
+        string start="    refine traceFinite _ _ _ ?_ ?_\n    · psi_trace_step\n";
         foreach(step;stages)
             start ~= "    refine TracePath.next " ~ step ~ " ?_ ?_ ?_\n" ~
                 "    · psi_trace_step\n    · psi_trace_increasing\n";
         start ~= "    refine TracePath.done ?_\n    psi_trace_step\n";
+        return start;
+    }
+    string finish(string start) {
         if(helper) start ~=
                  "  simp only [source, PSI.closure, assign, Option.some_bind, sampleChecked, sample]\n" ~
-                 "  first\n  | refine ((step _).sample _).trans (ProbeEq.of_eq ?_)\n" ~
+                 (helper.isTuple?"  psi_open_fields\n":"") ~
+                 "  first\n  | refine (step _).trans (ProbeEq.of_eq ?_)\n  | refine ((step _).sample _).trans (ProbeEq.of_eq ?_)\n" ~
                  "  | refine ((ProbeEq.underChecked step _).sample _).trans (ProbeEq.of_eq ?_)\n";
         else start ~= "  refine step.trans (ProbeEq.of_eq ?_)\n";
-        return start ~ "  simp only [traceToss, tracePoint, traceEmpty, traceComplement]\n  rfl";
+        return start ~ "  simp only [traceToss, tracePoint, traceEmpty, traceComplement]\n  " ~
+            (helper && helper.isTuple && fixed.length ? "psi_field_result" : "rfl");
     }
-}
-
-private bool number(Expression e,out Rational r) {
-    if(auto l=cast(LiteralExp)e){
-        if(auto n=l.asIntegerConstant()) {
-            r=Rational(n.get(),BigInt(1));
-            return true;
-        }
-        if(auto q=l.asRationalConstant()){
-            auto parts=q.get();
-            auto exponent=parts[3];
-            if(exponent < -4096 || exponent > 4096) return false;
-            auto n=parts[0], d=parts[1];
-            auto factor=BigInt(parts[2])^^(exponent<0?-exponent:exponent);
-            if(exponent<0) d*=factor; else n*=factor;
-            r=Rational(n,d);
-            return true;
-        }
-    }
-    if(auto u=cast(UMinusExp)e) {
-        if(!number(u.e,r)) return false;
-        r=-r;
-        return true;
-    }
-    if(auto b=cast(DivExp)e) {
-        Rational n,d;
-        if(!number(b.e1,n) || !number(b.e2,d) || d.zero) return false;
-        r=n/d;
-        return true;
-    }
-    return false;
 }
 
 private bool toss(Expression e,out Rational p) {
@@ -118,8 +116,13 @@ private bool selfCall(FunctionDef fd,Expression x){
     auto args=call?cast(TupleExp)call.arg:null;
     if(!f || !f.meaning || f.meaning.canonicalSource !is fd || call.isSquare || call.argumentsFirst) return false;
     if(!fd.params.length) return args && args.e.length==0;
-    auto arg=cast(Identifier)call.arg;
-    return fd.params.length==1 && arg && arg.meaning && arg.meaning.canonicalSource is fd.params[0].canonicalSource;
+    if(fd.isTuple && (!args || args.e.length!=fd.params.length)) return false;
+    foreach(i,p;fd.params) {
+        Expression value=fd.isTuple ? args.e[i] : call.arg;
+        auto arg=cast(Identifier)value;
+        if(!arg || !arg.meaning || arg.meaning.canonicalSource !is p.canonicalSource) return false;
+    }
+    return true;
 }
 
 private alias Row=InspectionRow!Rational;
@@ -135,6 +138,8 @@ private struct Run {
     bool inCallback,hasAnchor,hasCall;
     string model, trace, term;
     uint budget=256;
+    ReadingPartition* partition;
+    Rational probe;
 
     bool condition(Expression e,Reading[] inputs,out bool result) {
         if(auto l=cast(LiteralExp)e) {
@@ -159,12 +164,13 @@ private struct Run {
             auto id=cast(Identifier)lhs;
             bool found;
             if(id) foreach_reverse(reading;inputs) if(id.meaning is reading.input) {
+                if(partition) partition.include(q);
                 p=reading.value;
                 found=true;
                 break;
             }
             if(!found) {
-                if(!anchored(fd,lhs,seed,p)) return false;
+                if(partition || !anchored(fd,lhs,seed,p)) return false;
                 seen=true;
             }
             if(cast(EqExp)b) result=p==q;
@@ -188,8 +194,9 @@ private struct Run {
             auto id=cast(Identifier)def.e1;
             Rational p;
             if(!inCallback && id && id.meaning && anchored(fd,def.e2,seed,p)){
+                if(partition && seen) { invalid=true; return Row.init; }
                 seen=true;
-                return run(tail,inputs~Reading(id.meaning,p));
+                return run(tail,inputs~Reading(id.meaning,partition?probe:p));
             }
         } else if(auto r=cast(ReturnExp)stmt){
             Rational v;
@@ -198,16 +205,19 @@ private struct Run {
                 return seed;
             }
             auto param=cast(Identifier)r.e;
-            auto local=fd.params.length==1 && param && param.meaning && param.meaning.canonicalSource is fd.params[0].canonicalSource;
-            if(local || (!fd.params.length && number(r.e,v))) {
+            size_t slot=size_t.max;
+            if(param && param.meaning) foreach(i,p;fd.params)
+                if(param.meaning.canonicalSource is p.canonicalSource) slot=i;
+            auto local=slot!=size_t.max;
+            if(local || (fd.ret is ℝ() && number(r.e,v))) {
                 if(inCallback){
                     hasAnchor=true;
-                    return Row.point(Row.Atom(v));
+                    return Row.point(Row.Atom(v,false,slot));
                 }
-                trace=text("(tracePoint (Distribution.Presentation.dirac ",local?"x":leanReal(v),"))");
-                term=text("δ(δ(",local?"@arg@":text("(",v,":ℝ)"),"))");
+                trace=text("(tracePoint (Distribution.Presentation.dirac ",local?text("@field",slot,"@"):leanReal(v),"))");
+                term=text("δ(δ(",local?text("@arg",slot,"@"):text("(",v,":ℝ)"),"))");
                 model=text("(inspectPoint (Distribution.Presentation.dirac (",v," : ℝ)))");
-                return Row.point(Row.Atom(v));
+                return Row.point(Row.Atom(v,false,slot));
             }
         } else if(auto choice=cast(IteExp)stmt){
             auto yes=choice.then?choice.then.s~tail:tail;
@@ -263,14 +273,15 @@ FunctionDef inspectedHelper(FunctionDef fd) {
     if(!call || call.isSquare || call.argumentsFirst) return null;
     auto id=cast(Identifier)call.e;
     auto f=id && id.meaning ? cast(FunctionDef)id.meaning.canonicalSource : null;
-    if(!f || f.params.length!=1) return null;
+    if(!f || !f.params.length) return null;
     return f;
 }
 
 Inspection inspection(FunctionDef fd, bool helper=false){
     import astopt : noCheck;
     if(noCheck || !fd.body_ || fd.context || fd.isSquare ||
-        (helper ? fd.params.length!=1 : fd.params.length || fd.ret !is ℝ())) return Inspection.init;
+        (helper ? !fd.params.length : fd.params.length || fd.ret !is ℝ())) return Inspection.init;
+    if(pointInspection(fd)) return solveRead(fd,helper);
     // Presence tests admit a useful global classification. Keep that
     // diagnostic path separate from checking an actual chain of rows.
     auto lower=Run(fd,Row.init,true), upper=Run(fd,Row.point(Row.Atom(Rational(),true)),true);
@@ -328,4 +339,84 @@ private Inspection followRows(FunctionDef fd,bool helper){
     }
     // The search budget bounds compilation, never the inferred law.
     return Inspection.init;
+}
+
+// Recognize the source operator by its binding structure, independently
+// of the answer, the comparison thresholds and the search budget.
+bool pointInspection(FunctionDef fd) {
+    if(!fd.body_ || !fd.body_.s.length) return false;
+    auto first=cast(DefineExp)unscopedStatement(fd.body_.s[0]);
+    auto read=first?primitive(first.e2,"errorPr"):null;
+    auto infer=read?primitive(read.arg,"infer"):null;
+    auto closure=infer?cast(LambdaExp)infer.arg:null;
+    if(!closure || closure.fd.params.length || !closure.fd.body_) return false;
+    bool containsCall(Expression[] seq) {
+        foreach(e;seq) {
+            auto stmt=unscopedStatement(e);
+            if(auto ret=cast(ReturnExp)stmt) {
+                if(selfCall(fd,ret.e)) return true;
+            } else if(auto ite=cast(IteExp)stmt) {
+                if(ite.then && containsCall(ite.then.s) || ite.othw && containsCall(ite.othw.s)) return true;
+            }
+        }
+        return false;
+    }
+    return containsCall(closure.fd.body_.s);
+}
+
+// A callback with positive anchor has a defined reading in [0,1] on
+// every candidate. Evaluate each image again at its own reading. This
+// handles discontinuous and non-monotone decisions as well as equality.
+private Inspection solveRead(FunctionDef fd, bool helper) {
+    ReadingPartition partition;
+    Row[] fixed;
+    string[] traces,terms;
+    size_t budget=256;
+    auto probes=partition.probes();
+    for(;;) {
+        foreach(p;probes) {
+            if(!budget) return Inspection.init;
+            --budget;
+            auto step=Run(fd);
+            step.partition=&partition;
+            step.probe=p;
+            auto row=step.run(fd.body_.s);
+            if(step.invalid || !step.seen) return Inspection.init;
+            auto check=Run(fd,row);
+            auto next=check.run(fd.body_.s);
+            if(check.invalid) return Inspection.init;
+            if(rowStep(row,next)!=RowStep.equal) continue;
+            import std.algorithm : canFind;
+            if(traces.canFind(check.trace)) continue;
+            fixed~=next;
+            traces~=check.trace;
+            terms~=check.term;
+        }
+        auto refined=partition.probes();
+        if(probes.length==refined.length) break;
+        probes=refined;
+    }
+    if(!fixed.length) throw new Exception("this recursive error test has no subprobability fixed point");
+    auto i=leastRow(fixed);
+    if(i==size_t.max) {
+        // Preserve the existing diagnostic for incomparable error-bit tests.
+        // More general comparisons can have an increasing, minimal chain
+        // even if no least solution exists. Check that case separately.
+        auto lower=Run(fd,Row.init,true);
+        lower.run(fd.body_.s);
+        if(lower.invalid) {
+            auto chain=followRows(fd,helper);
+            if(chain.extended) foreach(j,t;traces) if(t==chain.stages[$-1]) {
+                foreach(row;fixed) if(row.below(fixed[j]) && !fixed[j].below(row)) return Inspection.init;
+                chain.fixed=traces;
+                chain.minimal=true;
+                return chain;
+            }
+        }
+        if(helper) return Inspection.init; // arguments can coincide at a particular call
+        throw new Exception(fixed.length==2 ?
+            "this recursive error test has two incomparable fixed points and no least one" :
+            "this recursive error test has incomparable fixed points and no least one");
+    }
+    return Inspection(terms[i],null,null,null,[traces[i]],helper ? fd : null,traces);
 }

@@ -590,7 +590,8 @@ final class Translator {
                 if(auto term = inspection(fd,!enter).term) {
                     term=term.replace("@carrier@",answerType);
                     if(enter) return term;
-                    return "(λ(" ~ arg ~ ":" ~ dom ~ ")." ~ term.replace("@arg@",inner[fd.params[0]]) ~ ")";
+                    foreach(i,p;fd.params) term=term.replace(text("@arg",i,"@"),inner[p]);
+                    return "(λ(" ~ arg ~ ":" ~ dom ~ ")." ~ term ~ ")";
                 }
             }
             if (row) return sourceFixed(self,kernel,answerType,dom);

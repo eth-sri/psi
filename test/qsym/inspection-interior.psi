@@ -1,0 +1,13 @@
+// Both the zero reading and the first image miss the stable row.
+// The only solution lies strictly between two comparison boundaries.
+def main():ℝ {
+    p := errorPr(infer(() {
+        if flip(1/2) { return 0; }
+        return main();
+    }));
+    if p<=1/10 { assert(false); }
+    if 1/3<=p { return 0; }
+    if flip(1/2) { assert(false); }
+    return 11; // expected: 1/2·δ(11)[r]
+}
+// qsym raw-error: 1/2

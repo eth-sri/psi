@@ -1,0 +1,9 @@
+// The sample is the right operand. Each iteration continues with probability 1/4.
+def main(){
+    odd := false;
+    while 5/4 < uniform(-1/4,7/4) {
+        odd = !odd;
+    }
+    return odd; // expected: 4/5·δ(0)[odd]+1/5·δ(1)[odd]
+}
+// qsym expectation: 1/5

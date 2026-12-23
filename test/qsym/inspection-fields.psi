@@ -1,0 +1,15 @@
+// The two arguments have the same type, but they refer to distinct markers.
+// The self-consistent reading is exactly 1/6, including the error mass.
+def select(a:ℝ,b:ℝ):ℝ {
+    p := errorPr(infer(() {
+        if flip(1/3) { return b; }
+        return select(a,b);
+    }));
+    if flip(1/4) { assert(false); }
+    if p<1/6 { return b; }
+    return a;
+}
+def main():ℝ {
+    return select(8,3); // expected: 3/4·δ(8)[r]
+}
+// qsym raw-error: 1/4

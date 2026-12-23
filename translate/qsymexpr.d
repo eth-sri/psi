@@ -345,10 +345,7 @@ mixin template QExpressions(){
 			// The prelude flip range assertion is decidable before translating
 			// its body when both numerator and denominator are integer literals.
 			if(builtin=="flip" || builtin=="bernoulli"){
-				if(auto probability=literalProbability(c.arg)){
-					auto raw="addD(scaleD(1-"~probability~",δ(false)),scaleD("~probability~",δ(true)))";
-					return liftRaw(raw,"𝔹");
-				}
+				if(auto probability=literalProbability(c.arg)) return coinLaw(probability);
 			}
 			auto ft=cast(FunTy)c.e.type;
 			enforce(ft !is null,text("qsym cannot apply ",c.e," at ",c.loc));
@@ -436,6 +433,14 @@ mixin template QExpressions(){
 			throw new Exception(text("unsupported qsym unary operation at ",e.loc));
 		});
 		if(auto b=cast(ABinaryExp)e){
+			import qsymfresh : uniformComparison;
+			auto guard=uniformComparison(b);
+			if(guard.op){
+				auto yes=coinLaw(text("(",guard.probability(guard.yesCut),":ℝ)"));
+				if(!guard.condition) return yes;
+				auto no=coinLaw(text("(",guard.probability(guard.noCut),":ℝ)"));
+				return bindValue(guard.condition,env,(v)=>"(if "~v~" then "~yes~" else "~no~")");
+			}
 			if(auto result=structuralComparison(b,env)) return result;
 			if(cast(CatExp)b) return operandValue(b,b.e1,env,(string x,Env after)=>
 				operandValue(b,b.e2,after,(string y,Env both)=>binaryExpr(b,x,y,both)));
@@ -564,6 +569,11 @@ mixin template QExpressions(){
 		}
 		if(valid) return "(if "~valid~" then "~success~" else "~fault(typeName(b.type,env))~")";
 		return success;
+	}
+
+	private string coinLaw(string probability){
+		auto raw="addD(scaleD(1-"~probability~",δ(false)),scaleD("~probability~",δ(true)))";
+		return liftRaw(raw,"𝔹");
 	}
 
 	// Only erase the prelude range assertion for a literal in its domain.

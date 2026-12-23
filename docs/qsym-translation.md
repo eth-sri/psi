@@ -165,37 +165,81 @@ also reconstructs the state passed to the continuation. For a checked
 cell the error behavior travels with the cell kernel. A closed form for
 the product can therefore be available even if its mean is unknown.
 
+### Finite comparisons of a fresh continuous draw
+
+A fresh `uniform(a,b)` compared with a cut `c` gives a finite Boolean
+kernel. For rational `a < b`, the mass below the cut is
+`(min(b,max(a,c))-a)/(b-a)`. Equality has zero mass. The comparison
+may face either way. The cut can also be selected by a Boolean in scope,
+so a loop state can change the probability on each visit. This conversion
+applies at the expression, before building the enclosing fixed point. A
+variable holding a sample keeps its shared value across all subsequent
+comparisons.
+
+`PSIUniformComparison.lean` derives the probability from the original
+operands. It proves equality against partial tests and after arbitrary
+checked and unchecked continuations. In particular, a zero probability
+does not license dropping a branch with an undefined test. The atomic
+loop model now receives a finite representative at this boundary.
+The proof concerns the individual draw and its continuation. The former
+atomic iteration operator could leave a continuous kernel undefined.
+
+### Endpoint powers and moments
+
+The prelude densities and their normalizers exclude an endpoint where
+a negative power would be undefined. Atoms for zero shape are specified
+separately. The guard must cover evaluation of the power itself.
+Multiplication by zero after evaluating an undefined power is insufficient.
+
+The integration rule reads products of powers of `x` and `1-x` on the unit
+interval, or powers of `x` and a decaying exponential of a power on a
+positive ray. The guard and the exponents determine applicability.
+Constants independent of the integration variable remain outside the
+integral. `QSym.GammaIntegral` checks the decomposition and convergence
+conditions, and reduces the integral to gamma values. Thus the same
+calculation serves normalization and moments. A closed mean does not
+imply a closed joint density.
+
 ### Inspecting a recursive result
 
-Inspection of an inferred distribution normally uses its reciprocal
-mass and projects the requested outcomes. A finite decision tree can
-sometimes establish that zero-seeded iteration is already stable at
-the first step. This case uses no candidate enumeration or choice of a
-fixed-point witness.
+If a callback mixes a successful return of positive weight `a` with
+unchanged recursive calls of total weight `w > 0`, a row of total mass
+`m` and error mass `e` yields the reading `w·e/(a+w·m)`. Rejection
+contributes no mass. A callback may carry unchanged arguments including
+functions. Changing a recursive argument requires a different proof.
 
-For a nullary recursive function, suppose a callback mixes a successful
-return of positive weight `a` with calls to that same function of total
-weight `w > 0`. Rejection contributes no mass. If the calls have total
-mass `m` and error mass `e`, the callback's normalized error probability
-is `w·e/(a+w·m)`. Its positive denominator means that an exact comparison
-with zero reads only whether `e > 0`. All such comparisons in one
-unfolding see the same bit, even for different positive mixing weights.
+A leading binding of such a reading can induce a nonmonotone equation.
+Iteration from zero can jump over a solution, cycle, or converge to a
+strictly larger one. In `test/qsym/inspection-least-threshold.psi` a
+failure of weight 1/4 and success of weight 3/4 give the reading 1/8.
+A failure of weight 1/4 alone gives 1/5. Both rows reproduce themselves
+at threshold 3/20. The second has less mass, so its success measure is
+zero even though its error mass is 1/4.
 
-For rational coin choices and constant real returns, the compiler checks
-the two rows of marker weights induced by this bit. The positive-error
-row must extend the error-free-input row at every marker. If the latter
-row emits no errors, the next step executes the very same branches.
-For zero or one visited marker qsym can reify the limit directly. The
-Lean proof independently evaluates the original checked body at a
-missing input, at zero, and at the first result. It verifies the atomic
-model of that result and derives the requested value from the original
-recursive semantics. See `test/qsym/inspection-comparable.psi`.
+For these pointwise inspections the source operator `inspectAt` gives
+priority to a least fixed finite atomic row, ordered by both weight and
+visited markers. Its equation must hold for every interpretation at
+other arguments. If there is no least row, the source operator retains
+the ordinary partial iteration semantics. A certificate using this
+fallback proves an increasing chain and verifies that its limit is
+minimal among all solutions. This covers `inspection-threshold-mixture`.
+The diagnostics for an impossible equation and for incomparable solutions
+of a presence test remain distinct. Ordinary recursive functions and
+explicit finite stages keep their existing meanings.
 
-When each row maps to the opposite error bit, no subprobability solves
-the equation. When both rows give back their respective bits but are
-incomparable, there is no least solution. These cases have separate
-diagnostics. Other unsupported inspections retain the general
-admissibility check. Finite stages remain available for studying them.
+The search evaluates one representative of each open interval and
+every boundary of the reading in [0,1]. Newly encountered comparisons
+refine the partition. Each image is tested at its own exact normalized
+reading. The search budget limits compilation, never the number of
+unfoldings assumed by a proof. Lean checks the whole image of the source
+independently by splitting symbolic comparisons. It checks stability,
+order and equivalence on partial probes. The proof uses no assertion
+that an enumerated candidate list is exhaustive.
+
+For other supported inspections the existing zero-seeded proof rules
+remain available. A presence test sees only whether `e > 0`. Finite
+traces can also settle when each next row extends every previous marker
+and the final presentation repeats.
 
 ### Finite unfoldings
 

@@ -1,0 +1,7 @@
+// Independent calls produce all four pairs, even with complementary tests.
+def main(){
+    a := uniform(0,4) >= 3;
+    b := uniform(0,4) < 3;
+    return (a,b); // expected: 3/16·δ(0)[a]·δ(0)[b]+9/16·δ(0)[a]·δ(1)[b]+1/16·δ(1)[a]·δ(0)[b]+3/16·δ(1)[a]·δ(1)[b]
+}
+// qsym expectation: (1/4,3/4)

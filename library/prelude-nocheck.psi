@@ -39,8 +39,11 @@ def expectation(d:Distribution[ℝ])pure:ℝ ⇒ (sampleFrom("(r;d)=>δ(∫dx d[
 def gauss(μ:ℝ,ν:ℝ):ℝ ⇒ sampleFrom("(x;μ,ν)=>[ν=0]·δ(μ)[x]+[ν≠0]·e^((-1/2·x²+-1/2·μ²+x·μ)·⅟ν)·⅟√2̅·⅟√ν̅·⅟√π̅·λ[x]",μ,ν);
 def Gauss(μ:ℝ,ν:ℝ)pure:Distribution[ℝ] ⇒ infer(()=>(sampleFrom("(x;μ,ν)=>[ν=0]·δ(μ)[x]+[ν≠0]·e^((-1/2·x²+-1/2·μ²+x·μ)·⅟ν)·⅟√2̅·⅟√ν̅·⅟√π̅·λ[x]",μ,ν):ℝ));
 
-def chiSquared(k:ℝ):ℝ ⇒ sampleFrom("(x;k)=>[-x≤0]·[k≠0]·x^(-1+1/2·k)·⅟(∫dξ₁[-ξ₁≤0]·ξ₁^(-1+1/2·k)·⅟e^ξ₁·λ[ξ₁])·⅟2^(1/2·k)·⅟e^(1/2·x)·λ[x]+[k=0]·δ(0)[x]",k):ℝ;
-def ChiSquared(k:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;k)=>[-x≤0]·[k≠0]·x^(-1+1/2·k)·⅟(∫dξ₁[-ξ₁≤0]·ξ₁^(-1+1/2·k)·⅟e^ξ₁·λ[ξ₁])·⅟2^(1/2·k)·⅟e^(1/2·x)·λ[x]+[k=0]·δ(0)[x]",k):ℝ);
+// A power t^(shape-1) is undefined at t=0 for shape<1. Exclude that
+// endpoint in the Lebesgue density and in any normalizing integral.
+// The zero-shape atoms are separate from the density.
+def chiSquared(k:ℝ):ℝ ⇒ sampleFrom("(x;k)=>[-x≤0∧(1≤1/2·k∨-x<0)]·[k≠0]·x^(-1+1/2·k)·⅟(∫dξ₁[-ξ₁≤0∧(1≤1/2·k∨-ξ₁<0)]·ξ₁^(-1+1/2·k)·⅟e^ξ₁·λ[ξ₁])·⅟2^(1/2·k)·⅟e^(1/2·x)·λ[x]+[k=0]·δ(0)[x]",k):ℝ;
+def ChiSquared(k:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;k)=>[-x≤0∧(1≤1/2·k∨-x<0)]·[k≠0]·x^(-1+1/2·k)·⅟(∫dξ₁[-ξ₁≤0∧(1≤1/2·k∨-ξ₁<0)]·ξ₁^(-1+1/2·k)·⅟e^ξ₁·λ[ξ₁])·⅟2^(1/2·k)·⅟e^(1/2·x)·λ[x]+[k=0]·δ(0)[x]",k):ℝ);
 
 def rayleigh(ν:ℝ):ℝ ⇒ sampleFrom("(x;ν)=>[-x≤0]·[ν≠0]·x·⅟e^(1/2·x²·⅟ν)·⅟ν·λ[x]+[ν=0]·δ(0)[x]",ν):ℝ;
 def Rayleigh(ν:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;ν)=>[-x≤0]·[ν≠0]·x·⅟e^(1/2·x²·⅟ν)·⅟ν·λ[x]+[ν=0]·δ(0)[x]",ν):ℝ);
@@ -86,11 +89,11 @@ def Geometric(p:ℝ)pure:Distribution[ℕ] ⇒ infer(() ⇒ sampleFrom("(x;p)=>�
 def poisson(λ:ℝ):ℕ ⇒ sampleFrom("(x;l)=>∑_i[0≤i]·l^i·⅟(i!)·⅟e^l·δ(i)[x]",λ):ℕ;
 def Poisson(λ:ℝ)pure:Distribution[ℕ] ⇒ infer(() ⇒ sampleFrom("(x;l)=>∑_i[0≤i]·l^i·⅟(i!)·⅟e^l·δ(i)[x]",λ):ℕ);
 
-def beta(α:ℝ,β:ℝ):ℝ ⇒ sampleFrom("(x;α,β)=>((-x+1)^(-1+β)·[-1+x≤0]·[-x≤0]·[α≠0]·[β≠0]·x^(-1+α)·λ[x]+[α=0]·δ(0)[x]+[β=0]·δ(1)[x])·(1/2·[α=0]·[β=0]+[α=0]·[β≠0]+[α≠0]·[β=0]+[α≠0]·[β≠0]·⅟(∫dξ₁(-ξ₁+1)^(-1+β)·[-1+ξ₁≤0]·[-ξ₁≤0]·ξ₁^(-1+α)·λ[ξ₁]))",α,β):ℝ;
-def Beta(α:ℝ,β:ℝ)pure:Distribution[ℝ] ⇒ infer(()=>sampleFrom("(x;α,β)=>((-x+1)^(-1+β)·[-1+x≤0]·[-x≤0]·[α≠0]·[β≠0]·x^(-1+α)·λ[x]+[α=0]·δ(0)[x]+[β=0]·δ(1)[x])·(1/2·[α=0]·[β=0]+[α=0]·[β≠0]+[α≠0]·[β=0]+[α≠0]·[β≠0]·⅟(∫dξ₁(-ξ₁+1)^(-1+β)·[-1+ξ₁≤0]·[-ξ₁≤0]·ξ₁^(-1+α)·λ[ξ₁]))",α,β):ℝ);
+def beta(α:ℝ,β:ℝ):ℝ ⇒ sampleFrom("(x;α,β)=>(-x+1)^(-1+β)·[-x≤0∧(1≤α∨-x<0)]·[-1+x≤0∧(1≤β∨-1+x<0)]·[α≠0]·[β≠0]·x^(-1+α)·⅟(∫dξ₁(-ξ₁+1)^(-1+β)·[-ξ₁≤0∧(1≤α∨-ξ₁<0)]·[-1+ξ₁≤0∧(1≤β∨-1+ξ₁<0)]·ξ₁^(-1+α)·λ[ξ₁])·λ[x]+[α=0]·([β=0]·1/2+[β≠0])·δ(0)[x]+[β=0]·([α=0]·1/2+[α≠0])·δ(1)[x]",α,β):ℝ;
+def Beta(α:ℝ,β:ℝ)pure:Distribution[ℝ] ⇒ infer(()=>sampleFrom("(x;α,β)=>(-x+1)^(-1+β)·[-x≤0∧(1≤α∨-x<0)]·[-1+x≤0∧(1≤β∨-1+x<0)]·[α≠0]·[β≠0]·x^(-1+α)·⅟(∫dξ₁(-ξ₁+1)^(-1+β)·[-ξ₁≤0∧(1≤α∨-ξ₁<0)]·[-1+ξ₁≤0∧(1≤β∨-1+ξ₁<0)]·ξ₁^(-1+α)·λ[ξ₁])·λ[x]+[α=0]·([β=0]·1/2+[β≠0])·δ(0)[x]+[β=0]·([α=0]·1/2+[α≠0])·δ(1)[x]",α,β):ℝ);
 
-def gamma(α:ℝ,β:ℝ):ℝ ⇒ sampleFrom("(x;α,β)=>([-x≤0]·[α≠0]·x^(-1+α)·⅟e^(x·β)·λ[x]+[α=0]·δ(0)[x])·([α=0]+[α≠0]·⅟(∫dξ₁[-ξ₁≤0]·ξ₁^(-1+α)·⅟e^(β·ξ₁)·λ[ξ₁]))",α,β):ℝ;
-def Gamma(α:ℝ,β:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;α,β)=>([-x≤0]·[α≠0]·x^(-1+α)·⅟e^(x·β)·λ[x]+[α=0]·δ(0)[x])·([α=0]+[α≠0]·⅟(∫dξ₁[-ξ₁≤0]·ξ₁^(-1+α)·⅟e^(β·ξ₁)·λ[ξ₁]))",α,β):ℝ);
+def gamma(α:ℝ,β:ℝ):ℝ ⇒ sampleFrom("(x;α,β)=>[-x≤0∧(1≤α∨-x<0)]·[α≠0]·x^(-1+α)·⅟e^(x·β)·⅟(∫dξ₁[-ξ₁≤0∧(1≤α∨-ξ₁<0)]·ξ₁^(-1+α)·⅟e^(β·ξ₁)·λ[ξ₁])·λ[x]+[α=0]·δ(0)[x]",α,β):ℝ;
+def Gamma(α:ℝ,β:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;α,β)=>[-x≤0∧(1≤α∨-x<0)]·[α≠0]·x^(-1+α)·⅟e^(x·β)·⅟(∫dξ₁[-ξ₁≤0∧(1≤α∨-ξ₁<0)]·ξ₁^(-1+α)·⅟e^(β·ξ₁)·λ[ξ₁])·λ[x]+[α=0]·δ(0)[x]",α,β):ℝ);
 
 def laplace(μ:ℝ,b:ℝ):ℝ ⇒ sampleFrom("(x;μ,b)=>(1/2·[-x+μ≤0]·e^((-x+μ)·⅟b)+1/2·[-μ+x≠0]·[-μ+x≤0]·e^((-μ+x)·⅟b))·[b≠0]·⅟b·λ[x]+[b=0]·δ(μ)[x]",μ,b):ℝ;
 def Laplace(μ:ℝ,b:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;μ,b)=>(1/2·[-x+μ≤0]·e^((-x+μ)·⅟b)+1/2·[-μ+x≠0]·[-μ+x≤0]·e^((-μ+x)·⅟b))·[b≠0]·⅟b·λ[x]+[b=0]·δ(μ)[x]",μ,b):ℝ);
@@ -104,8 +107,8 @@ def Exponential(λ:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;l)
 def studentT(ν:ℝ):ℝ ⇒ sampleFrom("(x;ν)=>[ν≠0]·(1+x²·⅟ν)^(-1/2+-1/2·ν)·⅟(∫dξ₁(1+ξ₁²·⅟ν)^(-1/2+-1/2·ν)·λ[ξ₁])·λ[x]+[ν=0]·δ(0)[x]",ν):ℝ;
 def StudentT(ν:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;ν)=>[ν≠0]·(1+x²·⅟ν)^(-1/2+-1/2·ν)·⅟(∫dξ₁(1+ξ₁²·⅟ν)^(-1/2+-1/2·ν)·λ[ξ₁])·λ[x]+[ν=0]·δ(0)[x]",ν):ℝ);
 
-def weibull(λ:ℝ,k:ℝ):ℝ ⇒ sampleFrom("(x;l,k)=>([k=0]·[l≠0]+[l=0])·δ(0)[x]+[-x≤0]·[k≠0]·[l≠0]·k·x^(-1+k)·⅟e^(x^k·⅟l^k)·⅟l^k·λ[x]",λ,k):ℝ;
-def Weibull(λ:ℝ,k:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;l,k)=>([k=0]·[l≠0]+[l=0])·δ(0)[x]+[-x≤0]·[k≠0]·[l≠0]·k·x^(-1+k)·⅟e^(x^k·⅟l^k)·⅟l^k·λ[x]",λ,k):ℝ);
+def weibull(λ:ℝ,k:ℝ):ℝ ⇒ sampleFrom("(x;l,k)=>([k=0]·[l≠0]+[l=0])·δ(0)[x]+[-x≤0∧(1≤k∨-x<0)]·[k≠0]·[l≠0]·k·x^(-1+k)·⅟e^(x^k·⅟l^k)·⅟l^k·λ[x]",λ,k):ℝ;
+def Weibull(λ:ℝ,k:ℝ)pure:Distribution[ℝ] ⇒ infer(() ⇒ sampleFrom("(x;l,k)=>([k=0]·[l≠0]+[l=0])·δ(0)[x]+[-x≤0∧(1≤k∨-x<0)]·[k≠0]·[l≠0]·k·x^(-1+k)·⅟e^(x^k·⅟l^k)·⅟l^k·λ[x]",λ,k):ℝ);
 
 def categorical(p:ℝ[]):ℕ ⇒ sampleFrom("(x;p)=>∑_i[0≤i]·[i<p.length]·p@[i]·δ(i)[x]",p):ℕ;
 def Categorical(p:ℝ[])pure:Distribution[ℕ] ⇒ infer(() ⇒ sampleFrom("(x;p)=>∑_i[0≤i]·[i<p.length]·p@[i]·δ(i)[x]",p):ℕ);
