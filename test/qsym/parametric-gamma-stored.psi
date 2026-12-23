@@ -1,0 +1,7 @@
+// Inference and expectation may be separated by a binding.
+def main(x){
+    d := Gamma(x,3/2);
+    return expectation(d); // expected: ([0≤x])·δ(x·(2/3))[r]
+}
+// qsym raw-error: [x<0]
+// qsym expectation: [0≤x]·x·(2/3)

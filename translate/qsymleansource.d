@@ -1454,6 +1454,10 @@ private final class SourceWriter {
             if(auto f=functionValue(c.arg,env)) return infer ~ paren(f);
             return read(c.arg,env,resultType,(v)=>infer ~ "fun _ => applyClosure " ~ paren(v) ~ " (some ())");
         }
+        if(op=="ChiSquared") {
+            continuous = true;
+            return argument(c.arg,ℝ(),env,resultType,(v)=>"chiSquaredLaw " ~ paren(v));
+        }
         if(op=="NegBinomial") {
             auto args=cast(TupleExp)c.arg;
             if(!args || args.e.length!=2) throw unsupported(c);

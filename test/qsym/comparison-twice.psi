@@ -1,0 +1,7 @@
+// args: --nonormalize
+def main(){
+    x := gauss(1,2);
+    observe(gauss(x,1)>3);
+    observe(gauss(2*x,2)<=4);
+    return x; // expected: ((erf(-x+2)+1)·(erf((x-3)·(1/2)·sqrt(2))+1)·sqrt(π)⁻¹·(1/8)·exp(-1/4·(x-1)^2))·λ[x]
+}

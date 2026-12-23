@@ -376,7 +376,7 @@ private def isIntegral (x : Option ℝ) : Checked Bool :=
   sampleChecked (draw (ret (Functions.floorR.apply x))) fun n =>
     ok (eqR x (toReal (toRat (some n))))
 
-def chiSquared (degrees : Option ℝ) : Checked ℝ :=
+private def withChiSquared (degrees : Option ℝ) (f : Program ℝ → Checked α) : Checked α :=
   assign degrees fun n =>
   let k := some n
   let valid := assign (Value.le preludeZero k) fun nonnegative =>
@@ -386,7 +386,13 @@ def chiSquared (degrees : Option ℝ) : Checked ℝ :=
   let density := continuousDraw fun x => onShape shape (negR (some x)) <|
     Value.mask (nonzeroR k) (shapePower shape (some x) *ᵣ gammaNormalizer shape id *ᵣ
       Value.inv (Functions.powerR.apply (realInt 2) shape) *ᵣ Value.inv (expPower (half *ᵣ some x)))
-  draw ⟨addValue density (singularAtom k (realInt 0))⟩
+  f ⟨addValue density (singularAtom k (realInt 0))⟩
+
+def chiSquared (degrees : Option ℝ) : Checked ℝ :=
+  withChiSquared degrees draw
+
+def chiSquaredLaw (degrees : Option ℝ) : Checked (Law ℝ) :=
+  withChiSquared degrees fun d => inferLaw fun _ => draw d
 
 end
 end QSym.PSI

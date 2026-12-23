@@ -1,0 +1,6 @@
+// The zero-shape atom has a defined expectation. A negative shape fails.
+def main(a){
+    return expectation(Gamma(a,2)); // expected: ([0≤a])·δ(a·(1/2))[r]
+}
+// qsym raw-error: [a<0]
+// qsym expectation: [0≤a]·a·(1/2)
