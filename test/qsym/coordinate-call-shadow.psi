@@ -1,0 +1,9 @@
+def measure(x:ℝ){
+    cobserve(x,3);
+}
+def main(){
+    x:=uniform(1,5);
+    y:=uniform(0,2);
+    measure(x+y);
+    return x; // expected: ([1≤x∧x≤3]·(1/2))·λ[x]
+}

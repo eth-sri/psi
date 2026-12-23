@@ -1,0 +1,10 @@
+def measure(t:ℝ){
+    cobserve(t,1);
+    observe(t>0);
+}
+def main(){
+    y:=uniform(0,2);
+    z:=y/2;
+    measure(2*z);
+    return (y,z); // expected: δ(1)[y]·δ(1/2)[z]
+}

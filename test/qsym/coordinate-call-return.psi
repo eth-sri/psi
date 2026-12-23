@@ -1,0 +1,8 @@
+def measure(t:ℝ){
+    cobserve(t,2);
+    return t-1;
+}
+def main(){
+    x:=uniform(0,2);
+    return measure(2*x); // expected: δ(1)[r]
+}

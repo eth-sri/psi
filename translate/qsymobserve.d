@@ -94,6 +94,8 @@ struct GraphObservation {
 	GraphStep named;
 	CObserveExp site;
 	FunctionDef observer;
+	bool resumeCaller;
+	DefineExp store;
 	Expression operand, target;
 	bool joint;
 	size_t end;
@@ -115,7 +117,7 @@ GraphObservation graphObservation(Expression[] seq){
 	import std.algorithm : endsWith;
 
 	GraphObservation result;
-	if(seq.length<3) return result;
+	if(seq.length<2) return result;
 	auto first=cast(DefineExp)unscopedStatement(seq[0]);
 	auto lhs=first?cast(Identifier)first.e1:null;
 	if(!lhs || lhs.type !is ℝ() || !continuousSite(observationOperand(first.e2))) return result;
@@ -128,22 +130,24 @@ GraphObservation graphObservation(Expression[] seq){
 	}
 	foreach(i,s;seq[1..$]){
 		auto e=unscopedStatement(s);
-		// A returned call whose first operation observes its argument
-		// also consumes the current coordinate. Keep the whole graph
-		// through pure local assignments and run the remaining callee
-		// after the fibre has supplied the original source value.
-		if(auto ret=cast(ReturnExp)e) if(ret.e && result.steps.length){
-			auto c=cast(CallExp)observationOperand(ret.e);
-			Expression target;
-			if(auto fd=observingFunction(c,target)){
-				if(!uses(c.arg) || uses(target) || fd.ret !is ret.e.type) break;
-				result.observer=fd;
-				result.operand=c.arg;
-				result.target=target;
-				result.site=cast(CObserveExp)unscopedStatement(fd.body_.s[0]);
-				result.end=i+2;
-				return result;
-			}
+		// A direct helper whose first operation observes its argument
+		// consumes the same graph whether its result is returned,
+		// stored or discarded. Preserve the continuation in its caller.
+		auto ret=cast(ReturnExp)e;
+		auto store=cast(DefineExp)e;
+		auto call=cast(CallExp)observationOperand(ret?ret.e:store?store.e2:e);
+		Expression target;
+		if(auto fd=observingFunction(call,target)){
+			if(!uses(call.arg) || uses(target) || fd.ret !is call.type) break;
+			if(store && (!cast(Identifier)store.e1 || store.e1.type !is fd.ret || store.witnesses.length)) break;
+			result.observer=fd;
+			result.operand=call.arg;
+			result.target=target;
+			result.site=cast(CObserveExp)unscopedStatement(fd.body_.s[0]);
+			result.resumeCaller=!ret;
+			result.store=store;
+			result.end=i+2;
+			return result;
 		}
 		if(auto o=cast(CObserveExp)e){
 			if(!result.steps.length) break;
@@ -744,7 +748,7 @@ mixin template QObserve(){
 		auto binder="λ("~x~":ℝ).";
 		if(auto fd=graph.observer){
 			if(fd in observing || fd in env || hasScopeQuery(fd) ||
-					updatingMethod || typeName(fd.ret,env)!=answerType) return null;
+					updatingMethod || (!graph.resumeCaller && typeName(fd.ret,env)!=answerType)) return null;
 		}
 		string at(string y){
 			auto fibre="(maskedGraphD("~binder~"("~mask~"),"~binder~map.term~"))("~y~")";
@@ -752,12 +756,20 @@ mixin template QObserve(){
 			foreach(w;writes) local[w.dest]=w.name;
 			string rest;
 			if(auto fd=graph.observer){
-				observing[fd]=true;
-				scope(exit) observing.remove(fd);
 				auto p=fresh(), inner=local.dup;
 				inner[fd.params[0]]=p;
 				auto arg=observedScalar(graph.operand,local).term;
-				rest="(λ("~p~":ℝ)."~functionBody(fd,inner,1)~")("~arg~")";
+				auto ty=typeName(fd.ret,env);
+				{
+					auto saved=answerType;
+					observing[fd]=true;
+					answerType=ty;
+					scope(exit){ observing.remove(fd); answerType=saved; }
+					rest=functionBody(fd,inner,1);
+				}
+				if(graph.resumeCaller) rest=sequence(rest,ty,answerType,(v)=>
+					graph.store?bindPattern(graph.store.e1,v,fd.ret,graph.store,local,next):next(local));
+				rest="(λ("~p~":ℝ)."~rest~")("~arg~")";
 			}else rest=next(local);
 			foreach_reverse(w;writes)
 				rest="(λ("~w.name~":ℝ)."~rest~")("~w.value~")";

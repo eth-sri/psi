@@ -1,0 +1,5 @@
+def main(){
+    x:=gauss(1,1);
+    observe(x>=-1 && x<=4);
+    return 5-2*x; // expected: ([1/2·erf(sqrt(2))≠1/2·erf(-3/2·sqrt(2))∧(r≤7∧-3≤r)]·((-1/2·sqrt(8·π)·erf(-3/2·sqrt(2))+1/2·sqrt(8·π)·erf(sqrt(2)))⁻¹·exp(-1/8·(r-3)^2)))·λ[r]
+}

@@ -255,19 +255,28 @@ mixin template LeanObservations() {
         }
         string rest;
         if(auto fd=g.observer) {
-            if(fd in observing || fd.ret !is resultType) throw unsupported(g.site);
-            auto previous=current;
-            observing[fd]=true;
-            current=fd;
-            scope(exit) { current=previous; observing.remove(fd); }
-            auto p=local(fd.params[0].getName);
+            if(fd in observing || (!g.resumeCaller && fd.ret !is resultType)) throw unsupported(g.site);
+            auto p=local(fd.params[0].getName,text("argument",++serial));
             auto arg=realCoordinate(g.operand,after);
-            after[fd.params[0]]=p;
-            rest=resume ~ "assign " ~ paren(arg) ~ " fun " ~ p ~ " =>\n" ~
-                statements(fd.body_.s[1..$],after,fd.ret,(Locals env){
+            auto inner=after.dup;
+            inner[fd.params[0]]=p;
+            {
+                auto previous=current;
+                observing[fd]=true;
+                current=fd;
+                scope(exit) { current=previous; observing.remove(fd); }
+                rest=statements(fd.body_.s[1..$],inner,fd.ret,(Locals env){
                     if(fd.ret is unit) return point("some ()");
                     throw unsupported(fd);
                 });
+            }
+            if(g.resumeCaller) {
+                auto dest=g.store?cast(Identifier)g.store.e1:null;
+                auto v=dest?bindingName(dest.name,inner):fresh();
+                if(dest) after[dest.meaning]=v;
+                rest=sequence(rest,v,statements(seq[g.end..$],after,resultType,finish),resultType);
+            }
+            rest=resume ~ "assign " ~ paren(arg) ~ " fun " ~ p ~ " =>\n" ~ rest;
         } else rest=resume ~ statements(seq[g.end..$],after,resultType,finish);
         string apply(string target) {
             auto fibre="cobserveMap " ~ paren(source) ~ " " ~ paren(graph) ~ " " ~ paren(target);

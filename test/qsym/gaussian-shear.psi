@@ -1,0 +1,8 @@
+def main(){
+    x := gauss(0,1);
+    y := gauss(0,1);
+    cobserve(x+2*y+gauss(0,1),1);
+    return (x+y, x-y); // expected: (sqrt(6·π)⁻¹·sqrt(π)⁻¹·(3/2)·exp(-(r₁-1/2)^2-3/8·(-r₁+r₂+2/3)^2))·λ[r₁]·λ[r₂]
+}
+
+// qsym expectation: (1/2,-1/6)

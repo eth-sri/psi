@@ -1,0 +1,6 @@
+def main(){
+    x:=gauss(2,1);
+    y:=uniform(1,4);
+    cobserve(2*x+y,5);
+    return x; // expected: ([1/2·erf(0)≠1/2·erf(-3/4·sqrt(2))∧(x≤2∧1/2≤x)]·((-1/2·sqrt(2·π)·erf(-3/4·sqrt(2))+1/2·sqrt(2·π)·erf(0))⁻¹·exp(-1/2·(x-2)^2)))·λ[x]
+}
