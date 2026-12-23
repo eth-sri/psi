@@ -28,7 +28,7 @@ def checkedSlice [RowChoice α] (xs : Option (Row α)) (lo hi : Option ℤ) : Ch
     after checking the same half-open slice bounds. -/
 def checkedFieldsSlice (n : ℕ) (xs : Option (Row α)) (lo hi : Option ℤ) : Checked (Fields n α) :=
   halfOpen (toInt (rowLength xs)) lo hi fun first _ =>
-    ok (fields n ((List.range n).map fun i => readEntry xs (addN first (some i))) (by simp))
+    ok (fields n ((List.range n).map fun i => readEntry xs (addN first (some i))) ((List.length_map _).trans List.length_range))
 
 /-- A fixed vector carries its size in the type. Convert entries only
     within the selected slice and leave the original vector unchanged. -/

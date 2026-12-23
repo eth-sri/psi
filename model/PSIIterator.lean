@@ -10,7 +10,7 @@ structure IndexRange where
 midpoint if both endpoints have the same inclusivity. The floor remainder
 points in the direction of the step, including for a descending range. -/
 def range (lo hi : ℤ) (step : ℤ := 1) (leftOpen := false) (rightOpen := true)
-    (_nonzero : step ≠ 0 := by decide) : IndexRange :=
+    (_nonzero : step ≠ 0) : IndexRange :=
   let anchor := if leftOpen == rightOpen then (lo + hi).fdiv 2 else if leftOpen then hi else lo
   let offset := (anchor - lo).fmod step
   let first := lo + (if leftOpen && offset == 0 then step else offset)

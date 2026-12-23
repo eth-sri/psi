@@ -81,8 +81,7 @@ def check(tmp):
 
     # A failed request must preserve a previous export and must never downgrade
     # the requested guarantee to the translation-only --lean-qsym certificate.
-    for args in [("--nocheck", two), ("--lean-qsym", proof, two),
-                 ("test/concat.psi",)]:
+    for args in [("--nocheck", two), ("--lean-qsym", proof, two)]:
         message = run(PSI, "--lean", proof, *args, error=True)
         assert "--lean" in message or "Lean export" in message, message
         assert proof.read_text(encoding="utf-8") == code
@@ -115,7 +114,26 @@ def check(tmp):
     _, conditioned = export(tmp / "Shared.lean", shared)
     body = definition(conditioned, "source").group()
     assert body.count("flip") == 1 and body.count("observe") == 2, body
-    assert re.search(r"qsym_normalize\s+\(?2\s*/\s*3", conditioned)
+    assert re.search(r"Distribution\.FiniteLaw\.normalized\b[^\n]*\(\.div \(\.nat 2\) \(\.nat 3\)\)", conditioned)
+
+    # Audit whole exports, including any proof terms in the PSI model.
+    # A presentation uses the same source translation without a report.
+    continuous = tmp / "continuous.psi"
+    continuous.write_text("def main() ⇒ uniform(0,1);\n", encoding="utf-8")
+    export(tmp / "Continuous.lean", continuous, "--presentation")
+    audit = ROOT / "qsym/tools/export_audit.py"
+    run(sys.executable, audit, *(tmp / f"{name}.lean"
+        for name in ("Two", "Exact", "Function", "Shared", "Continuous")))
+
+    # The mean of an exponential on a Bernoulli draw is obtained from a
+    # separate reduction of the projected expression.
+    projection = tmp / "projection.psi"
+    projection.write_text("def main() ⇒ exp(flip(1/2));\n", encoding="utf-8")
+    result, code = export(tmp / "Projection.lean", projection, "--expectation")
+    assert result == "𝔼[r] = 1/2·e+1/2", result
+    assert "Projection.BindingCertificate.reduction" in code
+    assert "#qsym_check_axioms expected" in code
+    run(sys.executable, audit, tmp / "Projection.lean")
 
     # Selecting a method freezes its receiver, including draws shared by
     # the fields. Reading the other field is well typed but changes the law.
@@ -179,10 +197,13 @@ def check(tmp):
         ("fibonacciChecked", (), ("call_fib",), "p[r] = δ(55)[r]"),
         ("walkObservedRetry", ("--error-mass",), ("call_draw",), "1/13"),
         ("forStep", (), ("forRange", "step := (-1)", "rightOpen := false"), "p[r] = δ(34)[r]"),
-        ("forLoop", (), ("forRange (range 1 10)", "psi_j"), "p[i] = δ(45)[i]"),
+        ("forLoop", (), ("forRange (range 1 10 (_nonzero := of_decide_eq_true rfl))", "psi_j"), "p[i] = δ(45)[i]"),
+        ("concat", (), ("fields 3", "rowLength", "check"), "p[|a,b,c] = 1"),
+        ("nonintegralWaitingShape", (), ("negBinomialLaw", "expectationLaw"), "p[r] = δ(9/2)[r]"),
+        ("risingMean", (), ("negBinomialLaw", "expectationLaw"), "p[r] = δ(14/3)[r]"),
         ("geometricLaw", ("--expectation",), ("geometric",), "𝔼[r] = 1"),
-        ("geometricPGF", (), ("geometric", "expectationChecked"), "p[r] = δ(1/3)[r]"),
-        ("geometricThirdMoment", (), ("geometric", "expectationChecked"), "p[r] = δ(26)[r]"),
+        ("geometricPGF", (), ("geometric", "meanAtChecked"), "p[r] = δ(1/3)[r]"),
+        ("geometricThirdMoment", (), ("geometric", "meanAtChecked"), "p[r] = δ(26)[r]"),
         ("geometricRecursion", (), ("recursive", "flip"), "p[r] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[r]"),
         ("geometricStride", ("--expectation",), ("recursive", "flip"), "𝔼[r] = 8"),
         ("qsym/geometric-while", (), ("whileLoop", "flip"), "p[failures] = ∑(i:ℕ). (1/2)^(i+1)·δ(i)[failures]"),
@@ -210,7 +231,7 @@ def check(tmp):
         ("repeatedGaussianAlias", (), ("repeatLoop 2", "gauss"), "p[y] = (sqrt(18·π)⁻¹·exp(-1/18·y^2))·λ[y]"),
         ("add_uniform", (), ("uniform 0 1",), "p[z] = max(min(1,z)-max(0,z-1),0)·λ[z]"),
         ("scaleuniform", ("--expectation",), ("uniform",), "𝔼[y] = 1"),
-        ("marginalTwoFlips", (), ("marginal", "flip"), "p[r] = δ(1/4·δ(0)+1/2·δ(1)+1/4·δ(2))[r]"),
+        ("marginalTwoFlips", (), ("normalizedLaw", "flip"), "p[r] = δ(1/4·δ(0)+1/2·δ(1)+1/4·δ(2))[r]"),
         ("expectationTwoFlips", (), ("expectation", "flip"), "p[r] = δ(1)[r]"),
         ("qsym/assert-observe", ("--pmf", "--nonormalize"), ("observe",), "p[r] = 1/4·[r=5]\nPr[error] = 1/2"),
         ("qsym/assert-observe", ("--expectation", "--nonormalize"), ("check",), "𝔼[r] = 5/4\nPr[error] = 1/2"),
@@ -233,6 +254,11 @@ def check(tmp):
         source = " ".join(definition(code, "source").group().split())
         assert all(part in source for part in expected), (name, source)
         assert result == view, (name, result)
+        if name in ("nonintegralWaitingShape", "risingMean"):
+            assert "Distribution.Rising.Row.product" in code
+        if name in ("nonintegralWaitingShape", "risingMean", "concat",
+                    "qsym/record-pattern", "qsym/union-pair", "qsym/union-bool", "closure1", "whileFairBit"):
+            run(sys.executable, audit, tmp / "Program.lean")
         assert "#qsym_check_axioms reported" in code, name
         if "--expectation" in flags:
             assert "#qsym_check_axioms expected" in code, name
@@ -281,7 +307,17 @@ def check(tmp):
     impossible.write_text("def main(){assert(flip(1)); observe(false); return 3;}\n")
     output, empty = export(proof, impossible)
     assert output == "p[r] = 0\nPr[error] = 1" and "Distribution.TotalEq source.run" in empty
-    run(PSI, "--expectation", "--lean", proof, impossible, error=True)
+    # With zero success mass the projected query proves equality of
+    # partial values. It must not claim a defined conditional mean.
+    partial = tmp / "Partial.lean"
+    assert run(PSI, "--expectation", impossible).endswith("= ⊥")
+    result = run(PSI, "--expectation", "--lean", partial, impossible)
+    assert result.endswith("= (0·0⁻¹:ℝ)"), result
+    code = partial.read_text(encoding="utf-8")
+    assert "Projection.BindingCertificate.reduction" in code
+    assert "Value.inv (Distribution.massValue success)" in code
+    assert "#qsym_check_axioms expected" in code
+    run(sys.executable, audit, partial)
     assert proof.read_text(encoding="utf-8") == empty
 
 

@@ -1,6 +1,6 @@
 import QSym
 
-/-! A shallow embedding of the checked, call-by-value PSI core. The source
+/-! A shallow embedding of the checked, strict PSI core. The source
     program is a Lean expression in these operations. There is no qsym syntax
     tree, source optimizer, or rule for recognizing a whole program here.
     Partial arithmetic, distributions and the interpretation of recursion are
@@ -26,13 +26,13 @@ private def fieldValues {α : Type} : (xs : List (Option α)) → Option (Fields
   | x :: xs => x.bind fun v => (fieldValues xs).map fun vs => Fin.cases v vs
 
 -- Keep the result type independent of local variables occurring in xs.
-def fields (n : ℕ) (xs : List (Option α)) (h : xs.length = n := by rfl) : Option (Fields n α) :=
+def fields (n : ℕ) (xs : List (Option α)) (h : xs.length = n) : Option (Fields n α) :=
   h ▸ fieldValues xs
 
 def consField (x : Option α) (xs : Option β) : Option (α × β) :=
   x.bind fun v => xs.map fun vs => (v, vs)
 
-def fieldAt {n : ℕ} (xs : Option (Fields n α)) (i : ℕ) (h : i < n := by decide) : Option α :=
+def fieldAt {n : ℕ} (xs : Option (Fields n α)) (i : ℕ) (h : i < n) : Option α :=
   xs.map fun vs => vs ⟨i, h⟩
 
 /-- A variable denotes a value, not another copy of the computation that produced it. -/
@@ -63,7 +63,7 @@ def applyClosure (f : Option (Closure α β)) (x : Option α) : Program β :=
 def fromEmpty (x : Option Empty) : Option α := x.bind fun _ => none
 
 /-- The expression of a strict local binding, also used for implicit
-    temporaries introduced by the type checker. -/
+    temporaries the type checker introduces. -/
 def evaluated (x : Option α) : Program α := assign x fun v => ret (some v)
 
 def branch (p : Option Bool) (yes no : Program α) : Program α :=
@@ -73,17 +73,17 @@ def branch (p : Option Bool) (yes no : Program α) : Program α :=
 continuation would have required error markers. Prove the actual test in
 Lean and allow an arbitrary interpretation of the unused arm. -/
 def literalBranch (p : Option Bool) (taken : Bool) (live : Program α)
-    (_h : p = some taken := by decide) : Program α := live
+    (_h : p = some taken) : Program α := live
 
 theorem literalBranch_eq (p : Option Bool) (taken : Bool) (live dead : Program α)
     (h : p = some taken) :
     literalBranch p taken live h =
-      (if taken then branch p live dead else branch p dead live) := by
-  subst p
-  cases live
-  cases taken <;> rfl
+      (if taken then branch p live dead else branch p dead live) :=
+  match taken, p, h with
+  | false, _, rfl => rfl
+  | true, _, rfl => rfl
 
-def verifyTrue (p : Option Bool) (rest : Program α) (_h : p = some true := by decide) := rest
+def verifyTrue (p : Option Bool) (rest : Program α) (_h : p = some true) := rest
 
 def observe (p : Option Bool) (rest : Program α) : Program α :=
   branch p rest reject
@@ -97,7 +97,7 @@ private def coin (p : ℝ) : Program Bool :=
   ⟨some (.add (.scale (((1 : ℤ) : ℝ) + negative) (.dirac false))
               (.scale p (.dirac true)))⟩
 
-def flip (q : ℚ) (_valid : 0 ≤ q ∧ q ≤ 1 := by decide) : Program Bool :=
+def flip (q : ℚ) (_valid : 0 ≤ q ∧ q ≤ 1) : Program Bool :=
   coin (literalReal q)
 
 /-- Checked PSI uses a second layer of outcomes. A Dirac marker represents a
@@ -286,9 +286,9 @@ def flipLaw (probability : Option ℝ) : Checked (Law Bool) :=
 /-- Binomial counts. As in the prelude, n is a real parameter, checked
     for nonnegativity and integrality before the draw. -/
 def binomial (size probability : Option ℝ) : Checked ℕ :=
-  assign (fields 2 [size, probability]) fun args =>
-  let n := fieldAt (some args) 0
-  let p := fieldAt (some args) 1
+  assign (fields 2 [size, probability] rfl) fun args =>
+  let n := fieldAt (some args) 0 (of_decide_eq_true rfl)
+  let p := fieldAt (some args) 1 (of_decide_eq_true rfl)
   let probabilityOK := assign (Value.le (realOfNat (bit (some false))) p) fun lower =>
     assign (Value.le p (realOfNat (bit (some true)))) fun upper =>
     ok (Value.and (some lower) (some upper))
@@ -310,25 +310,25 @@ def binomial (size probability : Option ℝ) : Checked ℕ :=
 
 /-- A real product uses the same integer literal for the empty product
     as the PSI translation. The cast matters for definitional equality. -/
-private def sourceProduct (g : ℕ → Option ℝ) : Option (ℕ → Option ℝ) :=
+private def productFrom (g : ℕ → Option ℝ) (one : ℝ) : Option (ℕ → Option ℝ) :=
   Recursion.fixedValue (some fun (f : ℕ → Option ℝ) => some fun k =>
     let pred := Functions.subN.apply (some k) (some 1)
     Binding.conditionalValue (Functions.nonzeroN.apply (some k))
-      (Value.mul (pred.bind f) (pred.bind g)) (some ((1 : ℤ) : ℝ)))
+      (Value.mul (pred.bind f) (pred.bind g)) (some one))
+
+private def sourceProduct (g : ℕ → Option ℝ) := productFrom g ((1 : ℤ) : ℝ)
 
 private theorem sourceProduct_eq (g : ℕ → Option ℝ) :
-    sourceProduct g = realProduct g := by
-  unfold sourceProduct
-  simp only [Int.cast_one]
-  exact realProduct_fold g
+    sourceProduct g = realProduct g :=
+  (congrArg (productFrom g) Int.cast_one).trans (realProduct_fold g)
 
 /-- Number of failures before r successes, extended to positive real r
     via the finite rising product for its generalized binomial coefficient. -/
 private def withNegBinomial (shape probability : Option ℝ)
     (use : Program ℕ → Checked α) : Checked α :=
-  assign (fields 2 [shape, probability]) fun args =>
-  let r := fieldAt (some args) 0
-  let p := fieldAt (some args) 1
+  assign (fields 2 [shape, probability] rfl) fun args =>
+  let r := fieldAt (some args) 0 (of_decide_eq_true rfl)
+  let p := fieldAt (some args) 1 (of_decide_eq_true rfl)
   let zero := realOfNat (bit (some false))
   let lower := assign (Value.lt zero r) fun positive =>
     assign (Value.le zero p) fun nonnegative =>
@@ -360,9 +360,9 @@ def negBinomialLaw (shape probability : Option ℝ) : Checked (Law ℕ) :=
     it is nonempty, then samples a counting measure restricted to that same
     interval. Index zero denotes the first integer at or above the lower endpoint. -/
 def uniformInt (lo hi : Option ℝ) : Checked ℤ :=
-  assign (fields 2 [lo,hi]) fun endpoints =>
-  let lo := fieldAt (some endpoints) 0
-  let hi := fieldAt (some endpoints) 1
+  assign (fields 2 [lo,hi] rfl) fun endpoints =>
+  let lo := fieldAt (some endpoints) 0 (of_decide_eq_true rfl)
+  let hi := fieldAt (some endpoints) 1 (of_decide_eq_true rfl)
   let asReal (i : Option ℤ) := toReal (toRat i)
   let width := addZ (subZ (Functions.floorR.apply hi) (Functions.ceilR.apply lo)) (some 1)
   let size := Functions.maxR.apply (some ((0 : ℤ) : ℝ)) (asReal width)
@@ -420,7 +420,7 @@ def expectationReal (d : Program ℝ) : Program ℝ :=
 
 /-- A checked expectation averages only successful outcomes of the joint
     distribution. Executing the argument in the caller still propagates
-    its failures, rejections and nontermination. A checked division by
+    its failures, rejections and nontermination. Checked division with denominator
     zero fails on visits that reach the query. In particular it cannot
     evaluate the continuation at a dummy value on a zero-weight row.
     An undefined joint or mass remains undefined. -/

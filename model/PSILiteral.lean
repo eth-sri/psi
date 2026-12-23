@@ -4,7 +4,7 @@
 namespace QSym.PSI.Sym
 noncomputable section
 
-/-- Read a point in its written coordinate. The witness carried by
+/-- Read a point in its written coordinate. The witness in
     RealAxis.preimage identifies its graph with the forward expression. -/
 def pull (point : Option ℝ) (a : RealAxis) : Option ℝ :=
   (RealAxis.preimage point a).val

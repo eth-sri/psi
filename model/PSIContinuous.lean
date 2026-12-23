@@ -3,7 +3,7 @@ open Distribution
 noncomputable section
 
 /- The checked prelude requires the side conditions below. We retain
-   singular draws as point masses. All other cases are specified by
+   singular draws as point masses. The other cases use
    their densities against Lebesgue measure, with partial arithmetic. -/
 
 private def continuousDraw (density : ℝ → Option ℝ) : Option (D ℝ) :=
@@ -20,7 +20,7 @@ private def uniformDraw (lo hi : ℝ) : Program ℝ :=
     Value.mask (Value.and (Value.le (some lo) (some x)) (Value.le (some x) (some hi)))
       (Value.mul (some ((1 : ℤ) : ℝ)) (Value.inv (some (difference hi lo))))
 
-def uniform (a b : ℚ) (_valid : a ≤ b := by decide) : Program ℝ :=
+def uniform (a b : ℚ) (_valid : a ≤ b) : Program ℝ :=
   uniformDraw (literalReal a) (literalReal b)
 
 /-- The same Lebesgue density is used for sampling and for a fresh
@@ -33,47 +33,63 @@ private def gaussDensity (m v x : ℝ) : Option ℝ :=
   Value.mul (Functions.expR.apply exponent) (Value.inv normalizer)
 
 /-- The center may depend on previous draws. The variance is a checked literal. -/
-def gaussAt (m : ℝ) (variance : ℚ) (_valid : 0 ≤ variance := by decide) : Program ℝ :=
+def gaussAt (m : ℝ) (variance : ℚ) (_valid : 0 ≤ variance) : Program ℝ :=
   let v := literalReal variance
   pointOrDensity m v (gaussDensity m v)
 
-def gauss (μ variance : ℚ) (valid : 0 ≤ variance := by decide) : Program ℝ :=
+def gauss (μ variance : ℚ) (valid : 0 ≤ variance) : Program ℝ :=
   gaussAt (literalReal μ) variance valid
 
 /-- Observing a fresh, nonsingular Gaussian coordinate at y weights the
-continuation by its likelihood there. Normalization occurs at the query. -/
+continuation according to its likelihood there. Normalization occurs at the query. -/
 def cobserveGauss (m : ℝ) (variance : ℚ) (y : ℝ) (rest : Program α)
-    (_valid : 0 < variance := by decide) : Program α :=
+    (_valid : 0 < variance) : Program α :=
   ⟨scaleValue (gaussDensity m (literalReal variance) y) rest.run⟩
 
-private theorem literalReal_eq (q : ℚ) : literalReal q = (q : ℝ) := by
-  unfold literalReal
-  split
-  · rename_i h
-    rw [Rat.cast_def]
-    simp [h]
-  · rfl
+private theorem literalReal_eq (q : ℚ) : literalReal q = (q : ℝ) :=
+  if h : q.den = 1 then
+    (if_pos h).trans ((Rat.cast_def q).trans
+      ((congrArg (fun d : ℝ => (q.num : ℝ) / d)
+        ((congrArg (fun n : ℕ => (n : ℝ)) h).trans Nat.cast_one)).trans (div_one _))).symm
+  else if_neg h
 
 private theorem gaussDensity_eq (m : ℝ) {v : ℝ} (hv : 0 < v) (x : ℝ) :
-    gaussDensity m v x = some (Gaussian.pdf m v x) := by
-  have hp : 0 < 2 * Real.pi * v := by positivity
-  have hs := Real.sqrt_pos.2 hp
-  simp [gaussDensity, difference, Function1.apply, Functions.expR, Functions.sqrtR, Functions.pi,
-    Value.inv, Value.mul, hp.le, hs.ne', hv.ne', Gaussian.pdf]
-  ring
+    gaussDensity m v x = some (Gaussian.pdf m v x) :=
+  let neg : ((-1 : ℤ) : ℝ) = -1 := (Int.cast_neg 1).trans (congrArg Neg.neg Int.cast_one)
+  let diff : difference x m = x - m :=
+    (congrArg (x + ·) ((congrArg (· * m) neg).trans (neg_one_mul m))).trans (sub_eq_add_neg x m).symm
+  let square : ((-1 : ℤ) : ℝ) * difference x m ^ 2 = -((x - m)^2) :=
+    (congrArg₂ (· * ·) neg (congrArg (· ^ 2) diff)).trans (neg_one_mul _)
+  let denom : ((2 : ℤ) : ℝ) * v = 2 * v := congrArg (· * v) (Int.cast_ofNat 2)
+  let density : ((2 : ℤ) : ℝ) * Functions.pi * v = 2 * Real.pi * v :=
+    congrArg (fun t : ℝ => t * Real.pi * v) (Int.cast_ofNat 2)
+  let hp := mul_pos (mul_pos zero_lt_two Real.pi_pos) hv
+  let exponent := (Known.mul (congrArg some square)
+    (Known.inv (congrArg some denom) (mul_pos zero_lt_two hv).ne')).trans
+      (congrArg some ((neg_mul _ _).trans ((congrArg Neg.neg (mul_comm _ _)).trans (neg_mul _ _).symm)))
+  let normalizer := Known.apply Functions.sqrtR (congrArg some density) hp.le
+  (Known.mul (Known.apply Functions.expR exponent True.intro)
+    (Known.inv normalizer (Real.sqrt_pos.mpr hp).ne')).trans (congrArg some (mul_comm _ _))
+
+open scoped Classical in
+private theorem nonzero_of_ne [Zero α] {x : α} (h : x ≠ 0) :
+    Value.nonzero (some x) = some true :=
+  congrArg some (decide_eq_true h)
 
 /-- The sampler and observation use the same normalized density. -/
 theorem gaussAt_law (m : ℝ) {v : ℚ} (hv : 0 < v) :
-    (gaussAt m v hv.le).run = Convolution.law (Gaussian.pdf m (v : ℝ)) := by
-  have hp : 0 < (v : ℝ) := by exact_mod_cast hv
-  simp [gaussAt, pointOrDensity, continuousDraw, Binding.conditionalValue,
-    literalReal_eq, Value.not, Value.nonzero, hp.ne']
-  exact Convolution.weight_law (gaussDensity_eq m hp)
+    (gaussAt m v hv.le).run = Convolution.law (Gaussian.pdf m (v : ℝ)) :=
+  let hp : 0 < (v : ℝ) := Rat.cast_pos.mpr hv
+  let nonzero := nonzero_of_ne hp.ne'
+  (congrArg (fun t => (pointOrDensity m t (gaussDensity m t)).run) (literalReal_eq v)).trans
+    (Binding.conditional_congr (congrArg Value.not nonzero) rfl (Convolution.weight_law (gaussDensity_eq m hp)))
 
 theorem cobserveGauss_law (m : ℝ) {v : ℚ} (hv : 0 < v) (y : ℝ) (rest : Program α) :
     (cobserveGauss m v y rest hv).run =
-      scaleValue (some (Gaussian.pdf m (v : ℝ) y)) rest.run := by
-  simp only [cobserveGauss, literalReal_eq, gaussDensity_eq m (show 0 < (v : ℝ) by exact_mod_cast hv)]
+      scaleValue (some (Gaussian.pdf m (v : ℝ) y)) rest.run :=
+  congrArg (fun w => scaleValue w rest.run)
+    ((congrArg (fun t => gaussDensity m t y) (literalReal_eq v)).trans
+      (gaussDensity_eq m (Rat.cast_pos.mpr hv) y))
 
 private def laplaceDensity (m b x : ℝ) : Option ℝ :=
   let exponent := Value.mul (some (((-1 : ℤ) : ℝ) * |difference x m|)) (Value.inv (some b))
@@ -82,10 +98,10 @@ private def laplaceDensity (m b x : ℝ) : Option ℝ :=
 private def laplaceDraw (m b : ℝ) : Program ℝ :=
   pointOrDensity m b (laplaceDensity m b)
 
-def laplaceAt (m : ℝ) (scale : ℚ) (_valid : 0 ≤ scale := by decide) : Program ℝ :=
+def laplaceAt (m : ℝ) (scale : ℚ) (_valid : 0 ≤ scale) : Program ℝ :=
   laplaceDraw m (literalReal scale)
 
-def laplace (μ scale : ℚ) (valid : 0 ≤ scale := by decide) : Program ℝ :=
+def laplace (μ scale : ℚ) (valid : 0 ≤ scale) : Program ℝ :=
   laplaceAt (literalReal μ) scale valid
 
 private def exponentialWeight (r x : ℝ) : Option ℝ :=
@@ -96,10 +112,10 @@ private def exponentialDraw (r : ℝ) : Program ℝ :=
   ⟨continuousDraw fun x =>
     Value.mask (Value.le (some ((0 : ℤ) : ℝ)) (some x)) (exponentialWeight r x)⟩
 
-def exponential (rate : ℚ) (_valid : 0 < rate := by decide) : Program ℝ :=
+def exponential (rate : ℚ) (_valid : 0 < rate) : Program ℝ :=
   exponentialDraw (literalReal rate)
 
-/- For samplers defined by a checked prelude function, retain the actual
+/- For samplers in the checked prelude, retain the actual
    assertions, masked densities, and singular atoms. In particular the
    atom does not remove the Lebesgue part of a singular draw. -/
 
@@ -109,7 +125,7 @@ private def expPower (x : Option ℝ) := Functions.powerR.apply (some Functions.
 private def square (x : Option ℝ) := x.map (fun t => t ^ 2)
 private def preludeZero := realOfNat (bit (some false))
 
-/-- Constraints on parameters are checked by the caller. Inference then
+/-- The caller checks parameter constraints. Inference then
     normalizes only the kernel of the particular distribution. -/
 private def withExponential (rate : Option ℝ) (k : Program ℝ → Checked α) : Checked α :=
   assign rate fun r =>
@@ -124,8 +140,8 @@ def checkedExponential (rate : Option ℝ) : Checked ℝ := withExponential rate
 private def withScale (args : Option (Fields 2 ℝ)) (kernel : ℝ → ℝ → Program ℝ)
     (k : Program ℝ → Checked α) : Checked α :=
   assign args fun v =>
-  let m := v ⟨0, by decide⟩
-  let scale := v ⟨1, by decide⟩
+  let m := v ⟨0, of_decide_eq_true rfl⟩
+  let scale := v ⟨1, of_decide_eq_true rfl⟩
   assign (Value.le preludeZero (some scale)) fun valid =>
   check (some valid) (k (kernel m scale))
 
@@ -145,8 +161,8 @@ def laplaceLaw (args : Option (Fields 2 ℝ)) : Checked (Law ℝ) :=
 
 private def withInterval (args : Option (Fields 2 ℝ)) (k : Program ℝ → Checked α) : Checked α :=
   assign args fun v =>
-  let lo := v ⟨0, by decide⟩
-  let hi := v ⟨1, by decide⟩
+  let lo := v ⟨0, of_decide_eq_true rfl⟩
+  let hi := v ⟨1, of_decide_eq_true rfl⟩
   assign (Value.le (some lo) (some hi)) fun valid =>
   check (some valid) <| k (uniformDraw lo hi)
 
@@ -200,19 +216,19 @@ structure ContinuousSource where
   support : ℝ → Option Bool
   weight : ℝ → Option ℝ
 
-def uniformSource (a b : ℚ) (_valid : a < b := by decide) : ContinuousSource :=
+def uniformSource (a b : ℚ) (_valid : a < b) : ContinuousSource :=
   let lo := literalReal a
   let hi := literalReal b
   ⟨fun x => Value.and (Value.le (some lo) (some x)) (Value.le (some x) (some hi)),
    fun _ => divR (some ((1 : ℤ) : ℝ)) (some (difference hi lo))⟩
 
-def gaussSource (m : ℝ) (v : ℚ) (_valid : 0 < v := by decide) : ContinuousSource :=
+def gaussSource (m : ℝ) (v : ℚ) (_valid : 0 < v) : ContinuousSource :=
   ⟨fun _ => some true, gaussDensity m (literalReal v)⟩
 
-def laplaceSource (m : ℝ) (b : ℚ) (_valid : 0 < b := by decide) : ContinuousSource :=
+def laplaceSource (m : ℝ) (b : ℚ) (_valid : 0 < b) : ContinuousSource :=
   ⟨fun _ => some true, laplaceDensity m (literalReal b)⟩
 
-def exponentialSource (r : ℚ) (_valid : 0 < r := by decide) : ContinuousSource :=
+def exponentialSource (r : ℚ) (_valid : 0 < r) : ContinuousSource :=
   ⟨fun x => Value.le (some ((0 : ℤ) : ℝ)) (some x), exponentialWeight (literalReal r)⟩
 
 /-- A preceding observation restricts the source at the original
@@ -229,7 +245,7 @@ def cobserveSource (s : ContinuousSource) (x : Option ℝ) (rest : Program α) :
 
 /-- Conditioning on f(x) = y uses all the supported preimages of y.
     The graph kernel defines regularity and the Jacobian at each point.
-    No inverse, root, or solution is supplied by the source program. -/
+    The source program supplies no inverse, root, or solution. -/
 def cobserveMap (s : ContinuousSource) (f : ℝ → Option ℝ) (y : Option ℝ) : Program ℝ :=
   let kernel := GraphFibre.maskedKernel (some s.support) (some f)
   ⟨weightValue (some s.weight) (kernel.bind fun k => y.bind k)⟩
@@ -262,9 +278,9 @@ private def positiveDraw (width : Option ℝ) (density : Option ℝ → Option �
     (Value.mask (nonzeroR width) (density (some x)))) (singularAtom width (realInt 0))⟩
 
 def cauchy (center scale : Option ℝ) : Checked ℝ :=
-  assign (fields 2 [center, scale]) fun args =>
-  let m := fieldAt (some args) 0
-  let s := fieldAt (some args) 1
+  assign (fields 2 [center, scale] rfl) fun args =>
+  let m := fieldAt (some args) 0 (of_decide_eq_true rfl)
+  let s := fieldAt (some args) 1 (of_decide_eq_true rfl)
   let π := some Functions.pi
   let density := fun x =>
     let distance := realInt (-2) *ᵣ some x *ᵣ m *ᵣ π +ᵣ square m *ᵣ π +ᵣ square (some x) *ᵣ π
@@ -307,8 +323,8 @@ private def checkedShapes (input : Option (Fields 2 ℝ))
     (lower : Option ℝ → Option ℝ → Option Bool)
     (k : Option ℝ → Option ℝ → Checked α) : Checked α :=
   assign input fun args =>
-  let a := fieldAt (some args) 0
-  let b := fieldAt (some args) 1
+  let a := fieldAt (some args) 0 (of_decide_eq_true rfl)
+  let b := fieldAt (some args) 1 (of_decide_eq_true rfl)
   let valid := assign (Value.le preludeZero a) fun ha =>
     assign (lower preludeZero b) fun hb => ok (Value.and (some ha) (some hb))
   sampleChecked valid fun h => check (some h) (k a b)
@@ -334,7 +350,7 @@ private def withBeta (input : Option (Fields 2 ℝ)) (k : Program ℝ → Checke
   k ⟨addValue (addValue density (atom ha hb (realInt 0))) (atom hb ha (realInt 1))⟩
 
 def beta (a b : Option ℝ) : Checked ℝ :=
-  withBeta (fields 2 [a, b]) draw
+  withBeta (fields 2 [a, b] rfl) draw
 
 def betaLaw (args : Option (Fields 2 ℝ)) : Checked (Law ℝ) :=
   withBeta args fun d => inferLaw fun _ => draw d
@@ -347,7 +363,7 @@ private def withGamma (input : Option (Fields 2 ℝ)) (k : Program ℝ → Check
   k ⟨addValue density (singularAtom a (realInt 0))⟩
 
 def gamma (shape rate : Option ℝ) : Checked ℝ :=
-  withGamma (fields 2 [shape, rate]) draw
+  withGamma (fields 2 [shape, rate] rfl) draw
 
 def gammaLaw (args : Option (Fields 2 ℝ)) : Checked (Law ℝ) :=
   withGamma args fun d => inferLaw fun _ => draw d
@@ -367,7 +383,7 @@ private def withWeibull (input : Option (Fields 2 ℝ)) (k : Program ℝ → Che
   k ⟨addValue atom density⟩
 
 def weibull (scale shape : Option ℝ) : Checked ℝ :=
-  withWeibull (fields 2 [scale, shape]) draw
+  withWeibull (fields 2 [scale, shape] rfl) draw
 
 def weibullLaw (args : Option (Fields 2 ℝ)) : Checked (Law ℝ) :=
   withWeibull args fun d => inferLaw fun _ => draw d

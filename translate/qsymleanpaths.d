@@ -94,7 +94,7 @@ mixin template LeanPaths() {
         string[] fs;
         foreach(k,kind;family) {
             auto step=fresh(), tail=fresh();
-            auto index=singleEdge(family) ? "some " ~ step : "readField (some " ~ step ~ ") 1";
+            auto index=singleEdge(family) ? "some " ~ step : "readField (some " ~ step ~ ") 1" ~ validLiteral;
             string cases="none";
             foreach_reverse(j,field;fields) if(isPathEdge(field,family)) {
                 auto child=values[j];
@@ -104,7 +104,7 @@ mixin template LeanPaths() {
                     child="readEntry " ~ paren(child) ~ " " ~ paren(index);
                 } else valid="Value.not (nonzeroZ (toInt " ~ paren(index) ~ "))";
                 if(!singleEdge(family)) {
-                    auto tag="toInt (readField (some " ~ step ~ ") 0)";
+                    auto tag="toInt (readField (some " ~ step ~ ") 0" ~ validLiteral ~ ")";
                     auto test=j ? text("eqZ (",tag,") (some ",j,")") : "Value.not (nonzeroZ " ~ paren(tag) ~ ")";
                     valid="Value.and " ~ paren(test) ~ " " ~ paren(valid);
                 }
@@ -124,7 +124,7 @@ mixin template LeanPaths() {
         auto labels=observers(family);
         auto fields=recordFields(node), field=fields[j];
         string child(string index) {
-            auto step=singleEdge(family) ? index : text("fields 2 [some ",j,", ",index,"]");
+            auto step=singleEdge(family) ? index : text("fields 2 [some ",j,", ",index,"] rfl");
             string[] fs;
             foreach(k;0..family.length) fs~="recordSubtree " ~ paren(observer(labels,value,k)) ~ " " ~ paren(step);
             return fs.length==1 ? fs[0] : product(labels,fs);

@@ -146,6 +146,10 @@ private final class SourceWriter {
         return binder;
     }
 
+    // The source carries its domain and indexing proofs at each literal
+    // application. Lean checks them against the original argument.
+    enum validLiteral=" (of_decide_eq_true rfl)";
+
     // Use products up to the last run of equal carriers. The remaining
     // fields form one finite function, just like a fixed vector.
     size_t suffixStart(ITupleTy t) {
@@ -159,9 +163,9 @@ private final class SourceWriter {
         // An empty vector can be discarded, leaving neither an element
         // nor a consumer from which Lean could infer its carrier.
         if(!values.length) if(auto vector=cast(VectorTy)t)
-            return "fields (α := " ~ carrier(vector.next) ~ ") 0 []";
+            return "fields (α := " ~ carrier(vector.next) ~ ") 0 [] rfl";
         auto j=suffixStart(t);
-        auto xs=text("fields ",values.length-j," [",values[j..$].join(", "),"]");
+        auto xs=text("fields ",values.length-j," [",values[j..$].join(", "),"] rfl");
         foreach_reverse(v;values[0..j]) xs="consField " ~ paren(v) ~ " " ~ paren(xs);
         return xs;
     }
@@ -171,7 +175,7 @@ private final class SourceWriter {
             if(k==i) return "Option.map Prod.fst " ~ paren(v);
             v="Option.map Prod.snd " ~ paren(v);
         }
-        return text(indexed ? "readField " : "fieldAt ",paren(v)," ",i-j);
+        return text(indexed ? "readField " : "fieldAt ",paren(v)," ",i-j,validLiteral);
     }
     string part(ITupleTy fields,string value,size_t start,ITupleTy target) {
         string[] items;
@@ -1508,7 +1512,7 @@ private final class SourceWriter {
         if(r.step) result~=" (step := " ~ bound(r.step) ~ ")";
         if(r.leftExclusive) result~=" (leftOpen := true)";
         if(!r.rightExclusive) result~=" (rightOpen := false)";
-        return paren(result);
+        return paren(result ~ " (_nonzero := of_decide_eq_true rfl)");
     }
 
     string rangeIndex(Expression ty) {
@@ -1876,7 +1880,7 @@ private final class SourceWriter {
                     auto location=args.e[0];
                     if(hasParameter(location) && !(cast(Identifier)location && location.type is ℝ())) {
                         auto m=fresh();
-                        auto law=name ~ "At " ~ m ~ " " ~ constant(args.e[1]);
+                        auto law=name ~ "At " ~ m ~ " " ~ constant(args.e[1]) ~ validLiteral;
                         return "assign " ~ paren(realCoordinate(location,env)) ~ " fun " ~ m ~ " =>\n" ~
                             (checked?"draw " ~ paren(law):law);
                     }
@@ -1890,6 +1894,7 @@ private final class SourceWriter {
                         term~="At " ~ v;
                     } else term~=" " ~ constant(a);
                 }
+                term~=validLiteral;
                 return checked?"draw " ~ paren(term):term;
             }
             auto kind=isBuiltInCall(c);
@@ -2375,7 +2380,7 @@ private final class SourceWriter {
             if(checked && isFalse(a.e)) return "check (some false) reject";
             if(!checked) {
                 if(auto lit=cast(LiteralExp)a.e) if(auto k=lit.asIntegerConstant()) if(k.get()==1)
-                    return "verifyTrue (some true) " ~ paren(next(env));
+                    return "verifyTrue (some true) " ~ paren(next(env)) ~ " rfl";
                 throw unsupported(a);
             }
             return read(a.e,env,resultType,(p)=>"check " ~ paren(p) ~ " <|\n" ~ next(env));
@@ -2400,10 +2405,10 @@ private final class SourceWriter {
                 auto m=fresh();
                 return "assign " ~ paren(realCoordinate(location,env)) ~ " fun " ~ m ~ " =>\n" ~
                     "cobserveGauss " ~ m ~ " " ~ constant(args.e[1]) ~
-                    " " ~ realValue(o.val) ~ " <|\n" ~ next(env);
+                    " " ~ realValue(o.val) ~ " (_valid := of_decide_eq_true rfl) <|\n" ~ next(env);
             }
             return "cobserveGauss " ~ realValue(args.e[0]) ~ " " ~ constant(args.e[1]) ~
-                " " ~ realValue(o.val) ~ " <|\n" ~ next(env);
+                " " ~ realValue(o.val) ~ " (_valid := of_decide_eq_true rfl) <|\n" ~ next(env);
         }
         if(auto o=cast(ObserveExp)e) {
             if(isFalse(o.e)) return "observe (some false) reject";
@@ -2488,7 +2493,7 @@ private final class SourceWriter {
                 if(!p) throw unsupported(i.cond);
                 bool taken=isTrue(i.cond);
                 return "literalBranch " ~ paren(p) ~ (taken?" true ":" false ") ~
-                    paren(arm(taken?i.then:i.othw));
+                    paren(arm(taken?i.then:i.othw)) ~ validLiteral;
             }
             auto block=read(i.cond,env,state,(p)=>branch(p,arm(i.then),arm(i.othw)));
             if(!join) return block;
@@ -2979,7 +2984,7 @@ private final class SourceWriter {
             if(computed) {
                 computedRange=true;
                 auto a=fresh(), b=fresh();
-                count="(range " ~ a ~ " " ~ b ~ ") " ~ index;
+                count="(range " ~ a ~ " " ~ b ~ " (_nonzero := of_decide_eq_true rfl)) " ~ index;
                 return "assign " ~ left ~ " fun " ~ a ~ " =>\nassign " ~ right ~ " fun " ~ b ~ " =>\n" ~
                     iteration(f.bdy,env,resultType,next,null,count,f.loopVar,left ~ " " ~ right,null,false,trips);
             }
@@ -3465,7 +3470,7 @@ private final class SourceWriter {
         string field="arg";
         foreach(i,p;fd.params) {
             auto component=!fd.isTuple ? field : i<first ? field ~ ".1" :
-                text(field," ⟨",i-first,", by decide⟩");
+                text(field," ⟨",i-first,", of_decide_eq_true rfl⟩");
             if(i<first) field~=".2";
             auto array=cast(ArrayTy)p.vtype;
             if(array) {
@@ -3488,7 +3493,7 @@ private final class SourceWriter {
         auto first=suffixStart(state.isTupleTy);
         string unpack;
         foreach(i,v;names) {
-            auto field=i<first ? name ~ ".1" : text(name," ⟨",i-first,", by decide⟩");
+            auto field=i<first ? name ~ ".1" : text(name," ⟨",i-first,", of_decide_eq_true rfl⟩");
             unpack~="let " ~ v ~ " := " ~ field ~ "\n";
             if(i<first) name~=".2";
         }
@@ -3505,11 +3510,11 @@ string inspectionFields(FunctionDef fd,string proof) {
     string name="x";
     string[] xs;
     foreach(i,p;fd.params) {
-        auto field=i<first ? name ~ ".1" : text("(",name," ⟨",i-first,", by decide⟩)");
+        auto field=i<first ? name ~ ".1" : text("(",name," ⟨",i-first,", of_decide_eq_true rfl⟩)");
         proof=proof.replace(text("@field",i,"@"),field);
         if(i>=first) xs~="some " ~ field;
         if(i<first) name~=".2";
     }
-    auto eta=text("    have eta : fields ",xs.length," [",xs.join(", "),"] = some ",name," := by psi_pack_fields\n");
+    auto eta=text("    have eta : fields ",xs.length," [",xs.join(", "),"] rfl = some ",name," := by psi_pack_fields\n");
     return proof.replace("@repack@",eta);
 }

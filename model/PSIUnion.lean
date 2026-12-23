@@ -7,9 +7,9 @@ noncomputable section
 abbrev Packed (α : Type) := ℕ × Fields 1 α
 
 def packMember (index : Option ℕ) (value : Option α) : Option (Packed α) :=
-  consField index (fields 1 [value])
+  consField index (fields 1 [value] rfl)
 
-def unpackMember (x : Packed α) : α := x.2 ⟨0, by decide⟩
+def unpackMember (x : Packed α) : α := x.2 ⟨0, of_decide_eq_true rfl⟩
 
 /-- The runtime representation of a row whose length depends on a hidden
     index. Outside its length the lookup is undefined. -/
@@ -17,7 +17,7 @@ abbrev Row (α : Type) := ℕ × Fields 1 (ℕ → Option α)
 
 def rowLength (x : Option (Row α)) : Option ℕ := x.map Prod.fst
 
-def rowEntry (row : Row α) (i : ℕ) : Option α := row.2 ⟨0, by decide⟩ i
+def rowEntry (row : Row α) (i : ℕ) : Option α := row.2 ⟨0, of_decide_eq_true rfl⟩ i
 
 def rowIndex (x : Option (Row α)) (i : Option ℕ) : Checked α :=
   check (Functions.ltN.apply i (rowLength x)) <|
@@ -36,8 +36,8 @@ def rowIndexZ (x : Option (Row α)) (i : Option ℤ) : Checked α :=
     ok (x.bind fun row => index.bind (rowEntry row))
 
 /-- The range guard and the choice of an element both denote a conditional.
-The two encodings below keep the checks by definitional equality, including
-when a numeric branch is masked by zero or a Boolean test short-circuits. -/
+Both encodings keep conversion checks on the chosen branches. Numeric
+branches use zero masks and Boolean branches use short-circuit tests. -/
 class RowChoice (α : Type) where
   select : Option Bool → Option α → Option α → Option α
   select_eq : ∀ p x y, select p x y = Binding.conditionalValue p x y
@@ -51,25 +51,34 @@ private def numericRow [AddZeroClass α] (add : Option α → Option α → Opti
   restrict_eq p x := correct p x none
 where
   correct (p : Option Bool) (x y : Option α) :
-      add (Value.mask p x) (Value.mask (Value.not p) y) = Binding.conditionalValue p x y := by
-    rw [h]
-    rcases p with _ | (_ | _)
-    · rfl
-    · exact Value.add_zero_left _
-    · exact Value.add_zero_right _
+      add (Value.mask p x) (Value.mask (Value.not p) y) = Binding.conditionalValue p x y :=
+    (h _ _).trans (match p with
+      | none => rfl
+      | some false => Value.add_zero_left _
+      | some true => Value.add_zero_right _)
 
-instance : RowChoice ℕ := numericRow addN (by
-  rintro (_|_) (_|_) <;> simp [addN, Function2.apply, Functions.addN, Value.add])
-instance : RowChoice ℤ := numericRow addZ (by
-  rintro (_|_) (_|_) <;> simp [addZ, Function2.apply, Functions.addZ, Value.add])
-instance : RowChoice ℚ := numericRow addQ (by
-  rintro (_|_) (_|_) <;> simp [addQ, Function2.apply, Functions.addQ, Value.add])
+private theorem totalAdd [Add α] (x y : Option α) :
+    Function2.apply ⟨(· + ·), fun _ _ => True⟩ x y = Value.add x y :=
+  match x, y with
+  | none, _ => rfl
+  | some _, none => rfl
+  | some a, some b => Known.apply₂ ⟨(· + ·), fun _ _ => True⟩
+      (rfl : some a = _) (rfl : some b = _) True.intro
+
+instance : RowChoice ℕ := numericRow addN totalAdd
+instance : RowChoice ℤ := numericRow addZ totalAdd
+instance : RowChoice ℚ := numericRow addQ totalAdd
 instance : RowChoice ℝ := numericRow addR (fun _ _ => rfl)
 
 instance : RowChoice Bool where
   select p x y := Value.or (Value.and p x) (Value.and (Value.not p) y)
-  select_eq p x y := by
-    rcases p with _ | (_ | _) <;> rcases x with _ | (_ | _) <;> rfl
+  select_eq p x _ :=
+    match p, x with
+    | none, _ => rfl
+    | some false, _ => rfl
+    | some true, none => rfl
+    | some true, some false => rfl
+    | some true, some true => rfl
   restrict p x := Binding.conditionalValue p x none
   restrict_eq _ _ := rfl
 
@@ -82,7 +91,7 @@ def repeatRow [RowChoice α] (n : Option ℕ) (x : Option α) : Option (Row α) 
   packMember n (some fun i => RowChoice.restrict (Functions.ltN.apply (some i) n) x)
 
 /-- The checked array prelude tests the length before returning a constant
-    lookup. Evaluation of the initializer is shared by all the entries. -/
+    lookup. All entries share the evaluation of the initializer. -/
 def checkedArray [RowChoice α] (length : Option ℕ) (initial : Option α) : Checked (Row α) :=
   let integral := assign (realOfNat length) fun x =>
     sampleChecked (draw (ret (Functions.floorR.apply (some x)))) fun n =>
@@ -147,26 +156,32 @@ def lookupRow (xs : Option (Row α)) (index : Option ℕ) : Option α :=
     each following projection separate so that conversion can check it
     without deciding the bounds test. These operations are pointwise equal
     to the ordinary field, member and row accessors above. -/
-def readField {n : ℕ} (xs : Option (Fields n α)) (i : ℕ) (_h : i < n := by decide) : Option α :=
+def readField {n : ℕ} (xs : Option (Fields n α)) (i : ℕ) (_h : i < n) : Option α :=
   Tensor.getValue xs (some i)
 
 theorem readField_eq {n : ℕ} (xs : Option (Fields n α)) (i : ℕ) (h : i < n) :
-    readField xs i h = fieldAt xs i h := by
-  cases xs <;> simp [readField, Tensor.getValue, fieldAt, h]
+    readField xs i h = fieldAt xs i h :=
+  match xs with
+  | none => rfl
+  | some row => dif_pos (e := fun _ => none) (t := fun p => some (row ⟨i,p⟩)) h
 
 def readMember (x : Option (Packed α)) : Option α :=
-  readField (x.map Prod.snd) 0
+  readField (x.map Prod.snd) 0 (of_decide_eq_true rfl)
 
 theorem readMember_eq (x : Option (Packed α)) :
-    readMember x = x.map unpackMember := by
-  cases x <;> rfl
+    readMember x = x.map unpackMember :=
+  match x with
+  | none => rfl
+  | some _ => rfl
 
 def readEntry (xs : Option (Row α)) (index : Option ℕ) : Option α :=
   (readMember xs).bind fun f => index.bind f
 
 theorem readEntry_eq (xs : Option (Row α)) (index : Option ℕ) :
-    readEntry xs index = lookupRow xs index := by
-  cases xs <;> rfl
+    readEntry xs index = lookupRow xs index :=
+  match xs with
+  | none => rfl
+  | some _ => rfl
 
 /-- Inspect the common prefix from left to right. Each step either decides
     at this entry or uses the comparison of the remaining entries. Reaching
@@ -252,7 +267,7 @@ def collectStride [RowChoice α] (lo hi step : Option ℤ) (index : Option ℤ �
 
 /-- A half-open range carrying a finite lookup uses the same bounded
     iteration as a comprehension. The counter is the current integer
-    index, followed by the loop's ordinary state. -/
+    index and then the loop's ordinary state. -/
 def forRows (lo hi : Option ℤ) (index : ℤ → ι)
     (body : ι → σ → (σ → Program α) → Program α)
     (initial : σ) (exit : σ → Program α) : Program α :=
@@ -290,7 +305,7 @@ private def replaceVector [RowChoice α] {n : ℕ} (xs : Option (Fields n α))
   fields n (List.ofFn fun j : Fin n =>
     let test := if j.val = 0 then Value.not (nonzeroZ (toInt i))
                 else eqZ (toInt i) (some j.val)
-    RowChoice.select test value (Tensor.getValue xs (some j.val))) (by simp)
+    RowChoice.select test value (Tensor.getValue xs (some j.val))) List.length_ofFn
 
 /-- At each subscript, check the address before entering the child. The
     continuation rebuilds the enclosing vector from its original coordinates.
@@ -325,7 +340,7 @@ def writeVectorZ [RowChoice α] {n : ℕ} (xs : Fields n α) (i : Option ℤ)
     (value : Option α) (rest : Fields n α → Checked β) : Checked β :=
   modifyVectorZ xs i (fun _ write => write value) rest
 
-/-- The input file is represented by its exact rational cells. The filename
+/-- The input file contributes its exact rational cells. The filename
     records the source of the data. Reading the filesystem is external to
     the semantics. Preserve each row's own length, including ragged input. -/
 private def csvLookup [RowChoice α] (i : ℕ) (xs : List (Option α)) (start : ℕ) :
@@ -351,7 +366,7 @@ def readCSVMatrix (path : String) (rows : List (List ℚ)) : Option (Row (Row �
   csvRow (rows.map (readCSV path))
 
 /-- Concatenation keeps the first lookup up to the split, then indexes
-    the second one by its offset from the end of the first. -/
+    the second one using its offset from the end of the first. -/
 def concatRows [RowChoice α] (left right : Option (Row α)) : Option (Row α) :=
   let split := rowLength left
   let total := addN split (rowLength right)
