@@ -183,8 +183,23 @@ def check(tmp):
     result, code = export(tmp / "NestedState.lean", nested)
     assert result == "p[s] = δ(2)[s]", result
     assert "forUntilInts" in definition(code, "source").group()
+
+    # The continuation of a simple range can contain nested loops, and
+    # an inner exit can reach another simple range through its parent.
+    nested.write_text(
+        "def main() {\n"
+        "    s := -1;\n"
+        "    for i in 0..1 { s += 2; }\n"
+        "    for i in 0..2 { for j in 0..i { s += 1; } }\n"
+        "    for i in 0..1 { s += 3; }\n"
+        "    return s;\n"
+        "}\n",
+        encoding="utf-8")
+    result, code = export(tmp / "MixedRange.lean", nested)
+    assert result == "p[s] = δ(5)[s]", result
+    assert definition(code, "source").group().count("forStepsInts") == 3
     run(sys.executable, audit, *(tmp / f"{name}.lean"
-        for name in ("Specialized", "NestedRange", "NestedState")))
+        for name in ("Specialized", "NestedRange", "NestedState", "MixedRange")))
 
     # A fresh continuous observation scores the sampled value once.
     # The evidence is not a unit mass and the displayed law is normalized.

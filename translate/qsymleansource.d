@@ -2752,6 +2752,7 @@ private final class SourceWriter {
     // Only updated locals travel around the back edge. Values read from the
     // enclosing scope remain captures, so repeated reads share a single draw.
     LoopBudget loopBudget;
+    bool nestedRanges;
     bool preferRowLoops;
     VectorFill fill;
     bool[Declaration] rowIndices;
@@ -2833,8 +2834,7 @@ private final class SourceWriter {
             foreach(t;types) if(cast(ArrayTy)t) indexed=true;
         // In a fixed range containing another loop, keep the checked
         // integer position through recursive calls and convert it at reads.
-        bool signedSteps=visits && !staged && !indexed && (loopBudget.nested ||
-            containsInScope(block,(e)=>!!cast(ForExp)e || !!cast(WhileExp)e || !!cast(RepeatExp)e));
+        bool signedSteps=visits && !staged && !indexed && (loopBudget.nested || nestedRanges);
         bool counter=indexed || signedSteps;
         auto single=types.length==1 && !staged && !counter;
         auto state=single ? types[0] : tupleTy(types);
@@ -3430,6 +3430,16 @@ private final class SourceWriter {
         auto enclosing=replay;
         replay=Replay.init;
         scope(exit) replay=enclosing;
+        // Consecutive loops share a continuation. Keep a uniform counter
+        // representation for finite ranges in a body with nested loops,
+        // including any simple ranges that precede or follow them.
+        auto priorRanges=nestedRanges;
+        nestedRanges=containsInScope(fd.body_,(Expression e) {
+            auto loop=cast(ForExp)e;
+            return loop && containsInScope(loop.bdy,
+                (x)=>!!cast(ForExp)x || !!cast(WhileExp)x || !!cast(RepeatExp)x);
+        });
+        scope(exit) nestedRanges=priorRanges;
         auto prior=replaysPaths;
         replaysPaths=needsReplay(fd.body_);
         scope(exit) replaysPaths=prior;
