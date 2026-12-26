@@ -1,0 +1,7 @@
+// The midpoint is nonzero only on the supported branch.
+def main(t:ℝ){
+    x := uniform(-3,3);
+    cobserve(x^2,t);
+    return x+2; // expected: guard(t≠0,if 0<t∧t≤9 then 1/2·δ(-sqrt(t)+2)[r]+1/2·δ(sqrt(t)+2)[r] else 0)
+}
+// qsym expectation: guard(t≠0,if 0<t∧t≤9 then 2 else 0)

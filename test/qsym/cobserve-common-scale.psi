@@ -1,0 +1,7 @@
+// Rescaling the two locations preserves their opposite signs.
+def main(t:ℝ){
+    x := uniform(-4,4);
+    cobserve(x^2,t);
+    return 2*x; // expected: guard(t≠0,if 0<t∧t≤16 then 1/2·δ(-2·sqrt(t))[r]+1/2·δ(2·sqrt(t))[r] else 0)
+}
+// qsym expectation: guard(t≠0,0)

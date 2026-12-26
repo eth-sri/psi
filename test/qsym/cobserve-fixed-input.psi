@@ -4,3 +4,5 @@ def main(c:ℝ): ℝ {
     return x; // expected: guard(c≠0,if 0<c∧c≤4 then 1/2·δ(-sqrt(c))[x]+1/2·δ(sqrt(c))[x] else 0)
 }
 // qsym raw-error: guard(c≠0,[c<0∨4<c])
+// qsym expectation: guard(c≠0,0)
+// qsym pmf: guard(c≠0,if 0<c∧c≤4 then 1/2·[x=-sqrt(c)]+1/2·[x=sqrt(c)] else 0)

@@ -1,0 +1,7 @@
+// Both roots map to the same value, so the two masses combine.
+def main(t:ℝ){
+    x := uniform(-4,4);
+    cobserve(x^2,t);
+    return x^2; // expected: guard(t≠0,if 0<t∧t≤16 then δ(t)[r] else 0)
+}
+// qsym expectation: guard(t≠0,if 0<t∧t≤16 then t else 0)
