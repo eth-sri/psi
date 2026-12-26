@@ -1,0 +1,6 @@
+def main(n:ℕ){
+    xs:=[flip(1/2) for _ in 0..n];
+    r:=5;
+    for i in 0..n{ r=4·r+2·xs[i]; }
+    return r; // expected: ∑(k:ℕ). [k<2^n]·(1/2)^n·δ(5·4^n+2·radix(4,n,k))[r]
+}

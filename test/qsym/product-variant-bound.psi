@@ -1,0 +1,2 @@
+def main(n:ℕ) ⇒ [uniform(0,2*n) for i in 0..n]; // expected: ∏(i<n). (([0≤r[i]∧r[i]≤2·n]·(1/(2·n)))·λ[r[i]])
+// qsym expectation: [n for i in 0..n]

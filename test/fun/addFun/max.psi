@@ -7,7 +7,7 @@ def main(){
     x := gauss(0,1);
     y := gauss(0,1);
     r := max(x,y);
-    return r; // expected: (2·(1/2+1/2·erf(r/sqrt(2)))·(sqrt(2·π)⁻¹·exp(-1/2·r^2)))·λ[r]
+    return r; // expected: (sqrt(2·π)⁻¹·exp(-1/2·r^2)·erf(r·sqrt(2)⁻¹)+sqrt(2·π)⁻¹·exp(-1/2·r^2))·λ[r]
 }
 
 // qsym expectation: sqrt(π⁻¹)

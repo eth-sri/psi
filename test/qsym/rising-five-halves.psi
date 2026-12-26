@@ -1,0 +1,1 @@
+def main() ⇒ expectation(NegBinomial(5/2,1/9)); // expected: δ(20)[r]

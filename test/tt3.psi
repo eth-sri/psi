@@ -6,7 +6,7 @@ def main(){
     } else {
         y = -x;
     }
-    return y; // expected: ([0<y]·(sqrt(2·π)⁻¹·exp(-1/2·y^2)))·λ[y]+([0≤y]·(sqrt(2·π)⁻¹·exp(-1/2·y^2)))·λ[y]
+    return y; // expected: ([0≤y]·(sqrt(π)⁻¹·sqrt(2)·exp(-1/2·y^2)))·λ[y]
 }
 
 // qsym expectation: 2·sqrt(2·π)⁻¹

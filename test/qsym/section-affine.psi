@@ -1,5 +1,5 @@
 def main() {
     x := uniform(0,2);
     y := gauss(-1,1);
-    return 3-2*y-3*x; // expected: (-1/12·erf((-r-1)·(1/4)·sqrt(2))+1/12·erf((-r+5)·(1/4)·sqrt(2)))·λ[r]
+    return 3-2*y-3*x; // expected: (-1/12·erf(r·(1/4)·sqrt(2)-5/4·sqrt(2))+1/12·erf(r·(1/4)·sqrt(2)+1/4·sqrt(2)))·λ[r]
 }

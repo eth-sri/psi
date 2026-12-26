@@ -7,6 +7,6 @@ def main(){
     observe((x-3)*(x-2)==6);
     return x; // expected: δ(0)[x]
 }
-// qsym success: Λ(x:ℝ). (1/2·erf(3/2·sqrt(2))-1/2·erf(sqrt(2)))·δ(0)[x]
+// qsym success: Λ(x:ℝ). (1/2·erf(3·sqrt(2)⁻¹)-1/2·erf(sqrt(2)))·δ(0)[x]
 // qsym raw-error: 0
 // qsym expectation: 0

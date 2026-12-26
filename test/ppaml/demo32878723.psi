@@ -10,5 +10,5 @@ def main(){
     /*x := uniform(0,1);
     y := uniform(0,1);
     observe(y==0||x==y);*/
-    return max(x,y); // expected: ([0≤r∧r≤1]·(1/2·erf(r·(1/2)·sqrt(2))+1/2)+[0≤r]·(([r≤1]·r+[1<r])·sqrt(2·π)⁻¹·exp(-1/2·r^2)))·λ[r]
+    return max(x,y); // expected: ([0≤r∧r<1]·(r·sqrt(2·π)⁻¹·exp(-1/2·r^2)+1/2·erf(r·sqrt(2)⁻¹)+1/2)+[1≤r]·(sqrt(2·π)⁻¹·exp(-1/2·r^2)))·λ[r]
 }

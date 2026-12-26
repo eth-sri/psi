@@ -1,0 +1,2 @@
+def main(n:ℕ) ⇒ [flip(1-i/(n div 5)) for i in 0..n div 5]; // expected: ∏(i<divN(n,5)). (i/(divN(n,5))·δ(0)[r[i]]+((divN(n,5))-i)/(divN(n,5))·δ(1)[r[i]])
+// qsym expectation: [((divN(n,5))-i)/(divN(n,5)) for i in 0..divN(n,5)]

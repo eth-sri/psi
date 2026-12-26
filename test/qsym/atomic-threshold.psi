@@ -1,0 +1,8 @@
+// A single outcome expression contains both the collapsed atom and
+// the unmodified half of the continuous law.
+def main(){
+    z := gauss(0,1);
+    if z < 0 { z = 0; }
+    return z; // expected: ([0≤z]·(sqrt(2·π)⁻¹·exp(-1/2·z^2)))·λ[z]+(1/2)·δ(0)[z]
+}
+// qsym success: Λ(x:ℝ). ([0≤x]·(sqrt(2·π)⁻¹·exp(-1/2·x^2)))·λ[x]+(1/2)·δ(0)[x]

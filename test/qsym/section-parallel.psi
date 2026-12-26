@@ -2,5 +2,5 @@ def main() {
     x := uniform(-1,1);
     y := gauss(0,2);
     if x+y<=0 { return x+y; }
-    return -x-y; // expected: (1/4·erf(-r·(1/2)+1/2)-1/4·erf(-r·(1/2)+[r<0]·-1+1/2))·λ[r]+(-1/4·erf(-r·(1/2)-1/2)+1/4·erf(-r·(1/2)+[r≤0]-1/2))·λ[r]
+    return -x-y; // expected: ([r≤0]·(1/2·erf(-r·(1/2)+1/2)+1/2·erf(r·(1/2)+1/2)))·λ[r]
 }

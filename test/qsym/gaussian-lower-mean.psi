@@ -3,5 +3,5 @@
 def main() {
     x := gauss(0,2);
     y := gauss(0,3);
-    return Expectation(if x < y { x } else { y }); // expected: δ(-1/2·sqrt(10·π⁻¹))[r]
+    return Expectation(if x < y { x } else { y }); // expected: δ(-5·sqrt(10·π)⁻¹)[r]
 }

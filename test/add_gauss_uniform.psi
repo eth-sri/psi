@@ -3,7 +3,7 @@ def main(){
     x := gauss(0,1);
     y := uniform(0,1);
     z := x+y;
-    return z; // expected: (1/2·erf(z·(1/2)·sqrt(2))-1/2·erf((z-1)·(1/2)·sqrt(2)))·λ[z]
+    return z; // expected: (1/2·erf(-z·sqrt(2)⁻¹+sqrt(2)⁻¹)+1/2·erf(z·sqrt(2)⁻¹))·λ[z]
    // TODO: the analysis should be able to evaluate the normalization factor!
 }
 

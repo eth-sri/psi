@@ -1,7 +1,7 @@
 import import1,import2;
 
 def main(){
-	return foo()*bar(); // expected: ([0≤r∧r≤2]·(-r+2·log(2)-2·log(max(r,1))+2·max(r,1)-2))·λ[r]
+	return foo()*bar(); // expected: ([0≤r∧r<1]·(-r+2·log(2))+[1≤r∧r≤2]·(r+2·log(2)-2·log(r)-2))·λ[r]
 }
 
 // qsym expectation: 1/2

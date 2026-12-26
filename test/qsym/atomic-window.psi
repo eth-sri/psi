@@ -1,0 +1,8 @@
+// The continuous return can reach the observed roots only on a null set.
+def main(){
+    x := gauss(0,1);
+    if ((x-2)*(x-1) <= 0){ x = 4; }
+    observe((x-2)*(x-1) == 6);
+    return x; // expected: δ(4)[x]
+}
+// qsym success: Λ(x:ℝ). (-1/2·erf(sqrt(2)⁻¹)+1/2·erf(sqrt(2)))·δ(4)[x]

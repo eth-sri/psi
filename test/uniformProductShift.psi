@@ -2,7 +2,7 @@ def main(){
     x := uniform(0,1);
     y := uniform(0,1);
     k := uniform(0,1);
-    return k-x*y; // expected: ([r<0]·([-1<r]·(-r·log(-r)+r)+[r≤-1]·-1)+[r<1]·([0<r]·((r-1)·log(-r+1)-r+1)+[r≤0]))·λ[r]
+    return k-x*y; // expected: ([-1≤r∧r<0]·(-r·log(-r)+r+1)+[0≤r∧r<1]·(r·log(-r+1)-r-log(-r+1)+1))·λ[r]
 }
 
 // qsym expectation: 1/4

@@ -1,0 +1,6 @@
+def main(n:ℕ){
+    xs:=[flip(2/5) for _ in 0..n];
+    r:=5;
+    for i in 0..n{ r=3·r+2·xs[i]; }
+    return r; // expected: ∑(k:ℕ). [k<2^n]·(2/5)^popcount(k)·(3/5)^(n-popcount(k))·δ(5·3^n+2·radix(3,n,k))[r]
+}

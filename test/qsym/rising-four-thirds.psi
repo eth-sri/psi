@@ -1,0 +1,1 @@
+def main() ⇒ expectation(NegBinomial(4/3,1/8)); // expected: δ(28/3)[r]

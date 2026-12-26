@@ -2,7 +2,7 @@ def main() {
     x := gauss(0,1);
     y := x;
     if (x < -2 || x > 2) { y = 0; } 
-    return y; // expected: (1/2-1/2·erf(2/sqrt(2)))·δ(0)[y]+(-1/2·erf(2/sqrt(2))+1/2)·δ(0)[y]+([-2≤y≤2]·(sqrt(2·π)⁻¹·exp(-1/2·y^2)))·λ[y]
+    return y; // expected: ([-2≤y∧y≤2]·(sqrt(2·π)⁻¹·exp(-1/2·y^2)))·λ[y]+(-erf(sqrt(2))+1)·δ(0)[y]
 }
 
 // qsym expectation: 0

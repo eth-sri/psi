@@ -7,5 +7,5 @@ def main(){
     x := gauss(0,1);
     y := gauss(0,1);
     r := Expectation(max(x,y));
-    return r; // expected: δ(sqrt(π⁻¹))[r]
+    return r; // expected: δ(sqrt(π)⁻¹)[r]
 }

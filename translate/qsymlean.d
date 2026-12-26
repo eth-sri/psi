@@ -191,14 +191,15 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.slices) model~="\n" ~ import("model/PSISlice.lean");
     if(input.literals) model~="\n" ~ import("model/PSILiteral.lean");
     if(input.recursive) model~="\n" ~ import("model/PSIRecursion.lean");
-    if(input.countedLoop || input.ranges || input.rowSplits) model~="\n" ~ import("model/PSIRepeat.lean");
+    if(input.countedLoop || input.ranges) model~="\n" ~ import("model/PSIRepeat.lean");
     if(input.retry) model~="\n" ~ import("model/PSIRetry.lean");
     if(input.rankProofs.length) model~="\n" ~ import("model/PSIRanked.lean");
     if(input.bitwise) model~="\n" ~ import("model/PSIBits.lean");
     if(input.ranges || input.rowSplits || input.fixedComprehensions) model~="\n" ~ import("model/PSIIterator.lean");
-    if(input.ranges || input.rowSplits) model~="\n" ~ import("model/PSIRange.lean");
+    if(input.ranges) model~="\n" ~ import("model/PSIRange.lean");
     if(input.ranges && input.computedRange) model~="\n" ~ import("model/PSIComputedRange.lean");
-    if(input.rowSplits) model~="\n" ~ import("model/PSIRowSplit.lean");
+    if(input.rowSplits) model~="\n" ~ import("model/PSIRowSegment.lean");
+    if(input.rowSplits && input.ranges) model~="\n" ~ import("model/PSIRowSplit.lean");
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
     if(input.rankProofs.length) source.translationProof="by\n  first\n  | rfl\n" ~ input.rankProofs.join("\n");
     else if(input.queryVisits) {
@@ -290,13 +291,10 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
                 prove.replace("\n","\n  ");
         }
     } else if(fd.params.length && !presentation && input.recursive && !input.rankProofs.length) {
-        // Opening a lambda application is definitional. For explicit
-        // observations let the kernel check the conversion directly.
-        if(report.meanFromLaw && report.terms !is null && report.terms.program) source.translationProof="rfl";
-        else {
-            source.model~="\n" ~ import("model/PSIApplication.lean");
-            source.translationProof="by\n  try rewrite (config := { transparency := .default }) [PSI.openArgument]\n  rfl";
-        }
+        // This branch has no separate rank or row conversion. The
+        // outer application of a lambda evaluates by definition, with
+        // the same environment and argument for any reported result.
+        source.translationProof="rfl";
     } else if(input.checkedLets && !input.rankProofs.length) {
         // Nested checked lets repeat the continuation at each success
         // marker. Expose the source binds before kernel conversion, while

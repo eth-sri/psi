@@ -1311,8 +1311,17 @@ private final class SourceWriter {
             carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n";
         string apply(size_t i) {
             if(i<prefix.length)
-                return argument(prefix[i].arg,types[i],env,answer,(v)=>
-                    "assign " ~ paren(v) ~ " fun " ~ args[i] ~ " =>\n" ~ apply(i+1));
+                return argument(prefix[i].arg,types[i],env,answer,(v) {
+                    import std.algorithm : startsWith;
+                    // A successful argument already inside its evaluation
+                    // continuation needs no second Option.bind. Give Lean a
+                    // shared let before it compares the two recursive bodies.
+                    // Partial arguments must still short-circuit on failure.
+                    if(v.startsWith("some "))
+                        return "let " ~ args[i] ~ " : " ~ carrier(types[i]) ~ " := " ~
+                            v["some ".length..$] ~ "\n" ~ apply(i+1);
+                    return "assign " ~ paren(v) ~ " fun " ~ args[i] ~ " =>\n" ~ apply(i+1);
+                });
             if(binding) {
                 localRows[binding]=state;
                 scope(exit) localRows.remove(binding);

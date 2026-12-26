@@ -4,7 +4,7 @@ def main(){
     cobserve(gauss(x,1),5);
     z := -x + gauss(0,2);
     cobserve(z,-1);
-    return x; // expected: (sqrt(33·π)⁻¹·(11/2)·exp(-11/12·(x-35/11)^2))·λ[x]
+    return x; // expected: (sqrt(12/11·π)⁻¹·exp(-11/12·(x-35/11)^2))·λ[x]
 }
 
 // qsym expectation: 35/11

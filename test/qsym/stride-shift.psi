@@ -1,0 +1,6 @@
+def main(n:ℕ) {
+    xs:=[flip(1/2) for _ in 0..n];
+    r:=7;
+    for x in xs{ r+=3·x; }
+    return r; // expected: ∑(k:ℕ). choose(n,k)·(1/2)^n·δ(7+3·k)[r]
+}
