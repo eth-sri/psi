@@ -189,6 +189,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.locations) model~="\n" ~ import("model/PSILocation.lean");
     if(input.tupleRows) model~="\n" ~ import("model/PSITupleRow.lean");
     if(input.slices) model~="\n" ~ import("model/PSISlice.lean");
+    if(input.literalSlice) model~="\n" ~ import("model/PSILiteralSlice.lean");
     if(input.literals) model~="\n" ~ import("model/PSILiteral.lean");
     if(input.recursive) model~="\n" ~ import("model/PSIRecursion.lean");
     if(input.repeatConversion) model~="\n" ~ import("model/PSIStaticRepeat.lean");

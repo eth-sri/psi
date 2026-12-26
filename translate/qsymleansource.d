@@ -20,6 +20,7 @@ struct Source {
     string[] stateHelpers;
     bool locations, retry, recordPaths, recordHeights, computedRange, uniformGuards, queryVisits;
     string repeatConversion;
+    bool literalSlice;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
@@ -92,7 +93,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
         repeatConversion="Eq.trans (congrArg (fun visit : PSI.Visits => " ~
             run.replace("source","(withVisits (@visit))") ~ ") " ~ proof ~ ") rfl";
     }
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -114,7 +115,7 @@ private final class SourceWriter {
     bool computedRange, uniformGuards, queryVisits;
     bool checked, continuous, recursive, retry, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
-    bool slices;
+    bool slices, literalSlice;
     string[] helpers;
     string[] rankProofs;
     bool[FunctionDef] callbacks;
@@ -1786,8 +1787,12 @@ private final class SourceWriter {
             if(checked && rowElement(s.type)) return sliceProgram(s,s.type,env,resultType);
             if(checked && rowElement(s.e.type)) if(auto fixed=shape(s.type).isTupleTy) {
                 slices=unions=true;
+                // sliceKernel folds first+j only for an integer constant.
+                // Use the same projection, with the signed bounds intact.
+                auto start=s.l.asIntegerConstant(true);
+                if(start) literalSlice=true;
                 return read(s.e,env,resultType,(xs)=>read(s.l,env,resultType,(lo)=>read(s.r,env,resultType,(hi)=>
-                    text("checkedFieldsSlice ",fixed.length," ",paren(xs)," ",
+                    text(start ? "checkedLiteralSlice " : "checkedFieldsSlice ",fixed.length," ",paren(xs)," ",
                         paren(widenValue(lo,s.l.type,ℤt()))," ",paren(widenValue(hi,s.r.type,ℤt()))))));
             }
         }
