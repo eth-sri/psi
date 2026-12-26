@@ -1,0 +1,12 @@
+// A noisy measurement of the difference couples two independent priors.
+// Interchanging the two comparisons preserves reflection about (3,3).
+def main(){
+    x := gauss(3,1);
+    y := gauss(3,1);
+    cobserve(gauss(x-y,1),0);
+    observe(gauss(x,1)>y);
+    observe(gauss(y,1)>x);
+    return (x,y);
+}
+
+// qsym expectation: (3,3)
