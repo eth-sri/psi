@@ -1,6 +1,6 @@
-//skipped
+// Each beta(2,2) draw has mean 1/2.
 
-def main() { // ~1 minute
+def main() {
 
     x := beta(2.0,2.0);	
     y := x;
@@ -18,3 +18,5 @@ def main() { // ~1 minute
     return 0.001*y;
 
 }
+
+// qsym expectation: 1/500
