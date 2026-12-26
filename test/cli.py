@@ -157,7 +157,7 @@ def check():
     assert run("--nonormalize", "test/constantAfterObservation.psi") == (
         "p[r] = 1/2·δ(log(2))[r]\nPr[error] = 1/4")
     assert run("--raw", "--nonormalize", "test/cobserveSum.psi") == (
-        "([0≤x∧x≤1/2])·λ[x]·δ(-x+1/2)[y]")
+        "[0≤x∧x≤1/2]·λ[x]·δ(-x+1/2)[y]")
     # T rejects half the draws in the last tenth of each mixture.
     assert run("--raw", "--nonormalize", "test/sve/tracking_query0.psi") == (
         "([0≤d∧d≤10]·(361/4000))·λ[d]")
