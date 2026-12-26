@@ -191,7 +191,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.slices) model~="\n" ~ import("model/PSISlice.lean");
     if(input.literals) model~="\n" ~ import("model/PSILiteral.lean");
     if(input.recursive) model~="\n" ~ import("model/PSIRecursion.lean");
-    if(input.countedLoop || input.ranges) model~="\n" ~ import("model/PSIRepeat.lean");
+    if(input.repeatConversion) model~="\n" ~ import("model/PSIStaticRepeat.lean");
+    else if(input.countedLoop || input.ranges) model~="\n" ~ import("model/PSIRepeat.lean");
     if(input.retry) model~="\n" ~ import("model/PSIRetry.lean");
     if(input.rankProofs.length) model~="\n" ~ import("model/PSIRanked.lean");
     if(input.bitwise) model~="\n" ~ import("model/PSIBits.lean");
@@ -211,7 +212,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     bool rowKernel = input.recursive && (report.composition !is null && report.composition.cells.length ||
         report.rowLength == "0" && !report.leanMean.length);
     if(rowKernel) source.model~="\n" ~ import("model/PSIApplication.lean") ~ "\n" ~ import("model/PSIRowApplication.lean");
-    if(input.countedLoop || input.ranges || input.wideInteger || input.signedPower || input.promotedProjection || input.promotedState || rowKernel) {
+    if(input.repeatConversion) source.translationProof=input.repeatConversion;
+    else if(input.countedLoop || input.ranges || input.wideInteger || input.signedPower || input.promotedProjection || input.promotedState || rowKernel) {
         // Expose the original typed syntax to the translation proof. The change
         // below checks its identity with the certificate's input DAG.
         import qsym.readable : readableLean;

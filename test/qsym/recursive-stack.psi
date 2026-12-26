@@ -1,0 +1,10 @@
+dat Stack {
+    rest: Stack;
+    size: ℕ;
+    def Stack(n:ℕ, t:Stack){this.size=n; this.rest=t;}
+}
+def main(end:Stack){
+    x:=end;
+    for i in [0..4){ x=Stack(i,x); }
+    return x; // expected: δ({.rest ↦ {.rest ↦ {.rest ↦ {.rest ↦ end,.size ↦ 0},.size ↦ 1},.size ↦ 2},.size ↦ 3})[x]
+}

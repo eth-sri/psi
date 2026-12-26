@@ -108,7 +108,7 @@ mixin template QRecursiveRecords(){
     // remainder as an input parameter, never as an invented terminator.
     // These finite observations alone would not justify equality on
     // arbitrary paths. Rebuild the observer with packNode and require
-    // identical normal forms, including the guards for invalid paths.
+    // agreement on the entire term, including invalid-path guards.
     string displayRecord(FunctionDef fd,Arena arena,FunctionSyntax syntax,FunctionResult law,
                          BoundTerm point,scope string delegate(BoundTerm) display) {
         import std.array : join;
@@ -134,6 +134,64 @@ mixin template QRecursiveRecords(){
             auto r=b.normalize(value,4096,true);
             enforce(!r.exhausted,"record display reduction budget exceeded");
             return r.output;
+        }
+        // A checked constructor and one read back through closedTerm
+        // can normalize zero tests on opposite sides of the ℕ → ℤ cast.
+        // Composing observers also changes the grouping of Value.and.
+        // Match modulo these two equalities only. A failing conjunct
+        // makes order significant, so never commute tests.
+        bool agrees(BoundTerm x,BoundTerm y) {
+            import qsym.ir : Op, Builtin;
+            bool isOp(uint id,Builtin op) {
+                auto n=b.node(b.at(id));
+                return n.op==BoundOp.primitive && arena.view(arena.at(n.data)).op==Op.builtin
+                    && arena.view(arena.at(n.data)).value==op;
+            }
+            uint naturalTest(uint id) {
+                if(isOp(id,Builtin.nonzeroN)) return b.node(b.at(id)).a;
+                if(isOp(id,Builtin.nonzeroZ)) {
+                    auto a=b.node(b.at(id)).a;
+                    if(isOp(a,Builtin.castNZ)) return b.node(b.at(a)).a;
+                }
+                return uint.max;
+            }
+            bool conjunction(uint id) {
+                auto n=b.node(b.at(id));
+                return n.op==BoundOp.primitive && arena.view(arena.at(n.data)).op==Op.and_;
+            }
+            // Bound the work even for a shared DAG with many identical
+            // branches. On exhaustion the original path display survives.
+            uint budget=16384;
+            void factors(uint id,ref uint[] all) {
+                enforce(budget,"record guard comparison budget exceeded");
+                --budget;
+                if(!conjunction(id)) { all~=id; return; }
+                auto n=b.node(b.at(id));
+                factors(n.a,all);
+                factors(n.b,all);
+            }
+            bool same(uint i,uint j) {
+                if(i==j) return true;
+                if(i==uint.max || j==uint.max) return false;
+                enforce(budget,"record comparison budget exceeded");
+                --budget;
+                auto l=b.node(b.at(i)), r=b.node(b.at(j));
+                if(l.op!=r.op || l.context!=r.context || l.type!=r.type) return false;
+                if(l.data!=r.data) {
+                    auto a=naturalTest(i),d=naturalTest(j);
+                    return a!=uint.max && d!=uint.max && same(a,d);
+                }
+                if(conjunction(i)) {
+                    uint[] left,right;
+                    factors(i,left);
+                    factors(j,right);
+                    if(left.length!=right.length) return false;
+                    foreach(k,v;left) if(!same(v,right[k])) return false;
+                    return true;
+                }
+                return same(l.a,r.a) && same(l.b,r.b) && same(l.c,r.c);
+            }
+            return same(x.id,y.id);
         }
         // Keep fields in declaration order. Only labels occupy slots in
         // the observation, regardless of where the child was declared.
@@ -164,7 +222,7 @@ mixin template QRecursiveRecords(){
                 // is supplied. Straight-line code also admits inside-out
                 // reduction. Partial guards may associate differently.
                 auto wanted=normal(point);
-                bool matches=normal(b.apply(prefix,tail))==wanted;
+                bool matches=agrees(normal(b.apply(prefix,tail)),wanted);
                 auto raw=encode;
                 foreach(f;fields) raw=b.at(b.node(raw).a);
                 foreach_reverse(row;spine) {
@@ -180,7 +238,7 @@ mixin template QRecursiveRecords(){
                         tail=normal(b.substitute(raw,b.empty(),row));
                     }
                 }
-                return matches || tail==wanted ? value : null;
+                return matches || agrees(tail,wanted) ? value : null;
             }
             if(depth==maxNodes || node.op==BoundOp.bottom) return null;
             auto values=new BoundTerm[fields.length];

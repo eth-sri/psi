@@ -19,6 +19,7 @@ struct Source {
     bool continuous, recursive, countedLoop, unions, ranges, wideInteger, literals, slices, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
     bool locations, retry, recordPaths, recordHeights, computedRange, uniformGuards, queryVisits;
+    string repeatConversion;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
@@ -75,14 +76,32 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
             run="(some (fun (" ~ name ~ " : ℝ) => " ~ run ~ "))";
     } else if (p.helpers.length)
         helpers="noncomputable def " ~ p.helpers.join("noncomputable def ");
-    auto code = helpers ~ "noncomputable def source" ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits);
+    string repeatConversion;
+    // Keep the source program expressed with the ordinary repeatLoop.
+    // Expose the implementation as a parameter only when every visit
+    // has the same explicit state layout and a fixed unrolling depth.
+    bool packed=p.countedLoop && !p.ranges && !p.wideInteger && !p.signedPower &&
+        !p.promotedProjection && !p.promotedState && !p.queryVisits &&
+        !p.rankProofs.length && !helpers.length &&
+        (p.repeatLayout==RepeatLayout.pair || p.repeatLayout==RepeatLayout.single);
+    auto name=packed ? "withVisits (repeatLoop : PSI.Visits)" : "source";
+    auto code = helpers ~ "noncomputable def " ~ name ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
+    if(packed) {
+        code~="\nnoncomputable def source := withVisits (@PSI.repeatLoop)\n";
+        auto proof=p.repeatLayout==RepeatLayout.single ? "PSI.repeatPackedOne_eq" : "PSI.repeatPacked_eq";
+        repeatConversion="Eq.trans (congrArg (fun visit : PSI.Visits => " ~
+            run.replace("source","(withVisits (@visit))") ~ ") " ~ proof ~ ") rfl";
+    }
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
 private string paren(string s) { return "(" ~ s ~ ")"; }
 
+private enum RepeatLayout { absent, single, pair, other }
+
 private final class SourceWriter {
+    RepeatLayout repeatLayout;
     import qsymleanunion : LeanUnions;
     mixin LeanUnions!();
     import qsymleanobserve : LeanObservations;
@@ -2827,6 +2846,7 @@ private final class SourceWriter {
         bool nested=(runtimeCount || loopBudget.nested && count) && !index;
         string remaining, resume;
         if(nested) {
+            repeatLayout=RepeatLayout.other;
             remaining=fresh();
             resume=fresh();
             names=remaining~names;
@@ -2841,9 +2861,17 @@ private final class SourceWriter {
         // recursive range even when both endpoints are literals.
         if(index && rowRange && cast(VectorTy)resultType)
             foreach(t;types) if(cast(ArrayTy)t) indexed=true;
-        // In a fixed range containing another loop, keep the checked
-        // integer position through recursive calls and convert it at reads.
-        bool signedSteps=visits && !staged && !indexed && (loopBudget.nested || nestedRanges);
+        // Keep the checked position through nested loops and through
+        // constructors carried as path observers. In both cases a read
+        // of the counter can occur beneath a binder, after the step.
+        bool signedSteps=visits && !staged && !indexed;
+        if(signedSteps && !loopBudget.nested && !nestedRanges) {
+            signedSteps=false;
+            foreach(t;types) if(auto node=recordOf(t)) if(pathFamily(node).length) {
+                signedSteps=true;
+                break;
+            }
+        }
         bool counter=indexed || signedSteps;
         auto single=types.length==1 && !staged && !counter;
         auto state=single ? types[0] : tupleTy(types);
@@ -2933,7 +2961,16 @@ private final class SourceWriter {
                 (homogeneous?"forUntilInts ":"forUntil ") ~ rowRange:"forRange " ~ count;
             if(staged || counter) op~=" " ~ projectIndex;
             head=op ~ " (fun " ~ before[index] ~ " " ~ param;
-        } else head="repeatLoop " ~ count ~ " (fun " ~ param;
+        } else {
+            // A natural counter joins an all-natural tuple. Otherwise
+            // the original state is its right-hand field.
+            bool homogeneous = true;
+            foreach(t;types) if(t !is ℕt()) homogeneous=false;
+            auto layout=homogeneous ? RepeatLayout.other : single ? RepeatLayout.single : RepeatLayout.pair;
+            if(repeatLayout==RepeatLayout.absent) repeatLayout=layout;
+            else if(repeatLayout!=layout) repeatLayout=RepeatLayout.other;
+            head="repeatLoop " ~ count ~ " (fun " ~ param;
+        }
         // Finite nested steps can pack the initial counter and the
         // partial locals together, including any numeric promotions.
         auto init=paren(pack(initial));

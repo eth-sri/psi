@@ -1,0 +1,11 @@
+dat Pair {
+    left: ℝ;
+    right: ℝ;
+    tail: Pair;
+    def Pair(r: ℝ, t: Pair, l: ℝ){ this.tail=t;this.right=r;this.left=l; }
+}
+def main(end: Pair,a:ℝ){
+    x:=end;
+    for i in [1..3){ x=Pair(i,x,a+i); }
+    return x; // expected: δ({.left ↦ a+2,.right ↦ 2,.tail ↦ {.left ↦ a+1,.right ↦ 1,.tail ↦ end}})[x]
+}

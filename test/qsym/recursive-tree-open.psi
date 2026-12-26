@@ -1,0 +1,8 @@
+dat Node{
+    parent: Node;
+    def Node(t:Node){this.parent=t;}
+}
+def main(root:Node){
+    x:=Node(Node(root));
+    return x; // expected: δ({.parent ↦ {.parent ↦ root}})[x]
+}
