@@ -2,5 +2,5 @@
 def main(){
     x := uniform(0,1);
     y := uniform(0,1);
-    return x-x < 0 || y < 1/4; // expected: 3/4·δ(0)[r]+1/4·δ(1)[r]
+    return x-x < 0 || y < 1/4; // expected: 1/4·δ(1)[r]+3/4·δ(0)[r]
 }

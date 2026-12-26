@@ -6,5 +6,5 @@ def main(){
     for i in [0..4){
         if x[i] >= 2 && x[i] <= 2 { count += 1; }
     }
-    return count; // expected: 16/81·δ(0)[count]+32/81·δ(1)[count]+8/27·δ(2)[count]+8/81·δ(3)[count]+1/81·δ(4)[count]
+    return count; // expected: 8/27·δ(2)[count]+1/81·δ(4)[count]+16/81·δ(0)[count]+32/81·δ(1)[count]+8/81·δ(3)[count]
 }

@@ -11,5 +11,5 @@ def main() {
 		}
 		people[i] = bday;
 	}
-	return false; // expected: 19/49·δ(1)[r]+30/49·δ(0)[r]
+	return false; // expected: 30/49·δ(0)[r]+19/49·δ(1)[r]
 }

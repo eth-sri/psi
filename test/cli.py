@@ -122,10 +122,10 @@ def check():
     assert run("--raw", "--expectation", "test/coin_bias_small_nice.psi") == "4/7"
     assert run("--raw", "--expectation", "test/posteriorOdds.psi") == "3/7"
     assert run("--pmf", "--raw", "--nonormalize", "test/betaForecast.psi") == (
-        "1/5·[first=1]·[next₁=0]·[next₂=0]+1/5·[first=1]·[next₁=1]·[next₂=1]")
+        "1/5·[first=1]·[next₁=1]·[next₂=1]+1/5·[first=1]·[next₁=0]·[next₂=0]")
     assert run("--raw-error", "test/conflictingEvidence.psi") == "1"
     assert run("--raw", "--nonormalize", "test/coin_bias_small.psi") == (
-        "([0≤p∧p≤1]·((-p+1)·p^4))·λ[p]")
+        "([0≤p∧p≤1]·(-p+1)·p^4)·λ[p]")
     assert run("--pmf", mean) == "p[r] = [r=1]"
     assert run("--pmf", marginal) == "p[r] = [r=1/4·δ(0)+1/2·δ(1)+1/4·δ(2)]"
     assert run("--pmf", "--raw", "test/tupleRet.psi") == "[c₁=1]·[c₂=2]"

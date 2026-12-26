@@ -38,7 +38,7 @@ def main(){
     observe(x17==1);
     x18 := flip(p);
     observe(x18==1);
-    return p; // expected: 604656·([0≤p∧p≤1]·((-p+1)^7·p^11))·λ[p]
+    return p; // expected: ([0≤p∧p≤1]·604656·(-p+1)^7·p^11)·λ[p]
 }
 
 // qsym expectation: 3/5

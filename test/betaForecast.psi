@@ -5,5 +5,5 @@ def main(){
     observe(first);
     observe(first);
     next := flip(p);
-    return (first,next,next); // expected: 1/2·δ(1)[first]·δ(0)[next₁]·δ(0)[next₂]+1/2·δ(1)[first]·δ(1)[next₁]·δ(1)[next₂]
+    return (first,next,next); // expected: 1/2·δ(1)[first]·δ(1)[next₁]·δ(1)[next₂]+1/2·δ(1)[first]·δ(0)[next₁]·δ(0)[next₂]
 }
