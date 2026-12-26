@@ -1,0 +1,4 @@
+def f(n:ℕ,p:ℝ) ⇒ if n<3 then 4 else f((n+2) div 3,p)+flip(p);
+def main(n:ℕ,p:ℝ) ⇒ f(n,p); // expected: [n<3∨(0≤p∧p≤1)]·∑(k:ℕ). [k≤[3≤n]·(logN(3,divN(2·n sub 2,4))+1)]·choose([3≤n]·(logN(3,divN(2·n sub 2,4))+1),k)·p^k·(1-p)^([3≤n]·(logN(3,divN(2·n sub 2,4))+1)-k)·δ(4+k)[r]
+// qsym raw-error: [3≤n∧(p<0∨1<p)]
+// qsym expectation: if n<3∨(0≤p∧p≤1) then 4+p·([3≤n]·(logN(3,divN(2·n sub 2,4))+1)) else ⊥

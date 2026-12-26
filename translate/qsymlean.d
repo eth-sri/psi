@@ -290,10 +290,13 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
                 prove.replace("\n","\n  ");
         }
     } else if(fd.params.length && !presentation && input.recursive && !input.rankProofs.length) {
-        // Expose the outer application before comparing fixed point bodies.
-        // A projection can leave a different head constructor.
-        source.model~="\n" ~ import("model/PSIApplication.lean");
-        source.translationProof="by\n  try rewrite (config := { transparency := .default }) [PSI.openArgument]\n  rfl";
+        // Opening a lambda application is definitional. For explicit
+        // observations let the kernel check the conversion directly.
+        if(report.meanFromLaw && report.terms !is null && report.terms.program) source.translationProof="rfl";
+        else {
+            source.model~="\n" ~ import("model/PSIApplication.lean");
+            source.translationProof="by\n  try rewrite (config := { transparency := .default }) [PSI.openArgument]\n  rfl";
+        }
     } else if(input.checkedLets && !input.rankProofs.length) {
         // Nested checked lets repeat the continuation at each success
         // marker. Expose the source binds before kernel conversion, while
