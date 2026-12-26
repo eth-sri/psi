@@ -1,0 +1,2 @@
+def main(n:ℕ) ⇒ [exponential(1/2) for i in 0..n]; // expected: ∏(i<n). ([0≤r[i]]·1/2·exp(-1/2·r[i])·λ[r[i]])
+// qsym expectation: [2 for i in 0..n]

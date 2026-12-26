@@ -1,0 +1,4 @@
+// The denominator can vanish at length zero, where the body is never called.
+def main(m:ℕ) ⇒ [flip((3*i+1)/(4*m)) for i in 0..m];
+// expected: ∏(i<m). ((1-(3·i+1)/(4·m))·δ(0)[r[i]]+(3·i+1)/(4·m)·δ(1)[r[i]])
+// qsym expectation: [(3·i+1)/(4·m) for i in 0..m]

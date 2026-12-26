@@ -1,1 +1,2 @@
 def main(n:ℕ) ⇒ [laplace(0,1) for i in 0..n]; // expected: ∏(i<n). (1/2·exp(-abs(r[i]))·λ[r[i]])
+// qsym expectation: [0 for i in 0..n]

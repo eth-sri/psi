@@ -1,0 +1,4 @@
+// Both endpoints move, with different slopes.
+def main(m:ℕ) ⇒ [uniform(2*i,3*i+2) for i in 0..m];
+// expected: ∏(i<m). (([2·i≤r[i]∧r[i]≤3·i+2]·(1/(i+2)))·λ[r[i]])
+// qsym expectation: [(5/2)·i+1 for i in 0..m]
