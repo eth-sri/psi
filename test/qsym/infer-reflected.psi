@@ -1,1 +1,1 @@
-def main() ⇒ infer(()⇒2-3·uniform(-1,4)); // expected: δ(Λ(x:ℝ). ([-10≤x∧x≤5]·(1/15))·λ[x])[r]
+def main() ⇒ infer(()⇒2-3·uniform(-1,4)); // expected: δ(Λ(x:ℝ). 1/15·[-10≤x∧x≤5]·λ[x])[r]

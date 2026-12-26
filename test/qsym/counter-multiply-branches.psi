@@ -1,0 +1,10 @@
+def main() {
+    a := uniform(0,1);
+    hits := 2;
+    if a <= 1/3 { hits *= 3; }
+    b := uniform(0,1);
+    if b <= 1/3 { hits *= 3; }
+    observe(hits == 6);
+    return a+b; // expected: ([1/3≤r∧r<2/3]·(r·(9/2)-3/2)+[2/3≤r∧r<1]·(3/2)+[1≤r∧r≤4/3]·(-r·(9/2)+6))·λ[r]
+}
+// qsym success: Λ(r:ℝ). ([1/3≤r∧r<2/3]·(2·r-2/3)+[2/3≤r∧r<1]·(2/3)+[1≤r∧r≤4/3]·(-2·r+8/3))·λ[r]

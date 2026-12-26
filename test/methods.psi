@@ -12,5 +12,5 @@ def main(){
     k := uniform(0,1);
     r := sum(1,2);
     r += product(r,r);
-    return (r,k); // expected: ([0≤k∧k≤1])·δ(12)[r]·λ[k]
+    return (r,k); // expected: [0≤k∧k≤1]·δ(12)[r]·λ[k]
 }

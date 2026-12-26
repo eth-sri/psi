@@ -1,0 +1,10 @@
+def main() {
+    a := uniform(0,1);
+    hits := 0;
+    if a < 1/2 { hits += 1; }
+    b := uniform(0,1);
+    if b < 1/2 { hits += 1; }
+    observe(hits == 1);
+    return a+b; // expected: ([1/2≤r∧r<1]·(4·r-2)+[1≤r∧r≤3/2]·(-4·r+6))·λ[r]
+}
+// qsym success: Λ(r:ℝ). ([1/2≤r∧r<1]·(2·r-1)+[1≤r∧r≤3/2]·(-2·r+3))·λ[r]

@@ -9,5 +9,5 @@ def main(){
     h:=gauss(1,2);
     i:=gauss(1,2);
     j:=gauss(2*a-i+3,2);
-    return a+b+c+d+e+f+g+h+j; // expected: (sqrt(2·π)⁻¹·(1/6)·exp(-1/72·(r-12)^2))·λ[r]
+    return a+b+c+d+e+f+g+h+j; // expected: (sqrt(72·π)⁻¹·exp(-1/72·(r-12)^2))·λ[r]
 }

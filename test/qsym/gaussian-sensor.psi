@@ -3,7 +3,7 @@ def main(){
     y := gauss(1,2);
     cobserve(y-x+2*gauss(0,1),4);
     cobserve(3-x+gauss(0,1),1);
-    return 2*y-3*x; // expected: (sqrt(663·π)⁻¹·(13/2)·exp(-13/204·(r-31/13)^2))·λ[r]
+    return 2*y-3*x; // expected: (sqrt(204/13·π)⁻¹·exp(-13/204·(r-31/13)^2))·λ[r]
 }
 
 // qsym expectation: 31/13

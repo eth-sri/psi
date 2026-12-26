@@ -1,5 +1,5 @@
 def main(){
     p := uniform(0,1);
     observe(flip(p));
-    return p; // expected: 2·([0≤p∧p≤1]·p)·λ[p]
+    return p; // expected: ([0≤p∧p≤1]·2·p)·λ[p]
 }

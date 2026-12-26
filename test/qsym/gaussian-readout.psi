@@ -2,7 +2,7 @@ def main(){
     x := gauss(0,1);
     y := gauss(0,1);
     cobserve(x+y+gauss(0,1),3);
-    return 1+x-2*y; // expected: (sqrt(21·π)⁻¹·(3/2)·exp(-3/28·r^2))·λ[r]
+    return 1+x-2*y; // expected: (sqrt(28/3·π)⁻¹·exp(-3/28·r^2))·λ[r]
 }
 
 // qsym expectation: 0

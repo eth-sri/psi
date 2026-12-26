@@ -4,6 +4,6 @@ def main(){
     x := uniform(-1,1);
     y := uniform(0,1);
     cobserve(y/x,3);
-    return x; // expected: ([0<x∧x≤1/3]·(18·x))·λ[x]
+    return x; // expected: ([0≤x∧x≤1/3]·18·x)·λ[x]
 }
 // qsym expectation: 2/9

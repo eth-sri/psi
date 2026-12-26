@@ -2,6 +2,6 @@ def main(){
     a := uniform(0,1);
     b := uniform(0,1);
     c := uniform(0,1);
-    return (b,c,a+b); // expected: ([0≤b∧(b≤1∧(0≤c∧(c≤1∧(0≤-b+r∧-b+r≤1))))])·λ[b]·λ[c]·λ[r]
+    return (b,c,a+b); // expected: [0≤b∧b≤1∧0≤c∧c≤1∧b≤r∧r≤b+1]·λ[b]·λ[c]·λ[r]
 }
 // qsym expectation: (1/2,1/2,1)

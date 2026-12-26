@@ -5,6 +5,6 @@ def main(){
     z := uniform(0,1);
     observe(x+y+z < 1);
     observe(2 >= 2*(x+y+z));
-    return (y,z,x); // expected: ([y+z+x≤1∧(0≤x∧(0≤y∧0≤z))]·6)·λ[y]·λ[z]·λ[x]
+    return (y,z,x); // expected: ([0≤y∧0≤z∧0≤x∧x≤-y-z+1]·6)·λ[y]·λ[z]·λ[x]
 }
 // qsym expectation: (1/4,1/4,1/4)

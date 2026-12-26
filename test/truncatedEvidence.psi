@@ -5,4 +5,4 @@ def main_(){
     return a; // expected: ([-1≤a∧a≤2]·((1/2·erf(1)+1/2·erf(1/2))⁻¹·sqrt(π)⁻¹·(1/2)·exp(-1/4·a^2)))·λ[a]
 }
 
-// qsym expectation: (-2·exp(-1)+2·exp(-1/4))·(1/2·erf(1)-1/2·erf(-1/2))⁻¹·sqrt(π)⁻¹·(1/2)
+// qsym expectation: (-exp(-1)+exp(-1/4))·(1/2·erf(1)-1/2·erf(-1/2))⁻¹·sqrt(π)⁻¹
