@@ -1,0 +1,5 @@
+// The height can be stored as the negation of the reciprocal.
+def main(l:ℝ){
+    assert(l<0);
+    return uniform(l,0); // expected: if l<0 then ([l≤r∧r≤0]·(0-l)⁻¹)·λ[r] else 0
+}

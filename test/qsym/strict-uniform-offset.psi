@@ -1,0 +1,5 @@
+// The comparison simplifies to -1 < a. Its endpoints differ from the bounds.
+def main(a:ℝ){
+    assert(a+1>0);
+    return uniform(0,a+1); // expected: if 0<(a+1) then ([0≤r∧r≤(a+1)]·(a+1)⁻¹)·λ[r] else 0
+}

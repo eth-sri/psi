@@ -1,0 +1,4 @@
+def main(a:ℝ,b:ℝ){
+    assert(a+1<b+2);
+    return uniform(a+1,b+2); // expected: if (a+1)<(b+2) then ([(a+1)≤r∧r≤(b+2)]·((b+2)-(a+1))⁻¹)·λ[r] else 0
+}

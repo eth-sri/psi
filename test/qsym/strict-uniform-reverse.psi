@@ -1,0 +1,5 @@
+// The failure marker can occur in the first arm.
+def main(l:ℝ,u:ℝ){
+    if l>=u { assert(false); }
+    return uniform(l,u); // expected: if l<u then ([l≤r∧r≤u]·(u-l)⁻¹)·λ[r] else 0
+}
