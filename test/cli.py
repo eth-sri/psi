@@ -151,7 +151,7 @@ def check():
     check_coordinates()
     assert run("--raw", "--expectation", "--nonormalize", posterior) == "5/6"
     assert run("--raw", "--nonormalize", "test/constraints.psi") == (
-        "(1/2·erf(3/2·sqrt(2))-1/2·erf(sqrt(2)))·δ(0)[x]")
+        "(1/2·erf(3·sqrt(2)⁻¹)-1/2·erf(sqrt(2)))·δ(0)[x]")
     assert run("--raw", "--cdf", "test/gaussianTailAtom.psi") == "[-1≤x]"
     assert run("--pmf", "test/stick.psi") == "p[r] = [r=2·log(2)-1]"
     assert run("--nonormalize", "test/constantAfterObservation.psi") == (
