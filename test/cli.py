@@ -284,7 +284,7 @@ def check():
         assert run("--raw-error", symbolic) == "guard(c≠0,[c≤0])"
         fixed = "test/qsym/cobserve-fixed-input.psi"
         assert run("--raw", fixed) == f"guard(c≠0,if 0<c∧c≤4 then {roots} else 0)"
-        assert run("--raw-error", fixed) == "guard(c≠0,[c≤0∨4<c])"
+        assert run("--raw-error", fixed) == "guard(c≠0,[c<0∨4<c])"
         assert run("--raw", "--expectation", fixed) == "guard(c≠0,0)"
         fixed_cdf = run("--raw", "--cdf", fixed)
         assert fixed_cdf.startswith("guard(c≠0,if 0<c∧c≤4 then ")
