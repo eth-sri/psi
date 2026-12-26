@@ -1,0 +1,1 @@
+def main(n:ℕ) ⇒ binomial(2*n,1/2); // expected: ∑(k:ℕ). choose(2·n,k)·(1/2)^(2·n)·δ(k)[r]

@@ -1,0 +1,2 @@
+// args: --expectation
+def main(n:ℕ) ⇒ binomial(n div 2,1/2); // expected: 1/2·divN(n,2)

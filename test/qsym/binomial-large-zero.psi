@@ -1,0 +1,1 @@
+def main() ⇒ binomial(1000,0); // expected: δ(0)[r]

@@ -1,0 +1,1 @@
+def main() ⇒ binomial(64,1/2); // expected: ∑(k:ℕ). choose(64,k)·(1/2)^64·δ(k)[r]

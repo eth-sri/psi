@@ -1,0 +1,1 @@
+def main() ⇒ binomial(1000,1/2); // expected: ∑(k:ℕ). choose(1000,k)·(1/2)^1000·δ(k)[r]

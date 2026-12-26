@@ -1,0 +1,3 @@
+def main(n:ℕ) ⇒ 3*binomial(n,1/3)+2; // expected: ∑(k:ℕ). [k≤n]·choose(n,k)·(1/3)^k·(2/3)^(n-k)·δ(2+3·k)[r]
+// qsym expectation: 2+n
+// qsym pmf: ∑(k:ℕ). [k≤n]·choose(n,k)·(1/3)^k·(2/3)^(n-k)·[r=2+3·k]

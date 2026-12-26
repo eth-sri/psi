@@ -1,0 +1,1 @@
+def main() ⇒ binomial(1000,1/3); // expected: ∑(k:ℕ). [k≤1000]·choose(1000,k)·(1/3)^k·(2/3)^(1000-k)·δ(k)[r]

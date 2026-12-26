@@ -1,0 +1,1 @@
+def main(n:ℕ) ⇒ 4+2*binomial(2*n+3,0); // expected: δ(4)[r]
