@@ -1,0 +1,4 @@
+def main(t:ℝ){
+    law := Gamma(t,5/7);
+    return expectation(law); // expected: ([0≤t])·δ(t·(7/5))[r]
+}

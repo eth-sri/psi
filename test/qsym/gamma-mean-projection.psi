@@ -1,0 +1,1 @@
+def main(a:ℝ, b:ℝ) ⇒ expectation(Gamma(b,4)); // expected: ([0≤b])·δ(b·(1/4))[r]

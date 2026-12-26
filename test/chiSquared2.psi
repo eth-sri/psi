@@ -3,3 +3,4 @@ def main(k){
 	return expectation(ChiSquared(k)); // expected: ([0≤k∧k=floor(k)])·δ(k)[r]
 }
 // qsym raw-error: [k<0∨k≠floor(k)]
+// qsym expectation: [0≤k∧k=floor(k)]·k

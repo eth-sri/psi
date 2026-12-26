@@ -6,3 +6,4 @@ def contains[m:ℕ](needle:𝔹^m)[n:ℕ](haystack:𝔹^n){
 }
 def generate(n:ℕ) ⇒ if n=0 then [] coerce _^n else generate(n-1)~[flip(1/2)];
 def main() ⇒ contains(generate(5))(generate(5)); // expected: 31/32·δ(0)[r]+1/32·δ(1)[r]
+// qsym expectation: 1/32

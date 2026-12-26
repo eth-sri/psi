@@ -1,0 +1,4 @@
+def main(t:ℝ){
+    law := ChiSquared(t);
+    return expectation(law); // expected: ([0≤t∧t=floor(t)])·δ(t)[r]
+}
