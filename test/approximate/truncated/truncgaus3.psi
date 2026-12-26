@@ -1,4 +1,4 @@
-//skipped
+// Independent, symmetrically truncated Gaussian draws have a centered sum.
 
 def tg() {
     x := gauss(0,2);
@@ -11,3 +11,5 @@ def main() {
     x2 := tg();
     return x1 + x2;
 }
+
+// qsym expectation: 0
