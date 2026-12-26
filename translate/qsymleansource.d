@@ -400,9 +400,17 @@ private final class SourceWriter {
             v=["","","toInt ","toRat ","toReal "][k] ~ paren(v);
         return v;
     }
-    string lookup(Declaration d, Locals env) {
-        for(; d; d=d.splitFrom) if(auto v=d in env) return *v;
+    Declaration binding(Declaration d, Locals env) {
+        for(auto it=d; it; it=it.splitFrom) if(it in env) return it;
+        // A read-only capture can leave a loop or branch under a fresh
+        // declaration. Follow the merge only when the checker established
+        // that every incoming path denotes the same value.
+        if(d && d.canonicalSource in env) return d.canonicalSource;
         return null;
+    }
+    string lookup(Declaration d, Locals env) {
+        auto key=binding(d,env);
+        return key ? env[key] : null;
     }
 
     // Sequencing an explicit return is strict assignment. In particular,
@@ -525,8 +533,36 @@ private final class SourceWriter {
             paren(projection(fields,"some pair",0)) ~ " " ~ paren(projection(fields,"some pair",1));
     }
 
+    // Share the same restrictions on type families used as values and
+    // at immediate calls. The outer abstraction returns just a lambda.
+    LambdaExp instanceBody(FunctionDef outer) {
+        if(!outer || !outer.isSquare || !outer.body_ || outer.body_.s.length!=1 ||
+           outer.capturedDecls.length || outer.context) return null;
+        auto ret=cast(ReturnExp)outer.body_.s[0];
+        auto lambda=ret?cast(LambdaExp)ret.e:null;
+        if(!lambda || !lambda.fd || !lambda.fd.body_ || lambda.fd.isSquare) return null;
+        return lambda;
+    }
+
     string functionValue(Expression e, Locals env) {
-        if(auto inst=cast(CallExp)e) if(auto body=arrayClosure(inst,env)) return body;
+        if(auto inst=cast(CallExp)e) if(inst.isSquare) {
+            if(auto body=arrayClosure(inst,env)) return body;
+            // A concrete type application can be passed on as a closure
+            // without calling the resulting function here.
+            auto id=cast(Identifier)inst.e;
+            if(!id || !id.meaning || lookup(id.meaning,env)) return null;
+            auto outer=cast(FunctionDef)id.meaning.canonicalSource;
+            auto lambda=instanceBody(outer);
+            if(!lambda) return null;
+            auto tuple=cast(TupleExp)inst.arg;
+            auto args=outer.isTuple && tuple ? tuple.e : [inst.arg];
+            auto saved=typeBinders;
+            typeBinders=saved.dup;
+            scope(exit) typeBinders=saved;
+            if(!bindConcreteTypes(outer,args)) return null;
+            foreach(d;lambda.fd.capturedDecls) if(!lookup(d,typeBinders)) throw unsupported(inst);
+            return functionValue(lambda,null);
+        }
         FunctionDef fd;
         string body;
         if(auto lambda=cast(LambdaExp)e) {
@@ -559,15 +595,16 @@ private final class SourceWriter {
             return "some " ~ name;
         }
         if (auto id=cast(Identifier)e) {
-            if(auto name=lookup(id.meaning,env)) {
+            if(auto key=binding(id.meaning,env)) {
+                auto name=env[key];
                 // A local value family uses a pair when applied. When
                 // returned as data, expose its two lexical arguments.
-                if(auto state=id.meaning in localRows) {
+                if(auto state=key in localRows) {
                     auto args=product((*state).isTupleTy,["some n","some xs"]);
                     auto run="assign " ~ paren(args) ~ " " ~ name;
                     return "closure (fun n => " ~ point("closure (fun xs => " ~ run ~ ")") ~ ")";
                 }
-                for(auto d=id.meaning;d;d=d.splitFrom)
+                for(auto d=key;d;d=d.splitFrom)
                     if(auto read=d in rowIndices) {
                         *read=true;
                         return "naturalPosition (some " ~ name ~ ")";
@@ -1121,12 +1158,9 @@ private final class SourceWriter {
             }
             return argument(c.arg,arrow.dom,env,answer,(v)=>"assign " ~ paren(v) ~ " " ~ paren(f));
         }
-        if(!arrow || !outer || !outer.isSquare || !outer.body_ || outer.body_.s.length!=1 ||
-           outer.capturedDecls.length || outer.context) return null;
-        auto ret=cast(ReturnExp)outer.body_.s[0];
-        auto lambda=ret?cast(LambdaExp)ret.e:null;
-        auto fd=lambda?lambda.fd:null;
-        if(!fd || !fd.body_ || fd.isSquare) return null;
+        auto lambda=instanceBody(outer);
+        if(!arrow || !lambda) return null;
+        auto fd=lambda.fd;
         auto tuple=cast(TupleExp)inst.arg;
         auto args=outer.isTuple && tuple?tuple.e:[inst.arg];
         if(args.length!=outer.params.length) return null;
@@ -2724,7 +2758,7 @@ private final class SourceWriter {
     Declaration[Declaration] rowBounds;
     string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
                      Expression condition,string count,Declaration index=null,string rowRange=null,string runtimeCount=null,
-                     bool rowKernel=false,int trips=-1) {
+                     bool rowKernel=false,int trips=-1,string visits=null) {
         if(!block.blscope_) throw unsupported(block);
         recursive=true;
         string prefix;
@@ -2797,7 +2831,12 @@ private final class SourceWriter {
         // recursive range even when both endpoints are literals.
         if(index && rowRange && cast(VectorTy)resultType)
             foreach(t;types) if(cast(ArrayTy)t) indexed=true;
-        auto single=types.length==1 && !staged && !indexed;
+        // In a fixed range containing another loop, keep the checked
+        // integer position through recursive calls and convert it at reads.
+        bool signedSteps=visits && !staged && !indexed && (loopBudget.nested ||
+            containsInScope(block,(e)=>!!cast(ForExp)e || !!cast(WhileExp)e || !!cast(RepeatExp)e));
+        bool counter=indexed || signedSteps;
+        auto single=types.length==1 && !staged && !counter;
         auto state=single ? types[0] : tupleTy(types);
         string pack(string[] values) {
             if(!values.length) return "some ()";
@@ -2805,11 +2844,11 @@ private final class SourceWriter {
         }
         auto name=single ? names[0] : names.length ? fresh() : "_";
         auto param=paren(name ~ " : " ~ carrier(state));
-        auto unpack=names.length>1 || staged || indexed && names.length ? unpackFields(state,name,names):null;
+        auto unpack=names.length>1 || staged || counter && names.length ? unpackFields(state,name,names):null;
         if(index) before[index]=local(index.getName);
         // A runtime loop carries a signed counter. Project its natural
         // value at reads, just as in a comprehension over a runtime range.
-        bool project=(staged || indexed) && isNumericTy(typeForDecl(index))==NumericType.ℕt;
+        bool project=(staged || counter) && isNumericTy(typeForDecl(index))==NumericType.ℕt;
         if(project) rowIndices[index]=false;
         scope(exit) if(project) rowIndices.remove(index);
         string resumeWith(Locals live) {
@@ -2822,7 +2861,7 @@ private final class SourceWriter {
                 if(rowKernel && storage(d)==Storage.compactVector) from=shape(from,d);
                 values~=widenValue("some " ~ v,from,types[i+nested]);
             }
-            if(indexed && !names.length) return "again";
+            if(counter && !names.length) return "again";
             if(nested) return "assign " ~ paren(pack(values)) ~ " " ~ resume;
             if(single && isEqual(typeForDecl(exits[0]),types[0],null))
                 return "again " ~ lookup(exits[0],live);
@@ -2860,14 +2899,15 @@ private final class SourceWriter {
             head=op ~ " (fun " ~ param ~ " =>\n    " ~ indent(indent(unpack ~ cond)) ~ ")\n  (fun " ~ name;
         } else if(index) {
             if(staged || (project && rowIndices[index])) unions=true;
-            else if(!indexed) ranges=true;
+            if(signedSteps) fixedComprehensions=true;
+            else if(!indexed && !staged) ranges=true;
             auto projectIndex=project && rowIndices[index]?"id":rangeIndex(typeForDecl(index));
-            if(indexed && !names.length)
-                return prefix ~ "forCounter " ~ rowRange ~ " " ~ projectIndex ~ " (fun " ~ before[index] ~
+            if(counter && !names.length)
+                return prefix ~ (signedSteps?"forStepCounter " ~ visits:"forCounter " ~ rowRange) ~ " " ~ projectIndex ~ " (fun " ~ before[index] ~
                     " again =>\n  " ~ indent(body) ~ ")\n  " ~ indent(paren(next(after)));
             // Include the signed counter in the tuple's homogeneous
             // suffix exactly when all carried values are integers.
-            bool homogeneous=indexed;
+            bool homogeneous=counter;
             foreach(t;types) if(t !is ℤt()) homogeneous=false;
             // The source packs the initial locals before the counter.
             // qsym packs the counter first. A numeric widening of the
@@ -2880,13 +2920,19 @@ private final class SourceWriter {
                 }
             }
             auto bounded=traversal && !checked && resultType is ℝ() ? "forRowsReal " : "forRows ";
-            auto op=staged?bounded ~ rowRange:indexed?
+            auto op=signedSteps?(homogeneous?"forStepsInts ":"forSteps ") ~ visits:staged?bounded ~ rowRange:indexed?
                 (homogeneous?"forUntilInts ":"forUntil ") ~ rowRange:"forRange " ~ count;
-            if(staged || indexed) op~=" " ~ projectIndex;
+            if(staged || counter) op~=" " ~ projectIndex;
             head=op ~ " (fun " ~ before[index] ~ " " ~ param;
         } else head="repeatLoop " ~ count ~ " (fun " ~ param;
-        return prefix ~ "assign " ~ paren(pack(initial)) ~ " fun initial =>\n" ~
-            head ~ " again =>\n    " ~ indent(indent(unpack ~ body)) ~ ")\n  initial (fun " ~ name ~
+        // Finite nested steps can pack the initial counter and the
+        // partial locals together, including any numeric promotions.
+        auto init=paren(pack(initial));
+        if(!signedSteps) {
+            prefix~="assign " ~ init ~ " fun initial =>\n";
+            init="initial";
+        }
+        return prefix ~ head ~ " again =>\n    " ~ indent(indent(unpack ~ body)) ~ ")\n  " ~ init ~ " (fun " ~ name ~
             " =>\n    " ~ indent(indent(unpack ~ next(after))) ~ ")";
     }
 
@@ -2988,7 +3034,8 @@ private final class SourceWriter {
                 return "assign " ~ left ~ " fun " ~ a ~ " =>\nassign " ~ right ~ " fun " ~ b ~ " =>\n" ~
                     iteration(f.bdy,env,resultType,next,null,count,f.loopVar,left ~ " " ~ right,null,false,trips);
             }
-            return iteration(f.bdy,env,resultType,next,null,count,f.loopVar,left ~ " " ~ right,null,rowKernel,trips);
+            auto visits=count ? bounds ~ " " ~ left : null;
+            return iteration(f.bdy,env,resultType,next,null,count,f.loopVar,left ~ " " ~ right,null,rowKernel,trips,visits);
         }));
     }
 

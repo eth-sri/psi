@@ -40,5 +40,39 @@ def rangeEntries (r : IndexRange) (index : ℤ → ι) (i : Fin r.size) : Option
 def vectorEntries {n : ℕ} (xs : Option (Fields n ι)) (i : Fin n) : Option ι :=
   xs.map fun values => values i
 
+/-- Thread the signed PSI counter through a fixed number of visits.
+Nested kernels can read the index even after entering their own loops.
+As in `forCounter`, the initial position and the increments use the
+ordinary partial arithmetic of the language. The static range supplies
+the visit count and stride. Its lower bound is also retained as a PSI
+expression to preserve the source conversion to the signed carrier. -/
+private def forStepsPacked (pack : Option ℤ → Option σ → Option τ)
+    (counter : τ → ℤ) (locals : τ → σ) (r : IndexRange) (lo : Option ℤ) (index : ℤ → ι)
+    (body : ι → σ → (σ → Program α) → Program α)
+    (init : Option σ) (exit : σ → Program α) : Program α :=
+  let first := negZ (Functions.floorR.apply (toReal (toRat (negZ lo))))
+  let go := Nat.rec (motive := fun _ => τ → Program α) (fun st => exit (locals st))
+    (fun _ next st => body (index (counter st)) (locals st) (fun after =>
+      assign (pack (addZ (some (counter st)) (some r.stride)) (some after)) next)) r.size
+  assign (pack first init) go
+
+def forSteps (r : IndexRange) (lo : Option ℤ) (index : ℤ → ι)
+    (body : ι → σ → (σ → Program α) → Program α)
+    (init : Option σ) (exit : σ → Program α) : Program α :=
+  forStepsPacked consField Prod.fst Prod.snd
+    r lo index body init exit
+
+def forStepsInts {n : ℕ} (r : IndexRange) (lo : Option ℤ) (index : ℤ → ι)
+    (body : ι → Fields n ℤ → (Fields n ℤ → Program α) → Program α)
+    (init : Option (Fields n ℤ)) (exit : Fields n ℤ → Program α) : Program α :=
+  forStepsPacked Tensor.consValue
+    (fun state => state ⟨0, Nat.zero_lt_succ n⟩) (fun state j => state j.succ)
+    r lo index body init exit
+
+def forStepCounter (r : IndexRange) (lo : Option ℤ) (index : ℤ → ι)
+    (body : ι → Program α → Program α) (exit : Program α) : Program α :=
+  forStepsPacked (fun i _ => i) id (fun _ => ())
+    r lo index (fun i _ next => body i (next ())) (some ()) (fun _ => exit)
+
 end
 end QSym.PSI

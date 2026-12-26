@@ -144,6 +144,48 @@ def check(tmp):
     tamper(tmp / "WrongField.lean", code, "source", r"(fieldAt \(some [^)]*\) )1",
            r"\g<1>0", "translation")
 
+    # Joining two type arguments at one carrier changes the tuple layout.
+    # A concrete instance can be passed to another function before it runs.
+    specialized = tmp / "specialized.psi"
+    specialized.write_text(
+        "def left[a,b](x:a,y:b):a { return x; }\n"
+        "def apply(f:(ℕ×ℕ)→ℕ) { return f(9,11); }\n"
+        "def main() { return apply(left[ℕ,ℕ]); }\n", encoding="utf-8")
+    result, code = export(tmp / "Specialized.lean", specialized)
+    assert result == "p[r] = δ(9)[r]", result
+    body = definition(code, "source").group()
+    assert "closure" in body and "Fields 2 ℕ" in body, body
+
+    # At i=0 the inner loop is empty. The draw still belongs to the
+    # outer visit, including its continuation after the inner loop.
+    nested = tmp / "nested.psi"
+    nested.write_text(
+        "def main() {\n"
+        "    for i in 0..2 {\n"
+        "        a := flip(1/2);\n"
+        "        for j in 0..i { if !a { return true; } }\n"
+        "        if !a { return false; }\n"
+        "    }\n"
+        "    return true;\n"
+        "}\n", encoding="utf-8")
+    result, code = export(tmp / "NestedRange.lean", nested)
+    assert result == "p[r] = 1/2·δ(0)[r]+1/2·δ(1)[r]", result
+    body = definition(code, "source").group()
+    assert body.count("flip") == 1 and "forCounter" in body, body
+
+    # A signed counter and signed locals share one packed state.
+    nested.write_text(
+        "def main() {\n"
+        "    s := -1;\n"
+        "    for i in 0..3 { for j in 0..i { s+=1; } }\n"
+        "    return s;\n"
+        "}\n", encoding="utf-8")
+    result, code = export(tmp / "NestedState.lean", nested)
+    assert result == "p[s] = δ(2)[s]", result
+    assert "forUntilInts" in definition(code, "source").group()
+    run(sys.executable, audit, *(tmp / f"{name}.lean"
+        for name in ("Specialized", "NestedRange", "NestedState")))
+
     # A fresh continuous observation scores the sampled value once.
     # The evidence is not a unit mass and the displayed law is normalized.
     posterior = tmp / "posterior.psi"
