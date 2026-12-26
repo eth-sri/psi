@@ -1,4 +1,4 @@
-// TODO: make evaluation instantaneous
+// A sequence of observed flips reuses one bias through all continuations.
 
 def main(){
     p := uniform(0,1);
@@ -40,3 +40,5 @@ def main(){
     observe(x18==1);
     return p; // expected: 604656·([0≤p∧p≤1]·((-p+1)^7·p^11))·λ[p]
 }
+
+// qsym expectation: 3/5
