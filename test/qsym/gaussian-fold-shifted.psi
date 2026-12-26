@@ -5,4 +5,4 @@ def main(){
     y:=gauss(-1,5);
     return ((x+2*y)^2*3)^(1/2); // expected: ([0≤r]·(2·sqrt(138·π)⁻¹·exp(-1/138·r^2)))·λ[r]
 }
-// qsym expectation: sqrt(π)⁻¹·sqrt(138)
+// qsym expectation: sqrt(138·π⁻¹)

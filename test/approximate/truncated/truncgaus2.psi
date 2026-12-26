@@ -2,6 +2,6 @@
 
 def main() {
     x := truncatedGauss(0,2,-10.0,10.0);
-    return x; // expected: ([-10≤x∧x≤10]·((erf(5))⁻¹·sqrt(π)⁻¹·(1/2)·exp(-1/4·x^2)))·λ[x]
+    return x; // expected: ([-10≤x∧x≤10]·((sqrt(π)·erf(5))⁻¹·(1/2)·exp(-1/4·x^2)))·λ[x]
 }
 // qsym expectation: 0

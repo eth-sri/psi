@@ -2,7 +2,7 @@ def main(){
     x := uniform(0,1);
     y := uniform(0,1);
     // Reusing y gives x times one uniform on [1,3].
-    return x*(1+y)+x*y; // expected: ([0≤r∧r≤3]·(1/2·log(3)-1/2·log(max(r,1))))·λ[r]
+    return x*(1+y)+x*y; // expected: ([0≤r∧r<1]·(1/2·log(3))+[1≤r∧r≤3]·(1/2·log(3)-1/2·log(r)))·λ[r]
 }
 
 // qsym expectation: 1

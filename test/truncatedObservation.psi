@@ -1,7 +1,7 @@
 def main_(){
     a := gauss(0,2);
     observe(-1<a && a<2);
-    return a; // expected: ([-1<a∧a<2]·(sqrt(π)⁻¹·(1/2)·exp(-1/4·a^2)))·λ[a]
+    return a; // expected: ([-1≤a∧a≤2]·(sqrt(π)⁻¹·(1/2)·exp(-1/4·a^2)))·λ[a]
 }
 
 // qsym expectation: (-exp(-1)+exp(-1/4))·sqrt(π)⁻¹

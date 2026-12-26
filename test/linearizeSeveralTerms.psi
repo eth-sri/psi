@@ -2,7 +2,7 @@ def main(){
 	x := uniform(0,1);
 	c := uniform(2,3);
 	y := x*c-x;
-	return y; // expected: ([0≤y∧y≤2]·(log(2)-log(max(y,1))))·λ[y]
+	return y; // expected: ([0≤y∧y<1]·log(2)+[1≤y∧y≤2]·(log(2)-log(y)))·λ[y]
 }
 
 // qsym expectation: 3/4

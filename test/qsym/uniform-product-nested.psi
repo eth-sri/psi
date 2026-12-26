@@ -1,4 +1,4 @@
 // Coincident interior knots combine. log(1) cancels at the upper edge.
 def main(){
-    return uniform(0,2)*(uniform(0,1/2)+uniform(0,1/2)); // expected: ([0≤r∧r≤2]·2·(-1/2·r-log(max(1/2·r,1/2))+2·max(1/2·r,1/2)-1))·λ[r]
+    return uniform(0,2)*(uniform(0,1/2)+uniform(0,1/2)); // expected: ([0≤r∧r<1]·(-r+2·log(2))+[1≤r∧r≤2]·(r+2·log(2)-2·log(r)-2))·λ[r]
 }
