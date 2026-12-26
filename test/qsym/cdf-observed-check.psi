@@ -1,0 +1,8 @@
+// args: --cdf
+def main(){
+    a:=uniform(0,1);
+    b:=uniform(0,1);
+    observe(a<1/2);
+    assert(b<a);
+    return (a,b); // expected: 2·(max(0,a)-max(0,a-1/2))·max(0,b)-max(0,b)^2+max(0,b-max(0,a)+max(0,a-1/2))^2
+}
