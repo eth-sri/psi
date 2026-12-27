@@ -2920,7 +2920,9 @@ private final class SourceWriter {
         // constructors carried as path observers. In both cases a read
         // of the counter can occur beneath a binder, after the step.
         bool signedSteps=visits && !staged && !indexed;
-        if(signedSteps && !loopBudget.nested && !nestedRanges) {
+        // With no carried locals, use the same signed counter as nested
+        // traversals. Its natural projection is made at the read site.
+        if(signedSteps && names.length && !loopBudget.nested && !nestedRanges) {
             signedSteps=false;
             foreach(t;types) if(auto node=recordOf(t)) if(pathFamily(node).length) {
                 signedSteps=true;

@@ -1,0 +1,7 @@
+// The first visit starts above zero. The observations constrain one shared draw.
+def main(){
+    p := uniform(0,1);
+    for i in [1..4) { observe(flip(p) == (i==2)); }
+    return p;
+}
+// qsym expectation: 2/5

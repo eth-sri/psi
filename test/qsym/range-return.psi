@@ -1,0 +1,8 @@
+// The first successful draw returns the current counter immediately.
+def main(){
+    for i in [2..6) {
+        if flip(1/2) { return i; }
+    }
+    return 0;
+}
+// qsym expectation: 41/16
