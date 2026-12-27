@@ -1,0 +1,6 @@
+def main() {
+    g := gauss(-1,2);
+    u := uniform(-2,2);
+    if g+u<=2 { return u-g; }
+    return g-1; // expected: ((-min(2,max(-2,-r+1))+2)·sqrt(π)⁻¹·(1/8)·exp(-1/4·(r+2)^2))·λ[r]+(-1/8·erf(-r·(1/2)-1/2)+1/8·erf(-r·(1/2)+1/2·min(2,max(-2,r·(1/2)+1))+1/2))·λ[r]
+}

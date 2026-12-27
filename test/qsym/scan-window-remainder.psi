@@ -1,0 +1,10 @@
+def prefix[m:ℕ](needle:𝔹^m)[n:ℕ](haystack:𝔹^n){
+    for i in 0..(n div m){
+        if haystack[i·m..i·m+m]==needle{ return true; }
+    }
+    return false;
+}
+def generate(n:ℕ) ⇒ if n=0 then [] coerce _^n else generate(n-1)~[flip(2/3)];
+def stream(n:ℕ) ⇒ if n=0 then [] coerce _^n else stream(n-1)~[flip(1/3)];
+def main() ⇒ prefix(generate(3))(stream(5)); // expected: 665/729·δ(0)[r]+64/729·δ(1)[r]
+// qsym expectation: 64/729
