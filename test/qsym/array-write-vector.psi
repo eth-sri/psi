@@ -1,0 +1,7 @@
+// An array of vectors retains the untouched row after storage promotion.
+def main(){
+    a := array(2,vector(2,0));
+    i := flip(1/4);
+    a[1-i][1-i] = 7;
+    return a[1][1]; // expected: 3/4·δ(7)[a₁₁]+1/4·δ(0)[a₁₁]
+}
