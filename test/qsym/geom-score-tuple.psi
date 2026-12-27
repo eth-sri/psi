@@ -1,0 +1,9 @@
+// The same rate gate protects a statistic and two unrelated scores.
+def main(p) {
+    observe(0 <= p && p <= 1);
+    x := geometric(p);
+    a := p*p;
+    m := Expectation(x);
+    return (a,m,p); // expected: if 0<p∧p≤1 then δ(p^2)[a]·δ((1-p)/p)[m]·δ(p)[p'] else 0
+}
+// qsym expectation: if 0<p∧p≤1 then (p^2,(1-p)/p,p) else (0,0,0)

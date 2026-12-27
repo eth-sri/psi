@@ -1,0 +1,11 @@
+// args: --nonormalize
+// Keep the window mass separately from the conditional mean.
+// A rate outside [0,1] is rejected before the geometric draw.
+def main(rate) {
+    observe(0 <= rate && rate <= 1);
+    x := geometric(rate);
+    observe(x < 3);
+    return Expectation(x); // expected: if 0<rate∧rate≤1 then (1-(1-rate)^3)·δ((1-rate)/rate-3·(1-rate)^3/(1-(1-rate)^3))[r] else 0
+}
+// qsym expectation: if 0<rate∧rate≤1 then (1-(1-rate)^3)·((1-rate)/rate-3·(1-rate)^3/(1-(1-rate)^3)) else 0
+// qsym raw-error: [rate=0]
