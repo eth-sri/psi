@@ -7,7 +7,7 @@ def retry():ℝ {
     return retry();
 }
 def main():ℝ {
-    return retry(); // expected: 1/2·[0≤r∧r≤1]·λ[r]
+    return retry(); // expected: ([0≤r∧r≤1]·(1/2))·λ[r]
 }
 
 // qsym raw-error: 1/2

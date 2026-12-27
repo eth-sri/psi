@@ -3588,7 +3588,7 @@ private final class SourceWriter {
             retry=recursive=true;
             auto stop=queryScope(trial.again?seq[1..$]:trial.stop.s,initial,fd.ret,&finish);
             body=(checked?"retryChecked ":"retryThen ") ~ constant(trial.probability) ~
-                 (trial.again?" true (":" false (") ~ stop ~ ")";
+                 (trial.again?" true (":" false (") ~ stop ~ ") (of_decide_eq_true rfl)";
         }
         if(!body && (replay.plan.repeats.length || replay.plan.branching)) {
             replay.entry=initial;
