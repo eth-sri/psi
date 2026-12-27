@@ -1,0 +1,7 @@
+// Signed indices select a single cell while the matrix widens from bits to naturals.
+def main(){
+    a := array(2,array(2,0));
+    i := flip(1/4);
+    a[1-i][1-i] = 7;
+    return a[1][1]; // expected: 3/4·δ(7)[a₁₁]+1/4·δ(0)[a₁₁]
+}

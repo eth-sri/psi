@@ -2119,11 +2119,34 @@ private final class SourceWriter {
     // have installed a newer version of the same root.
     bool locations;
     alias Cell=string delegate(string,Expression,Then);
+    alias Address=string delegate(string,Expression,Expression,Then);
+    // Keep the old read separate from the widened row reconstructed by a
+    // write. An inner row may itself be a partial lookup.
+    string widenedRow(string xs,Expression from,Expression to) {
+        auto a=rowElement(from), b=rowElement(to);
+        if(isEqual(from,to,null)) return xs;
+        if(a && b)
+            return "mapLocation " ~ paren(xs) ~ " (fun entry => " ~ widenedRow("entry",a,b) ~ ")";
+        auto before=from.isTupleTy, after=to.isTupleTy;
+        if(before && after && before.length==after.length) {
+            string[] items;
+            foreach(i;0..before.length) {
+                visit();
+                items~=widenedRow(projection(before,xs,i,true),before[i],after[i]);
+            }
+            return product(after,items);
+        }
+        return widenValue(xs,from,to);
+    }
     string locate(Expression address, AAssignExp.Replacement[] changes, Locals env,
                   Expression answer, Finish next, Cell use) {
+        return locateAt(address,changes,env,answer,next,(xs,from,to,store)=>use(xs,to,store));
+    }
+    string locateAt(Expression address, AAssignExp.Replacement[] changes, Locals env,
+                    Expression answer, Finish next, Address use) {
         visit();
         if(auto a=cast(TypeAnnotationExp)address)
-            return locate(a.e,changes,env,answer,next,use);
+            return locateAt(a.e,changes,env,answer,next,use);
         if(auto id=cast(Identifier)address) {
             auto dest=id.meaning;
             foreach(change;changes)
@@ -2132,9 +2155,9 @@ private final class SourceWriter {
             auto latest=dest in env;
             auto old=latest?*latest:lookup(id.meaning,env);
             auto ty=shape(typeForDecl(dest),dest);
-            if(!old || !latest && !isEqual(shape(id.type,id.meaning),ty,null))
-                throw unsupported(id);
-            return use("some " ~ old,ty,(v){
+            auto from=latest ? ty : shape(id.type,id.meaning);
+            if(!old) throw unsupported(id);
+            return use("some " ~ old,from,ty,(v){
                 auto name=local(id.name,text("updated",++serial));
                 auto inner=env.dup;
                 inner[dest]=name;
@@ -2142,42 +2165,69 @@ private final class SourceWriter {
                 return "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ next(inner);
             });
         }
-        string slot(ITupleTy fields,string xs,size_t position,Then store) {
-            return use(projection(fields,xs,position),fields[position],(v){
+        string slot(ITupleTy before,ITupleTy fields,string xs,size_t position,Then store) {
+            return use(projection(before,xs,position),before[position],fields[position],(v){
                 string[] values;
                 foreach(i;0..fields.length) {
                     visit();
-                    values~=i==position?v:projection(fields,xs,i);
+                    values~=i==position?v:widenedRow(projection(before,xs,i),before[i],fields[i]);
                 }
                 return store(product(fields,values));
             });
         }
         if(auto f=cast(FieldExp)address) {
             if(!recordOf(f.e.type)) throw unsupported(f);
-            return locate(f.e,changes,env,answer,next,(xs,ty,store){
+            return locateAt(f.e,changes,env,answer,next,(xs,from,ty,store){
+                if(!isEqual(from,ty,null)) throw unsupported(f);
                 auto record=recordOf(ty);
                 auto index=fieldNumber(f);
-                if(!pathFamily(record).length) return slot(recordShape(ty).isTupleTy,xs,index,store);
-                return use(projectMember(ty,xs,index),f.type,(v)=>store(replaceMember(ty,xs,index,v)));
+                if(!pathFamily(record).length) {
+                    auto fields=recordShape(ty).isTupleTy;
+                    return slot(fields,fields,xs,index,store);
+                }
+                return use(projectMember(ty,xs,index),f.type,f.type,(v)=>store(replaceMember(ty,xs,index,v)));
             });
         }
         auto idx=cast(IndexExp)address;
         if(!idx || hasReceiverCall(idx.a)) throw unsupported(address);
-        return locate(idx.e,changes,env,answer,next,(xs,ty,store){
+        return locateAt(idx.e,changes,env,answer,next,(xs,from,ty,store){
             auto fields=ty.isTupleTy;
+            auto widen=!isEqual(from,ty,null);
+            auto before=from.isTupleTy;
+            if(fields && (!before || before.length!=fields.length)) throw unsupported(idx);
             auto position=fieldIndex(idx);
-            if(fields && position!=size_t.max) return slot(fields,xs,position,store);
+            if(fields && position!=size_t.max) return slot(before,fields,xs,position,store);
             auto vec=cast(VectorTy)ty;
             auto elem=fields && vec ? vec.next : rowElement(ty);
-            if(!checked || !elem) throw unsupported(idx);
+            auto base=cast(VectorTy)from;
+            auto oldElem=fields && base ? base.next : rowElement(from);
+            if(!checked || !elem || !oldElem) throw unsupported(idx);
             locations=unions=true;
             auto signed=idx.a.type is ℤt();
-            auto op=(fields?"locateVector":"locateRow") ~ (signed?"Z ":" ");
+            auto op=(fields?"locateVector":widen?"locateRowAs":"locateRow") ~ (signed?"Z ":" ");
             return read(idx.a,env,answer,(i){
                 auto index=castValue(i,idx.a.type,signed?ℤt():ℕt());
                 auto cell=fresh(), put=fresh();
-                return op ~ paren(xs) ~ " " ~ paren(index) ~ " fun " ~ cell ~ " " ~ put ~ " =>\n" ~
-                    use(cell,elem,(v)=>store(put ~ " " ~ paren(v)));
+                string rows=paren(xs);
+                if(widen && !fields) rows~=" " ~ paren(widenedRow(xs,from,ty));
+                string replace(string v) {
+                    if(!widen || !fields) return store(put ~ " " ~ paren(v));
+                    // Keep each projected value partial until the selected
+                    // replacement and unchanged entries are assembled.
+                    auto natural=signed?"naturalPosition " ~ paren(index):index;
+                    auto z="toInt " ~ paren(natural);
+                    string[] values;
+                    foreach(j;0..fields.length) {
+                        visit();
+                        auto test=j?text("eqZ ",paren(z)," (some ",j,")"):
+                            "Value.not (nonzeroZ " ~ paren(z) ~ ")";
+                        auto keep=widenedRow(projection(before,xs,j,true),oldElem,elem);
+                        values~="RowChoice.select " ~ paren(test) ~ " " ~ paren(v) ~ " " ~ paren(keep);
+                    }
+                    return store(product(fields,values));
+                }
+                return op ~ rows ~ " " ~ paren(index) ~ " fun " ~ cell ~ " " ~ put ~ " =>\n" ~
+                    use(cell,oldElem,elem,&replace);
             });
         });
     }
