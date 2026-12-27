@@ -1,0 +1,7 @@
+// The prior clips the upper end of the posterior, while the observation sets its lower end.
+def main(){
+    x := uniform(1,2);
+    y := uniform(x,2*x);
+    cobserve(y,3);
+    return x; // expected: ([x≤2∧3/2≤x]·(x⁻¹·log(4/3)⁻¹))·λ[x]
+}

@@ -1,0 +1,7 @@
+// The projected lower endpoint is constant zero. The upper endpoint cuts into the prior.
+def main(){
+    x := uniform(0,1);
+    y := uniform(0,3*x);
+    cobserve(y,1/2);
+    return x; // expected: ([x≤1∧1/6≤x]·(x⁻¹·log(6)⁻¹))·λ[x]
+}

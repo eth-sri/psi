@@ -1,0 +1,9 @@
+// The Gaussian comes first. The output name is also the default vertex binder.
+def main(){
+    g := gauss(1,1/2);
+    x := uniform(-1,1);
+    y := uniform(1,2);
+    z := uniform(0,2);
+    b := g + x - 3*y + z;
+    return b; // expected: (1/24·(∑(b':𝔹^3). (-1)^(∑(i:ℕ). [i<3]·b'[i])·((1/2·(b+6-(∑(i:ℕ). [i<3]·b'[i]·[2,3,2][i]))^2+1/4)·erf(b+6-(∑(i:ℕ). [i<3]·b'[i]·[2,3,2][i]))+1/2·(b+6-(∑(i:ℕ). [i<3]·b'[i]·[2,3,2][i]))·exp(-(b+6-(∑(i:ℕ). [i<3]·b'[i]·[2,3,2][i]))^2)/sqrt(π))))·λ[b]
+}

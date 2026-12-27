@@ -1,0 +1,8 @@
+// args: --nonormalize
+// The likelihood contains the whole prior. Retain its reciprocal coefficient before normalization.
+def main(){
+    x := uniform(2,3);
+    y := uniform(x,6*x);
+    cobserve(y,5);
+    return x; // expected: ([x≤3∧2≤x]·(1/5·x⁻¹))·λ[x]
+}
