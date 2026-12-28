@@ -201,6 +201,22 @@ def check(tmp):
     run(sys.executable, audit, *(tmp / f"{name}.lean"
         for name in ("Specialized", "NestedRange", "NestedState", "MixedRange")))
 
+    # A finite row update and its search continuation can both keep the
+    # signed counter in their state. The second loop can leave early.
+    search = tmp / "RowSearch.psi"
+    search.write_text(
+        "def main(){\n"
+        "    a := array(2,0:ℤ);\n"
+        "    for i in 0..2 { a[i] = uniformInt(0,1); }\n"
+        "    for i in 0..2 { if a[i]==0 { return i; } }\n"
+        "    return 2;\n"
+        "}\n", encoding="utf-8")
+    result, code = export(tmp / "RowSearch.lean", search)
+    assert result == "p[i] = 1/2·δ(0)[i]+1/4·δ(1)[i]+1/4·δ(2)[i]", result
+    body = definition(code, "source").group()
+    assert "forSteps " in body and "forStepCounter " in body
+    run(sys.executable, audit, tmp / "RowSearch.lean")
+
     # A fresh continuous observation scores the sampled value once.
     # The evidence is not a unit mass and the displayed law is normalized.
     posterior = tmp / "posterior.psi"

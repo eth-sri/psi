@@ -2835,7 +2835,7 @@ private final class SourceWriter {
     // Only updated locals travel around the back edge. Values read from the
     // enclosing scope remain captures, so repeated reads share a single draw.
     LoopBudget loopBudget;
-    bool nestedRanges;
+    bool packedRanges;
     bool preferRowLoops;
     VectorFill fill;
     bool[Declaration] rowIndices;
@@ -2922,7 +2922,7 @@ private final class SourceWriter {
         bool signedSteps=visits && !staged && !indexed;
         // With no carried locals, use the same signed counter as nested
         // traversals. Its natural projection is made at the read site.
-        if(signedSteps && names.length && !loopBudget.nested && !nestedRanges) {
+        if(signedSteps && names.length && !loopBudget.nested && !packedRanges) {
             signedSteps=false;
             foreach(t;types) if(auto node=recordOf(t)) if(pathFamily(node).length) {
                 signedSteps=true;
@@ -3533,16 +3533,25 @@ private final class SourceWriter {
         auto enclosing=replay;
         replay=Replay.init;
         scope(exit) replay=enclosing;
-        // Consecutive loops share a continuation. Keep a uniform counter
-        // representation for finite ranges in a body with nested loops,
-        // including any simple ranges that precede or follow them.
-        auto priorRanges=nestedRanges;
-        nestedRanges=containsInScope(fd.body_,(Expression e) {
+        // A folded loop carrying a row passes the signed counter and the
+        // packed locals to the next visit. Project the counter at its
+        // reads, including those inside a checked write or an early exit.
+        // As with nested loops, use the same convention across the whole
+        // continuation, including adjacent folds that carry only scalars.
+        auto priorRanges=packedRanges;
+        packedRanges=containsInScope(fd.body_,(Expression e) {
             auto loop=cast(ForExp)e;
-            return loop && containsInScope(loop.bdy,
+            if(!loop) return false;
+            foreach(d;loop.bdy.blscope_.splitVars) {
+                auto t=typeForDecl(d);
+                if(!cast(ArrayTy)t && !cast(VectorTy)t) continue;
+                foreach(outgoing;loop.bdy.blscope_.mergedVars)
+                    if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) return true;
+            }
+            return containsInScope(loop.bdy,
                 (x)=>!!cast(ForExp)x || !!cast(WhileExp)x || !!cast(RepeatExp)x);
         });
-        scope(exit) nestedRanges=priorRanges;
+        scope(exit) packedRanges=priorRanges;
         auto prior=replaysPaths;
         replaysPaths=needsReplay(fd.body_);
         scope(exit) replaysPaths=prior;
