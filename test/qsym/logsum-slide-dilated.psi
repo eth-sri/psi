@@ -1,0 +1,6 @@
+// The exponential is written first, with the opposite sampling order.
+def main(){
+    u := uniform(0,1);
+    v := uniform(0,1);
+    return log(exp(2*v)+2*u); // expected: (([0<r]·([r<2]·(r·(1/2))+[2≤r])+[3<exp(r)]·([exp(r)-2<exp(2)]·(-1/2·log(exp(r)-2))+[exp(2)≤exp(r)-2]·-1))·(1/2)·exp(r))·λ[r]
+}

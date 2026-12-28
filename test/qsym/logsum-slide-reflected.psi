@@ -1,0 +1,6 @@
+// The non-exponential summand also has a signed affine image.
+def main(){
+    u := uniform(-2,0);
+    v := uniform(-1,2);
+    return log(-2*u+exp(-v)); // expected: (([-2<r]·([r<1]·((r+2)·(1/3))+[1≤r])+[4+exp(-2)<exp(r)]·([exp(r)-4<exp(1)]·(-1/3·(log(exp(r)-4)+2))+[exp(1)≤exp(r)-4]·-1))·(1/4)·exp(r))·λ[r]
+}
