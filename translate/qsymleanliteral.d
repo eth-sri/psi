@@ -382,7 +382,8 @@ mixin template LeanLiterals() {
         string joint(Pattern t, Inputs params) {
             if (t.name == "$add") return plus(joint(t.args[0],params),joint(t.args[1],params));
             Pattern[string] sources;
-            Pattern weight;
+            Pattern weight, predicate;
+            bool masksOnly = true;
             void split(Pattern p) {
                 if (p.name == "$mul") {
                     split(p.args[0]);
@@ -390,11 +391,15 @@ mixin template LeanLiterals() {
                 } else if (auto axis = coordinate(p)) {
                     if (axis in sources) throw unsupported(call);
                     sources[axis] = p;
-                } else weight = weight ? pattern("$mul",[weight,p]) : p;
+                } else {
+                    weight = weight ? pattern("$mul",[weight,p]) : p;
+                    if (p.name != "$iverson") masksOnly = false;
+                    else predicate = predicate ? pattern("and",[predicate,p.args[0]]) : p.args[0];
+                }
             }
             split(t);
             if (sources.length != axes.length) throw unsupported(call);
-            string prefix;
+            string prefix, restricted;
             auto inputs = params.dup;
             while (sources.length) {
                 auto pending = sources.length;
@@ -406,7 +411,13 @@ mixin template LeanLiterals() {
                         if (other != name && mentions(law,other)) ready = false;
                     if (!ready) continue;
                     auto binder = fresh();
-                    prefix ~= "sample " ~ paren(sourceOf(law,name,inputs)) ~ " fun " ~ binder ~ " =>\n";
+                    // With only bracket factors the last Lebesgue integral
+                    // is a restricted pushforward. Keep its predicate and map
+                    // separate, just as the literal language does.
+                    if (sources.length == 1 && masksOnly && predicate &&
+                            law.name == "$distributionApply" && law.args[0].name == "λ" && !law.args[0].called)
+                        restricted = binder;
+                    else prefix ~= "sample " ~ paren(sourceOf(law,name,inputs)) ~ " fun " ~ binder ~ " =>\n";
                     inputs[name] = "some " ~ binder;
                     sources.remove(name);
                 }
@@ -414,6 +425,9 @@ mixin template LeanLiterals() {
             }
             string[] entries;
             foreach (name; axes) entries ~= inputs[name];
+            if (restricted)
+                return prefix ~ "Sym.restricted (fun " ~ restricted ~ " => " ~ realTerm(predicate,inputs) ~
+                    ") (fun " ~ restricted ~ " => " ~ product(fields,entries) ~ ")";
             auto values = "ret " ~ paren(product(fields,entries));
             return prefix ~ (weight ? scale(realTerm(weight,inputs),values) : values);
         }

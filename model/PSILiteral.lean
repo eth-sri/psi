@@ -17,6 +17,10 @@ theorem pull_spec (p : Option ℝ) (a : RealAxis) (x : ℝ) :
     evaluated at the drawn value. Scaling a complete row remains strict. -/
 def lebesgue : Program ℝ := ⟨Distribution.lebesgueValue⟩
 
+/-- Map a Lebesgue coordinate into a row on the indicated domain. -/
+def restricted (p : ℝ → Option Bool) (f : ℝ → Option α) : Program α :=
+  ⟨Distribution.pushforwardOnValue (some p) (some f)⟩
+
 def plus (p q : Program α) : Program α := ⟨Distribution.addValue p.run q.run⟩
 
 def scale (w : Option ℝ) (p : Program α) : Program α := ⟨Distribution.scaleValue w p.run⟩
