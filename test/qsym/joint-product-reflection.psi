@@ -1,0 +1,14 @@
+// Clipping the opposite ends of two intervals leaves one negative and
+// one positive product, returned in the opposite order to the draws.
+def main(){
+    a := uniform(-3,-1);
+    b := uniform(2,4);
+    c := uniform(0,1);
+    x := (a+3)*c;
+    y := (b-4)*uniform(0,1);
+    observe(a < -2);
+    observe(b > 3);
+    return (y,x); // expected: ([-1≤y∧(y<0∧(0<x∧x≤1))]·(log(-y)·log(x)))·λ[y]·λ[x]
+}
+
+// qsym expectation: (-1/4,1/4)

@@ -10,7 +10,7 @@ def main(){
     observe(x <= 1);
     observe(x < 3/2);
     observe(1/2 >= y);
-    return (u,v); // expected: ([0<u∧(u≤1/2∧(0<v∧v≤1))]·(-(-2·log(2)-2·log(u))·(1/4)·log(v)))·λ[u]·λ[v]
+    return (u,v); // expected: ([0<u∧(u≤1/2∧(0<v∧v≤1))]·(1/2·log(2·u)·log(v)))·λ[u]·λ[v]
 }
 
 // qsym raw-error: 0

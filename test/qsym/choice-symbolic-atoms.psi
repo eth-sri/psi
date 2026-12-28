@@ -1,0 +1,7 @@
+// Distinct natural-valued atoms share a continuous latent variable.
+def main(){
+    x := gauss(0,2);
+    if x*x < 1 { return 3; }
+    return 5;
+}
+// qsym success: Λ(x:ℕ). erf(1/2)·δ(3)[x]+(-erf(1/2)+1)·δ(5)[x]

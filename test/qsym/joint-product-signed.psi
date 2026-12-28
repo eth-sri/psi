@@ -1,0 +1,10 @@
+// The two products have different numbers of factors and opposite signs.
+def main(){
+    a := uniform(1,3);
+    b := uniform(0,2);
+    c := uniform(0,1);
+    d := uniform(-3,0);
+    return (-2*b*d, c*(a-3)*uniform(0,1)); // expected: ([0<r₁∧(r₁≤12∧(-2≤r₂∧r₂<0))]·(-1/48·log(1/12·r₁)·log(-1/2·r₂)^2))·λ[r₁]·λ[r₂]
+}
+
+// qsym expectation: (3,-1/4)
