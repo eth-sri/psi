@@ -1,7 +1,7 @@
 def main(){
     x := uniform(1,2);
     y := 1/x;
-    return y; // expected: ([y≤1∧1/2≤y]·(y^2)⁻¹)·λ[y]
+    return y; // expected: ([1/2≤y∧y≤1]·(y^2)⁻¹)·λ[y]
 }
 
 // qsym expectation: log(2)

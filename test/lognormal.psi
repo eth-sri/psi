@@ -1,6 +1,6 @@
 
 def mains(){
-	return exp(gauss(0,1)); // expected: ([0<r]·(r⁻¹·sqrt(2·π)⁻¹·exp(-1/2·log(r)^2)))·λ[r]
+	return exp(gauss(0,1)); // expected: ([0<r]·((r·sqrt(2·π))⁻¹·exp(-1/2·log(r)^2)))·λ[r]
 	// TODO: compute normalization constant
 	// TODO: successfully compute cdf
 }

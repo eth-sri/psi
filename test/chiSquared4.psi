@@ -1,5 +1,5 @@
 def main(){
-	return gauss(0,1)^2+gauss(0,1)^2; // expected: ([0<r]·(1/2·exp(-r·(1/2))))·λ[r]
+	return gauss(0,1)^2+gauss(0,1)^2; // expected: ([0≤r]·(1/2·exp(-r·(1/2))))·λ[r]
 }
 
 // qsym expectation: 2

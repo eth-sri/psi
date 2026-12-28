@@ -1,5 +1,5 @@
 def main(a:ℝ,b:ℝ) {
-    return uniform(a,b); // expected: if a≤b then if b=a then δ(a)[r] else ([a≤r∧r≤b]·(b-a)⁻¹)·λ[r] else 0
+    return uniform(a,b); // expected: [a=b]·δ(b)[r]+[a<b]·([a≤r∧r≤b]·(-a+b)⁻¹)·λ[r]
 }
-// qsym expectation: if a≤b then (a+b)·(1/2) else 0
+// qsym expectation: [a=b]·b+[a<b]·(a·(1/2)+b·(1/2))
 // qsym raw-error: [b<a]

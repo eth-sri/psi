@@ -2,7 +2,7 @@
 def main(){
     x := weibull(1,1/2);
     y := weibull(1,5);
-    return (x,y); // expected: ([0<x∧0≤y]·(sqrt(x)⁻¹·(5/2)·y^4·exp(-y^5-sqrt(x))))·λ[x]·λ[y]
+    return (x,y); // expected: (([0<x]·(sqrt(x)⁻¹·(1/2)·exp(-sqrt(x))))·λ[x])·(([0≤y]·(5·y^4·exp(-y^5)))·λ[y])
 }
 // qsym expectation: (2,1/5·tgamma(1/5))
 // qsym raw-error: 0

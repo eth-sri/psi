@@ -1,7 +1,7 @@
 
 def main(){
 	x := gauss(0,1);
-	return x^2; // expected: ([0<r]·(sqrt(2·r·π)⁻¹·exp(-r·(1/2))))·λ[r]
+	return x^2; // expected: ([0<r]·((sqrt(r)·sqrt(2·π))⁻¹·exp(-r·(1/2))))·λ[r]
 }
 
 // qsym expectation: 1
