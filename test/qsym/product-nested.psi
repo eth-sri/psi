@@ -1,0 +1,9 @@
+def main(n:ℕ) {
+    x := 3:ℝ;
+    repeat n {
+        x *= uniform(0,2)*uniform(0,1/2);
+    }
+    return -2*x*uniform(-1,0); // expected: ([0<r∧r≤6]·1/6·(-log(1/6·r))^(2·n)/(2·n)!)·λ[r]
+}
+
+// qsym expectation: 3·(1/4)^n
