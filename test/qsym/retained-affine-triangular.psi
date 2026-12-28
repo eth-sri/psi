@@ -1,0 +1,7 @@
+// The first returned coordinate uses the second draw. Its center depends
+// on the first draw, which is retained in the next coordinate.
+def main() {
+    x := uniform(0,1);
+    y := gauss(x,2);
+    return (x+2*y,2-x,y-x); // expected: ([r₂≤2∧1≤r₂]·(sqrt(π)⁻¹·(1/4)·exp(-1/4·(r₁·(1/2)+r₂·(3/2)-3)^2)))·λ[r₂]·λ[r₁]·δ(r₁·(1/2)+r₂·(3/2)-3)[r₃]
+}
