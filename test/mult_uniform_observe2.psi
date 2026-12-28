@@ -9,8 +9,8 @@ def main(){
         observe(p);
     }
     p := r >= 1/9;
-    return p; // expected: (4/9·(-3·log(2)+2·log(3))^2-8/3·log(2)+16/9·log(3)+8/9)·δ(0)[p]+(-4/9·(-3·log(2)+2·log(3))^2+8/3·log(2)-16/9·log(3)+1/9)·δ(1)[p]
+    return p; // expected: (-4·log(2)^2+16/3·log(2)·log(3)-16/9·log(3)^2-8/9·log(9/8)+1/9)·δ(1)[p]+(4·log(2)^2-16/3·log(2)·log(3)+16/9·log(3)^2+8/9·log(9/8)+8/9)·δ(0)[p]
 }
 
 // qsym raw-error: 0
-// qsym expectation: -4/9·(-3·log(2)+2·log(3))^2+8/3·log(2)-16/9·log(3)+1/9
+// qsym expectation: -4·log(2)^2+16/3·log(2)·log(3)-16/9·log(3)^2-8/9·log(9/8)+1/9
