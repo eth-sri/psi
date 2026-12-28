@@ -20,7 +20,7 @@ struct Source {
     string[] stateHelpers;
     bool locations, retry, recordPaths, recordHeights, computedRange, uniformGuards, queryVisits;
     string repeatConversion;
-    bool literalSlice, jointObservation;
+    bool literalSlice, jointObservation, naturalCounter;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
@@ -81,25 +81,36 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
     // Keep the source program expressed with the ordinary repeatLoop.
     // Expose the implementation as a parameter only when every visit
     // has the same explicit state layout and a fixed unrolling depth.
-    bool packed=p.countedLoop && !p.ranges && !p.wideInteger && !p.signedPower &&
+    bool uniformLayout=p.countedLoop && !p.ranges && !p.wideInteger && !p.signedPower &&
         !p.promotedProjection && !p.promotedState && !p.queryVisits &&
-        !p.rankProofs.length && !helpers.length &&
-        (p.repeatLayout==RepeatLayout.pair || p.repeatLayout==RepeatLayout.single);
-    auto name=packed ? "withVisits (repeatLoop : PSI.Visits)" : "source";
+        !p.rankProofs.length && !helpers.length;
+    bool packed=uniformLayout && (p.repeatLayout==RepeatLayout.pair || p.repeatLayout==RepeatLayout.single);
+    bool naturalCounter=uniformLayout && p.repeatLayout==RepeatLayout.natural;
+    auto name=naturalCounter ? "withCounter (readRepeat : Option ℕ → Option ℕ)" : packed ? "withVisits (repeatLoop : PSI.Visits)" : "source";
     auto code = helpers ~ "noncomputable def " ~ name ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
-    if(packed) {
+    // The source reads its natural argument unchanged. Only the translated
+    // initial state widens it and applies max and floor. Lift the identity
+    // across the entire program, even when the repeat is below other draws.
+    code=code.replace(counterSlot,naturalCounter ? "readRepeat " : "");
+    if(naturalCounter) {
+        code~="\nnoncomputable def source := withCounter id\n";
+        repeatConversion="Eq.trans (congrArg (fun counter : Option ℕ → Option ℕ => " ~
+            run.replace("source","(withCounter counter)") ~ ") repeatCounter_eq) rfl";
+    } else if(packed) {
         code~="\nnoncomputable def source := withVisits (@PSI.repeatLoop)\n";
         auto proof=p.repeatLayout==RepeatLayout.single ? "PSI.repeatPackedOne_eq" : "PSI.repeatPacked_eq";
         repeatConversion="Eq.trans (congrArg (fun visit : PSI.Visits => " ~
             run.replace("source","(withVisits (@visit))") ~ ") " ~ proof ~ ") rfl";
     }
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice,p.jointObservation);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice,p.jointObservation,naturalCounter);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
 private string paren(string s) { return "(" ~ s ~ ")"; }
 
-private enum RepeatLayout { absent, single, pair, other }
+private enum RepeatLayout { absent, single, pair, natural, other }
+// Resolved once all loop layouts and helper scopes are known.
+private enum counterSlot = "@repeatCounter@";
 
 private final class SourceWriter {
     RepeatLayout repeatLayout;
@@ -2858,7 +2869,7 @@ private final class SourceWriter {
     Declaration[Declaration] rowBounds;
     string iteration(CompoundExp block,Locals env,Expression resultType,Finish next,
                      Expression condition,string count,Declaration index=null,string rowRange=null,string runtimeCount=null,
-                     bool rowKernel=false,int trips=-1,string visits=null) {
+                     bool rowKernel=false,int trips=-1,string visits=null,bool naturalCounter=false) {
         if(!block.blscope_) throw unsupported(block);
         recursive=true;
         string prefix;
@@ -2917,7 +2928,10 @@ private final class SourceWriter {
         bool nested=(runtimeCount || loopBudget.nested && count) && !index;
         string remaining, resume;
         if(nested) {
-            repeatLayout=RepeatLayout.other;
+            if(naturalCounter && (repeatLayout==RepeatLayout.absent || repeatLayout==RepeatLayout.natural)) {
+                repeatLayout=RepeatLayout.natural;
+                runtimeCount=counterSlot ~ paren(runtimeCount);
+            } else repeatLayout=RepeatLayout.other;
             remaining=fresh();
             resume=fresh();
             names=remaining~names;
@@ -3069,7 +3083,7 @@ private final class SourceWriter {
             // body exits early or modifies a variable used by the bound.
             return read(r.num,env,resultType,(v){
                 auto initial=r.num.type is ℕt()?v:"Option.map Int.toNat " ~ paren(castValue(v,r.num.type,ℤt()));
-                return iteration(r.bdy,env,resultType,next,null,null,null,null,initial);
+                return iteration(r.bdy,env,resultType,next,null,null,null,null,initial,false,-1,null,r.num.type is ℕt());
             });
         }
         auto count=bound.asIntegerConstant();
