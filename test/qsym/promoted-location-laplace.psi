@@ -1,0 +1,3 @@
+def main(n:ℕ){
+    return laplace(n,1); // expected: (1/2·exp(-abs(r-n)))·λ[r]
+}

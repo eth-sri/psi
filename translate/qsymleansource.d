@@ -20,7 +20,7 @@ struct Source {
     string[] stateHelpers;
     bool locations, retry, recordPaths, recordHeights, computedRange, uniformGuards, queryVisits;
     string repeatConversion;
-    bool literalSlice, jointObservation, naturalCounter, strictScore;
+    bool literalSlice, jointObservation, naturalCounter, strictScore, locationValues;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
@@ -102,7 +102,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
         repeatConversion="Eq.trans (congrArg (fun visit : PSI.Visits => " ~
             run.replace("source","(withVisits (@visit))") ~ ") " ~ proof ~ ") rfl";
     }
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice,p.jointObservation,naturalCounter,p.strictScore);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice,p.jointObservation,naturalCounter,p.strictScore,p.locationValues);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -124,7 +124,7 @@ private final class SourceWriter {
     mixin LeanRecords!();
 
     bool computedRange, uniformGuards, queryVisits;
-    bool checked, continuous, strictScore, recursive, retry, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
+    bool checked, continuous, strictScore, locationValues, recursive, retry, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
     bool slices, literalSlice;
     string[] helpers;
@@ -439,6 +439,31 @@ private final class SourceWriter {
         if(d && d.canonicalSource in env) return d.canonicalSource;
         return null;
     }
+    // The payload of a bound scalar is present. Keep each total
+    // widening in the term, including the floor of a range position.
+    // Leave general partial expressions under their strict assignment.
+    private string promotedLocation(Expression e,Locals env) {
+        auto id=cast(Identifier)e;
+        if(!id) return null;
+        auto key=binding(id.meaning,env);
+        if(!key || key in localRows) return null;
+        string how;
+        switch(isNumericTy(e.type)) {
+            case NumericType.ℕt:
+                how="natural";
+                for(auto d=key;d;d=d.splitFrom) if(auto read=d in rowIndices) {
+                    *read=true;
+                    how="position";
+                    break;
+                }
+                break;
+            case NumericType.ℤt: how="integer"; break;
+            case NumericType.ℚt: how="rational"; break;
+            default: return null;
+        }
+        return "LocationValue." ~ how ~ " " ~ paren(env[key]);
+    }
+
     string lookup(Declaration d, Locals env) {
         auto key=binding(d,env);
         return key ? env[key] : null;
@@ -1961,6 +1986,11 @@ private final class SourceWriter {
                 if((name=="gauss" || name=="laplace") && args && args.e.length==2) {
                     auto location=args.e[0];
                     if(hasParameter(location) && !(cast(Identifier)location && location.type is ℝ())) {
+                        if(auto v=promotedLocation(location,env)) {
+                            locationValues=true;
+                            auto law=name ~ "Located " ~ paren(v) ~ " " ~ constant(args.e[1]) ~ validLiteral;
+                            return checked?"draw " ~ paren(law):law;
+                        }
                         auto m=fresh();
                         auto law=name ~ "At " ~ m ~ " " ~ constant(args.e[1]) ~ validLiteral;
                         return "assign " ~ paren(realCoordinate(location,env)) ~ " fun " ~ m ~ " =>\n" ~
