@@ -12,6 +12,27 @@ import ast.type : VectorTy, FunTy;
 // and symbolic loops keep their counters in a recursive kernel.
 enum loopUnrollThreshold = 10;
 
+// A fold shares the code of the body, but can still duplicate the
+// continuation at each decision. Prefer a kernel if its potential
+// paths exceed the finite observer's budget of 64 leaves. This is a
+// cost estimate only. The ordinary fold remains available on failure.
+bool keepBranchingLoop(Expression body, int trips) {
+    import ast.expression : IteExp;
+    if(trips<2 || trips>loopUnrollThreshold) return false;
+    // Finite alternatives alone often reduce to a small table already
+    // in a fold. Real-valued calls can leave a fresh integral in every
+    // copy of the continuation, even for a small discrete output.
+    import ast.type : ℝ;
+    int decisions;
+    bool realCall;
+    foreach(e;body.subexpressions) {
+        if(cast(IteExp)e) ++decisions;
+        if(cast(CallExp)e && e.type is ℝ()) realCall=true;
+        if(realCall && decisions*trips>6) return true;
+    }
+    return false;
+}
+
 // Limit the product of static trip counts along each path. A residual
 // kernel must keep its back edge as a direct application, so its body
 // has no allowance for passing that edge to a nested step combinator.

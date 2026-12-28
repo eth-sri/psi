@@ -4,7 +4,7 @@ module qsymleansource;
 
 import ast.declaration, ast.expression, ast.type;
 import ast.semantic_ : BuiltIn, isBuiltIn, isBuiltInCall, isPreludeCall, isOpAssignExp, typeForDecl;
-import qsymshape : rowProducer, groupedRow, compactRow, keepRowLoop, loopUnrollThreshold, shortRangeCount, LoopBudget, VectorFill, vectorFill;
+import qsymshape : rowProducer, groupedRow, compactRow, keepRowLoop, keepBranchingLoop, loopUnrollThreshold, shortRangeCount, LoopBudget, VectorFill, vectorFill;
 import std.array : join, replace;
 import std.conv : text;
 import std.exception : enforce;
@@ -3090,7 +3090,9 @@ private final class SourceWriter {
         if(!count || count.get()<0) throw unsupported(r);
         countedLoop |= count.get()>0;
         string visits(string n) {
-            auto initial=count.get()>loopUnrollThreshold ? "some (" ~ n ~ " : ℕ)" : null;
+            auto kernel=count.get()>loopUnrollThreshold ||
+                preferRowLoops && !loopBudget.nested && keepBranchingLoop(r.bdy,cast(int)count.get());
+            auto initial=kernel ? "some (" ~ n ~ " : ℕ)" : null;
             import std.conv : to;
             return iteration(r.bdy,env,resultType,next,null,n,null,null,initial,false,
                 initial ? -1 : count.get().to!int,null,initial.length != 0);
@@ -3146,6 +3148,7 @@ private final class SourceWriter {
             n=k.get().to!size_t;
             return true;
         });
+        if(halfOpen && preferRowLoops && !loopBudget.nested && keepBranchingLoop(f.bdy,trips)) rowKernel=true;
         bool finite=loopBudget.admits(trips) && !rowKernel;
         bool computed=runtime && halfOpen && finite;
         if(halfOpen && !finite) runtime=true;

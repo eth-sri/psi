@@ -1,0 +1,14 @@
+// Short half-open ranges can still have exponentially many branch paths.
+def main(){
+    x := 0;
+    for i in 0..8 {
+        if x < 3 {
+            if uniform(-1,1) < 1-x/2 {
+                x += 1;
+            }
+        }
+    }
+    return x; // expected: 1/16384·δ(1)[x]+381/16384·δ(2)[x]+8001/8192·δ(3)[x]
+}
+
+// qsym expectation: 48769/16384

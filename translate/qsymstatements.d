@@ -765,7 +765,7 @@ mixin template QStatements(){
 		// Retain a growing row in the loop state. Substituting each
 		// continuation would duplicate the nested lookups at every step.
 		bool returnsVector=cast(ForExp)sourceLoop && carriesArray && cast(VectorTy)resultType;
-		import qsymshape : keepRowLoop;
+		import qsymshape : keepRowLoop, keepBranchingLoop;
 		bool rowKernel=carriesVector && !loopBudget.nested && !sourceStage && !countVisits &&
 			!boundedRecordTraversal(body) && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType);
 		if(rowKernel) keptRowLoop=true;
@@ -774,7 +774,11 @@ mixin template QStatements(){
 		bool canFold=!loopBudget.nested || cast(ForExp)sourceLoop;
 		if(start && canFold && !sourceStage && !countVisits && !carriesVector && !returnsVector && !boundedRecordTraversal(body)){
 			auto trips=shortLoopCount(sourceLoop,outer);
-			if(trips>=0 && !loopBudget.nested && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType))
+			auto choice=cast(RepeatExp)sourceLoop !is null;
+			if(auto f=cast(ForExp)sourceLoop) if(auto range=f.aggr.isRange)
+				choice=!range.step && !range.leftExclusive && range.rightExclusive;
+			if(trips>=0 && !loopBudget.nested && preferRowLoops &&
+				(keepRowLoop(cast(ForExp)sourceLoop,resultType) || choice && keepBranchingLoop(body,trips)))
 				keptRowLoop=true;
 			else if(loopBudget.admits(trips)){
 				foldedTrips=trips;

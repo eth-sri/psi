@@ -21,3 +21,5 @@ def main(){
       estimateProb(count <= 500);
       estimateProb(count <= 1000)*/
 }
+
+// qsym expectation: 3265306/390625
