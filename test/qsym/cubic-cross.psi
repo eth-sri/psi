@@ -1,0 +1,5 @@
+// Three inverse branches on the common image (-2, 2).
+def main(){
+    x := uniform(-2,2);
+    return x*x*x - 3*x; // expected: (1/4·(if -2<r∧r<2 then 1/(12·cos(acos(-1/2·r)/3)^2-3) else 0)+1/2·(if -2<r∧r<2 then 1/(6-24·sin(asin(1/2·r)/3)^2) else 0)+1/4·(if -2<r∧r<2 then 1/(12·cos(acos(1/2·r)/3)^2-3) else 0))·λ[r]
+}

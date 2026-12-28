@@ -1,0 +1,6 @@
+// args: --cdf
+// The source crosses just one critical point. The two ranges overlap.
+def main(){
+    x := uniform(0,2);
+    return x^3-3*x; // expected: 1/2·(if r≤-2 then 0 else if 0≤r then 1 else (1+2·sin(asin(1/2·r)/3)))+1/2·(if r≤-2 then 0 else if 2≤r then 1 else (-1+2·cos(acos(1/2·r)/3)))
+}
