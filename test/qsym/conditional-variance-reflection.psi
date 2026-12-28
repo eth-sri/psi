@@ -1,0 +1,7 @@
+// Both admissibility and a zero test simplify to comparisons with 1.
+// The actual variance still has slope -2, and the chart reverses orientation.
+def main(){
+    x := gauss(1,4);
+    y := gauss(gauss(3-2*x,3),2-2*x);
+    return (y+1,2*x-3); // expected: ([r₂<-1]·(sqrt(2·π)⁻¹·sqrt(2·(-r₂+2)·π)⁻¹·(1/4)·exp(-1/8·(r₂·(1/2)+1/2)^2-(-2·r₂+4)⁻¹·(r₁+r₂-1)^2)))·λ[r₁]·λ[r₂]
+}
