@@ -2,6 +2,6 @@
 def main(){
     p := gauss(-1,2);
     k := infer(()=>flip((2-p)/3));
-    return expectation(k); // expected: ([0≤r∧r≤1]·(sqrt(4/9·π)⁻¹·exp(-9/4·(r-1)^2)))·λ[r]
+    return expectation(k); // expected: ([0≤r∧r≤1]·(sqrt(π)⁻¹·(3/2)·exp(-9/4·(r-1)^2)))·λ[r]
 }
-// qsym raw-error: 1/2·erfc(3/2)+1/2
+// qsym raw-error: -1/2·erf(3/2)+1

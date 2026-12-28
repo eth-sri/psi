@@ -5,4 +5,4 @@ def main(){
 	k := infer(()=>flip(p));
 	return expectation(k); // expected: ([0≤r∧r≤1]·(sqrt(2·π)⁻¹·exp(-1/2·r^2)))·λ[r]
 }
-// qsym raw-error: 1/2·erfc(1/2·sqrt(2))+1/2
+// qsym raw-error: -1/2·erf(sqrt(2)⁻¹)+1
