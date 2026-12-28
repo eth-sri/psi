@@ -5,4 +5,4 @@ def main(n:ℕ){
     }
     return x;
 }
-// qsym expectation: [i/n for i in 0..n]
+// qsym expectation: [n⁻¹·i for i in 0..n]

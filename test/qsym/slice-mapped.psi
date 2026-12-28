@@ -5,6 +5,6 @@ def main(n:ℕ){
         x[i]=uniform(0,1)+i;
         y[i]=uniform(0,1);
     }
-    return (x,y); // expected: ∏(i<n). (((([0≤x[i]-i∧x[i]-i≤1]:ℝ))·λ[x[i]])·[0≤y[i]∧y[i]≤1]·λ[y[i]])
+    return (x,y); // expected: ∏(i<n). (([i≤x[i]∧x[i]≤i+1]·λ[x[i]])·([0≤y[i]∧y[i]≤1]·λ[y[i]]))
 }
 // qsym expectation: ([i+1/2 for i in 0..n],[1/2 for i in 0..n])

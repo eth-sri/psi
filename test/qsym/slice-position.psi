@@ -5,6 +5,6 @@ def main(n:ℕ){
         x[i]=i;
         y[i]=2;
     }
-    return (x,y); // expected: ∏(i<n). ((δ(i)[x[i]])·(δ(2)[y[i]]))
+    return (x,y); // expected: (δ([i for i in 0..n])[x])·(δ([2 for i in 0..n])[y])
 }
 // qsym expectation: ([i for i in 0..n],[2 for i in 0..n])
