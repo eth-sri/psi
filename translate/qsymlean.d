@@ -180,6 +180,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(!path.length) return shown;
     enum header="import QSym\n";
     string model=import("model/PSI.lean")[header.length..$];
+    if(input.jointObservation) model~="\n" ~ import("model/PSIJoint.lean");
     if(input.continuous) model~="\n" ~ import("model/PSIContinuous.lean");
     if(input.uniformGuards) model~="\n" ~ import("model/PSIUniformComparison.lean");
     if(input.unions) model~="\n" ~ import("model/PSIUnion.lean");

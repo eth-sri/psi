@@ -1,0 +1,17 @@
+// args: --nonormalize
+// The first filter halves the mass before inference. Conditioning the
+// second coordinate then has total likelihood 1/3, independent of x.
+def pair(){
+    x := uniform(0,4);
+    observe(x < 2);
+    y := uniform(0,3);
+    return (x,y);
+}
+
+def main(){
+    d := infer(pair);
+    alias := d;
+    (a,b) := sample(alias);
+    cobserve(1,b);
+    return a; // expected: ([0≤a∧a≤2]·(1/6))·λ[a]
+}

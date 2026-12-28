@@ -20,7 +20,7 @@ struct Source {
     string[] stateHelpers;
     bool locations, retry, recordPaths, recordHeights, computedRange, uniformGuards, queryVisits;
     string repeatConversion;
-    bool literalSlice;
+    bool literalSlice, jointObservation;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
@@ -93,7 +93,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
         repeatConversion="Eq.trans (congrArg (fun visit : PSI.Visits => " ~
             run.replace("source","(withVisits (@visit))") ~ ") " ~ proof ~ ") rfl";
     }
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice,p.jointObservation);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -1206,7 +1206,8 @@ private final class SourceWriter {
         // suffix. Instantiating two different formals with the same
         // carrier can join their fields into a single vector. In that case
         // lay out the function at this application, including its body.
-        if(sharedLayout) {
+        auto joint=jointArguments(c,jointSources);
+        if(sharedLayout || joint.length) {
             string definition;
             auto name=local(outer.getName,text("inst",++serial));
             {
@@ -1218,6 +1219,9 @@ private final class SourceWriter {
                     if(p.name && p.name.meaning) typeBinders[p.name.meaning]=types[i];
                 }
                 foreach(d;fd.capturedDecls) if(!lookup(d,typeBinders)) throw unsupported(c);
+                auto enclosing=jointSources;
+                if(joint.length) jointSources=joint;
+                scope(exit) jointSources=enclosing;
                 definition="let " ~ name ~ " : " ~ carrier(fd.ftype.dom) ~ " → " ~
                     (checked?"Checked ":"Program ") ~ carrier(fd.ret) ~ " :=\n  " ~
                     indent(functionValue(lambda,null)) ~ "\n";
@@ -1997,7 +2001,18 @@ private final class SourceWriter {
             if(auto id=cast(Identifier)c.e) if(id.meaning) {
                 if(auto fd=cast(FunctionDef)id.meaning.canonicalSource) {
                     if(fd.isSquare || !fd.body_) throw unsupported(c);
-                    auto callee=functionName(fd,c);
+                    auto joint=jointArguments(c,jointSources);
+                    string callee;
+                    if(joint.length) {
+                        // Different calls can supply different producers at
+                        // the same type. Keep the specialized closure local.
+                        if(fd in functions) throw unsupported(c);
+                        auto enclosing=jointSources;
+                        jointSources=joint;
+                        scope(exit) jointSources=enclosing;
+                        scope(exit) functions.remove(fd);
+                        callee=paren(functionBody(fd));
+                    } else callee=functionName(fd,c);
                     if(!fd.params.length) {
                         if(c.arg.type !is unit || !cast(TupleExp)c.arg) throw unsupported(c);
                         return callee;
@@ -2444,6 +2459,7 @@ private final class SourceWriter {
 
     string statements(Expression[] seq,Locals env, Expression resultType, Finish finish) {
         if (!seq.length) return finish(env);
+        if(auto term=sampleJoint(seq,env,resultType,finish)) return term;
         if(auto term=observedLocal(seq,env,resultType,finish)) return term;
         auto e=seq[0];
         visit();

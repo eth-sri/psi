@@ -1,0 +1,15 @@
+// compilation error
+
+def pair(){
+    x := uniform(0,4);
+    y := uniform(0,3);
+    return (x,y);
+}
+
+def main(d:Distribution[ℝ×ℝ]){ // error: cobserve needs a fresh continuous coordinate in its incoming joint
+    prior := infer(pair);
+    prior = d;
+    (a,b) := sample(prior);
+    cobserve(1,b);
+    return a;
+}

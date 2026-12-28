@@ -25,6 +25,9 @@ SECOND = "massD(weightD(λ(x:ℝ).x^2,{d}))"
 # The while loop counts failures before a fair coin first stops it:
 # P(N=k) = 2^(-k-1) for k >= 0, so E[N] = 1.
 CASES = {
+    "cobserve-joint-alias": (EXAMPLES / "cobserve-joint-alias.psi", {MASS: "1/3", MEAN: "1/3"}),
+    "cobserve-joint-field": (EXAMPLES / "cobserve-joint-field.psi", {MASS: "1/2", MEAN: "1/4"}),
+    "cobserve-joint-call": (EXAMPLES / "cobserve-joint-call.psi", {MASS: "1/4", MEAN: "1/4"}),
     "cobserve-stored-infer": (EXAMPLES / "cobserve-stored-infer.psi", {MASS: "1/2", atom(1): "1/2"}),
     "cobserve-normalized": (EXAMPLES / "cobserve-normalized.psi", {MASS: "1/2", atom(1): "1/2"}),
     "cobserve-normalized-excluded": (EXAMPLES / "cobserve-normalized-excluded.psi", {MASS: "0", "massD(weightD(λ(y:ℝ).1/(y-2),{d}))": "0"}),
@@ -303,6 +306,7 @@ REJECTIONS = {
     "sample-empty": (EXAMPLES / "sample-empty.psi", "expected a sampleFrom signature"),
     "sample-arity": (EXAMPLES / "sample-arity.psi", "expected 2 additional arguments to sampleFrom"),
     "sample-duplicate": (EXAMPLES / "sample-duplicate.psi", "duplicate sampleFrom variable 'x'"),
+    "cobserve-joint-replaced": (EXAMPLES / "cobserve-joint-replaced.psi", "fresh continuous coordinate"),
     "cobserve-replaced-infer": (EXAMPLES / "cobserve-replaced-infer.psi", "fresh continuous coordinate"),
     "indexed-self-bound": (EXAMPLES / "indexed-self-bound.psi", "independent of its index"),
     "indexed-unbound": (EXAMPLES / "indexed-unbound.psi", "free variable in indexed sampleFrom literal"),

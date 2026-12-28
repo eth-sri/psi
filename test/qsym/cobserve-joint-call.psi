@@ -1,0 +1,16 @@
+// args: --nonormalize
+def pair(){
+    y := uniform(0,2);
+    x := uniform(0,4);
+    return (y,x);
+}
+
+def pick(d:Distribution[ℝ×ℝ],u:ℝ){
+    (y,x) := sample(d);
+    cobserve(x,u);
+    return y;
+}
+
+def main(){
+    return pick(infer(pair),1); // expected: ([0≤r∧r≤2]·(1/8))·λ[r]
+}

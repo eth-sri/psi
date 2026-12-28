@@ -228,6 +228,15 @@ Function bodies consist of a sequence of statements, possibly referencing the va
   equals the given value. The probability that the variable is equal to the expression must be zero, but the probability density at that point
   must be positive. *Note:* This is not currently enforced automatically by PSI, therefore some care is required when using this primitive.
 
+  When `(s,t) := sample(infer(f));` is followed by `cobserve(s,x);`, PSI can
+  trace the observed coordinate back into a known, closed producer `f`.
+  It keeps `t` on the same draw and normalizes by the mass before the
+  observation. This also works through local aliases, nested tuple patterns
+  and direct calls, including the curried function in [disintegrate.psi](test/disintegrate.psi).
+  The producer must return a tuple of values or total arithmetic expressions
+  and expose a supported continuous observation. An arbitrary distribution
+  parameter alone does not supply that information.
+
 - `assert(expression);` puts the program in the error state in case the expression is equal to zero (PSI will then report the probability of error).
 
 - `return expression;` terminates the procedure with the given result.

@@ -334,6 +334,38 @@ mixin template LeanObservations() {
         return varies?body:"check " ~ paren(test) ~ " <|\n" ~ body;
     }
 
+    import qsymjointobserve : JointSources, jointArguments, observedJoint;
+    private JointSources jointSources;
+    bool jointObservation;
+
+    private string sampleJoint(Expression[] seq, Locals env, Expression resultType, Finish finish) {
+        auto g=observedJoint(seq,jointSources);
+        if(!g.producer || !checked) return null;
+        auto f=g.producer;
+        jointObservation=true;
+        Locals locals;
+        string prefix;
+        if(g.parameter) {
+            auto name=fresh();
+            locals[g.parameter.meaning]=name;
+            prefix="assign " ~ paren(atomic(g.parameter,env)) ~ " fun " ~ name ~ " =>\n";
+        }
+        string prior, restricted;
+        {
+            auto previous=current;
+            current=f;
+            scope(exit) current=previous;
+            prior=statements(f.body_.s,locals.dup,f.ret,(Locals unused)=>"reject");
+            restricted=statements(g.scored,locals,f.ret,(Locals unused)=>"reject");
+        }
+        auto source=prefix ~ "sampleOnChart " ~ paren(prior) ~ " " ~ paren(restricted);
+        auto value=fresh();
+        auto rest=pattern(g.binding.e1,f.ret,"some " ~ value,g.binding,env.dup,resultType,
+            (Locals after)=>statements(g.unpack,after,resultType,
+                (Locals unpacked)=>statements(seq[2..$],unpacked,resultType,finish)));
+        return sequence(source,value,rest,resultType);
+    }
+
     private string observedLocal(Expression[] seq,Locals env,Expression resultType,Finish finish) {
         if(seq.length<2) return null;
         alias first = unscopedStatement;

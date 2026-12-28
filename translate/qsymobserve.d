@@ -619,6 +619,54 @@ mixin template QObserve(){
 	}
 
 	private bool[FunctionDef] observing;
+	import qsymjointobserve : JointSources, jointArguments, observedJoint;
+	private JointSources jointSources;
+
+	private string jointCall(CallExp call, Env env) {
+		auto sources=jointArguments(call,jointSources);
+		if(!sources.length) return null;
+		string f;
+		{
+			auto outer=jointSources;
+			jointSources=sources;
+			scope(exit) jointSources=outer;
+			f=trivial(call.e,env);
+		}
+		if(!f) return null;
+		return bindAs(call.arg,(cast(FunTy)call.e.type).dom,env,(v)=>"("~f~")("~v~")");
+	}
+
+	private string jointSample(Expression[] seq,Env env,Expression resultType,Fallthrough next) {
+		auto g=observedJoint(seq,jointSources);
+		if(!g.producer) return null;
+		auto f=g.producer;
+		auto ty=typeName(f.ret,env);
+		auto locals=env.dup;
+		string name, value;
+		if(g.parameter) {
+			value=trivial(g.parameter,env);
+			if(!value) return null;
+			name=fresh();
+			locals[g.parameter.meaning]=name;
+		}
+		auto outer=answerType;
+		string raw,score;
+		{
+			answerType=ty;
+			scope(exit) answerType=outer;
+			raw=statements(f.body_.s,locals,f.ret,(Env unused)=>reject(ty));
+			score=statements(g.scored,locals,f.ret,(Env unused)=>reject(ty));
+		}
+		auto z=fresh();
+		auto normalized="scaleD(1/"~z~","~score~")";
+		import astopt : noCheck;
+		if(!noCheck) normalized="(if "~z~"≠0 then "~normalized~" else "~fault(ty)~")";
+		auto law="(λ("~z~":ℝ)."~normalized~")(massD("~raw~"))";
+		if(name) law="(λ("~name~":"~typeName(g.parameter.type,env)~")."~law~")("~value~")";
+		return sequence(law,ty,outer,(v)=>bindPattern(g.binding.e1,v,f.ret,g.binding,env,
+			(Env after)=>statements(g.unpack,after,resultType,next)));
+	}
+
 	private string observedCall(CallExp call,Env env,DefineExp binding=null,
 			DefineExp store=null,Fallthrough next=null){
 		Expression target;

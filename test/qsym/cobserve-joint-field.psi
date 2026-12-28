@@ -1,0 +1,14 @@
+// args: --nonormalize
+// Destructuring introduces temporaries. The observed field in the
+// nested pair must still refer to the very same x that is returned.
+def point(){
+    x := uniform(0,1);
+    y := uniform(0,2);
+    return ((x,y-x),7);
+}
+
+def main(){
+    ((x,t),z) := sample(infer(point));
+    cobserve(t,0);
+    return x; // expected: ([0≤x∧x≤1]·(1/2))·λ[x]
+}

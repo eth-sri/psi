@@ -341,6 +341,7 @@ mixin template QExpressions(){
 			if(isBuiltInCall(c)==BuiltIn.sampleFrom) return sampleExpr(c,env);
 			if(auto d=certifiedContinuousSampler(c,env)) return d;
 			if(auto d=observedCall(c,env)) return d;
+			if(auto d=jointCall(c,env)) return d;
 			auto builtin=isPreludeCall(c);
 			// The prelude flip range assertion is decidable before translating
 			// its body when both numerator and denominator are integer literals.
