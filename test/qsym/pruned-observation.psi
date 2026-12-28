@@ -1,0 +1,10 @@
+// The rejected arm has no outcomes. Its weight 1-y can be negative outside
+// the support. The surviving density is 3 y³ before normalization.
+def main(){
+    x := uniform(0,1);
+    y := x^(1/3);
+    observe(flip(y));
+    return y; // expected: ([0≤y∧y≤1]·(4·y^3))·λ[y]
+}
+// qsym success: Λ(y:ℝ). ([0≤y∧y≤1]·(3·y^3))·λ[y]
+// qsym expectation: 4/5
