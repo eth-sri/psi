@@ -6,7 +6,7 @@ def main(p){
     x := geometric(p);
     observe(x < 4);
     m := Expectation(x);
-    return Expectation((x-m)^2); // expected: if 0<p∧p≤1 then (1-(1-p)^4)·δ((1-p)/p^2-16·(1-p)^4/(1-(1-p)^4)^2)[r] else 0
+    return Expectation((x-m)^2); // expected: [0<p∧p≤1]·(-p^4+4·p^3-6·p^2+4·p)·δ((-p^5+9·p^4-36·p^3+68·p^2-60·p+20)·((p^3-4·p^2+6·p-4)^2)⁻¹)[r]
 }
 
 // qsym raw-error: [p=0]

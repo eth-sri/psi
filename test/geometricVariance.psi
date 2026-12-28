@@ -3,8 +3,8 @@ def main(p){
 	x := geometric(p);
 	μ := Expectation(x);
 	ν := Expectation((x-μ)^2);
-	return (μ,ν); // expected: if 0<p∧p≤1 then δ((1-p)/p)[μ]·δ((1-p)/p^2)[ν] else 0
+	return (μ,ν); // expected: [0<p∧p≤1]·δ((-p+1)·p⁻¹,(-p+1)·(p^2)⁻¹)[μ,ν]
 }
 
 // qsym raw-error: [p≤0∨1<p]
-// qsym expectation: if 0<p∧p≤1 then ((1-p)/p,(1-p)/p^2) else (0,0)
+// qsym expectation: [0<p∧p≤1]·(-1+p⁻¹,-p⁻¹+(p^2)⁻¹)

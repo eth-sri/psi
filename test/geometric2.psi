@@ -2,8 +2,8 @@
 def main(p){
 	x:=geometric(p);
 	observe(x<=10);
-	return Expectation(x); // expected: if 0<p∧p≤1 then δ((1-p)/p-11·(1-p)^11/(1-(1-p)^11))[r] else 0
+	return Expectation(x); // expected: [0<p∧p≤1]·δ(((-10-p⁻¹)·(-p+1)^11+(-p+1)·p⁻¹)·(-(-p+1)^11+1)⁻¹)[r]
 }
 
 // qsym raw-error: [p≤0∨1<p]
-// qsym expectation: if 0<p∧p≤1 then (1-p)/p-11·(1-p)^11/(1-(1-p)^11) else 0
+// qsym expectation: [0<p∧p≤1]·((-10-p⁻¹)·(-p+1)^11+(-p+1)·p⁻¹)·(-(-p+1)^11+1)⁻¹
