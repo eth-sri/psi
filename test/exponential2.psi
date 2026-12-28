@@ -1,6 +1,6 @@
 
 def main(β,X){
-	return exponential(β)>=X; // expected: if 0<β then ([0<X]·-exp(-β·X)+[X≤0]·-1+1)·δ(0)[r]+([0<X]·exp(-β·X)+[X≤0])·δ(1)[r] else 0
+	return exponential(β)>=X; // expected: [0<β∧0<X]·(exp(-β·X)·δ(1)[r]+(-exp(-β·X)+1)·δ(0)[r])+[0<β∧X≤0]·δ(1)[r]
 }
 
 // qsym raw-error: [β≤0]
