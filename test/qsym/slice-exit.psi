@@ -9,6 +9,6 @@ def main(n:ℕ){
         l+=2;
         y[i]=uniform(0,1/l);
     }
-    return x; // expected: ∏(i<n). (((1-1/2^(2^(i+1)))·δ(0)[x[i]]+1/2^(2^(i+1))·δ(1)[x[i]]))
+    return x; // expected: ∏(i<n). ((1-((2^(2^i))^2)⁻¹)·δ(0)[x[i]]+((2^(2^i))^2)⁻¹·δ(1)[x[i]])
 }
-// qsym expectation: [1/2^(2^(i+1)) for i in 0..n]
+// qsym expectation: [((2^(2^i))^2)⁻¹ for i in 0..n]

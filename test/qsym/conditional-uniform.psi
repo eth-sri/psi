@@ -2,6 +2,6 @@
 def main() {
     x := uniform(0,3);
     y := uniform(0,2*x);
-    return -2*y; // expected: ([r<0∧-12≤r]·(-1/12·log(-1/12·r)))·λ[r]
+    return -2*y; // expected: ([-12≤r∧r<0]·(-1/12·log(-r·(1/12))))·λ[r]
 }
 // qsym expectation: -3

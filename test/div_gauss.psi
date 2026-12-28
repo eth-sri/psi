@@ -2,7 +2,7 @@
 def main(){
     X := gauss(0,1);
     Y := gauss(0,1);
-    return X/Y; // expected: ((r^2+1)⁻¹·π⁻¹)·λ[r]
+    return X/Y; // expected: ((r^2+1)·π)⁻¹·λ[r]
 }
 
 // qsym raw-error: 0

@@ -5,7 +5,7 @@ def main(rate) {
     observe(0 <= rate && rate <= 1);
     x := geometric(rate);
     observe(x < 3);
-    return Expectation(x); // expected: if 0<rate∧rate≤1 then (1-(1-rate)^3)·δ((1-rate)/rate-3·(1-rate)^3/(1-(1-rate)^3))[r] else 0
+    return Expectation(x); // expected: [0<rate∧rate≤1]·(rate^3-3·rate^2+3·rate)·δ((2·rate^2-5·rate+3)·(rate^2-3·rate+3)⁻¹)[r]
 }
-// qsym expectation: if 0<rate∧rate≤1 then (1-(1-rate)^3)·((1-rate)/rate-3·(1-rate)^3/(1-(1-rate)^3)) else 0
+// qsym expectation: [0<rate∧rate≤1]·(2·rate^3-5·rate^2+3·rate)
 // qsym raw-error: [rate=0]

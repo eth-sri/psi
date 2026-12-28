@@ -3,6 +3,6 @@ def main() {
     z := uniform(0,2);
     x := uniform(0,1);
     y := uniform(-2,0);
-    return x*x+y^2+z*z >= 1; // expected: (1/24·π)·δ(0)[r]+(-1/24·π+1)·δ(1)[r]
+    return x*x+y^2+z*z >= 1; // expected: (-1/24·π+1)·δ(1)[r]+(1/24·π)·δ(0)[r]
 }
 // qsym expectation: -1/24·π+1

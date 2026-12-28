@@ -2,6 +2,6 @@
 def main() {
     x := uniform(-2,2);
     y := uniform(-1,1);
-    return x^2+4*y*y <= 4; // expected: (-1/4·π+1)·δ(0)[r]+(1/4·π)·δ(1)[r]
+    return x^2+4*y*y <= 4; // expected: (1/4·π)·δ(1)[r]+(-1/4·π+1)·δ(0)[r]
 }
 // qsym expectation: 1/4·π

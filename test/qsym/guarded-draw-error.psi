@@ -1,0 +1,10 @@
+// args: --nonormalize
+// Invalid draws and rejected inputs have the same empty success law.
+// Only inputs that pass the first observation can reach the draw.
+def main(p) {
+    observe(0 <= p && p <= 1);
+    x := flip(2*p);
+    observe(x);
+    return 2; // expected: [0≤p∧p≤1/2]·2·p·δ(2)[r]
+}
+// qsym raw-error: [1/2<p∧p≤1]

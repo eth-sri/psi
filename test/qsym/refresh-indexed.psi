@@ -5,6 +5,6 @@ def main(){
     for i in 0..500{
         x = if flip(1/4) { i+1 } else { 2*i };
     }
-    return x; // expected: 3/4·δ(998)[x]+1/4·δ(500)[x]
+    return x; // expected: 1/4·δ(500)[x]+3/4·δ(998)[x]
 }
 // qsym expectation: 1747/2

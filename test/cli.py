@@ -86,7 +86,13 @@ def check():
                  "test/qsym/boolean-walk.psi", "test/qsym/defective-tree.psi"):
         answer = run(path)
         assert run("--pdf", path) == answer
-        assert run("--raw", path) == answer.splitlines()[0].split(" = ", 1)[1]
+        raw = run("--raw", path)
+        if path == "test/parameterized.psi":
+            assert answer == ("p[arg1',arg2'|arg1,arg2] = if arg1=arg2 then δ(arg1,arg2)[arg1',arg2'] else 0"
+                              "\nPr[error|arg1,arg2] = [arg1≠arg2]")
+            assert raw == "[arg1=arg2]·δ(arg1,arg2)[arg1',arg2']"
+        else:
+            assert raw == answer.splitlines()[0].split(" = ", 1)[1]
     assert run("test/zeroweightobs.psi") == "p[x] = 0\nPr[error] = 1"
     density = run("test/add_gauss.psi")
     assert density.startswith("p[x₃] = ") and density.endswith("·λ[x₃]")
@@ -161,8 +167,8 @@ def check():
     # T rejects half the draws in the last tenth of each mixture.
     assert run("--raw", "--nonormalize", "test/sve/tracking_query0.psi") == (
         "([0≤d∧d≤10]·(361/4000))·λ[d]")
-    assert run("--raw", "--nonormalize", "test/condExponential.psi") == "(exp(-2))·δ(18)[r]"
-    assert run("--raw", "--nonormalize", "test/conditionalWaitMoment.psi") == "(exp(-4))·δ(7/2)[r]"
+    assert run("--raw", "--nonormalize", "test/condExponential.psi") == "exp(-2)·δ(18)[r]"
+    assert run("--raw", "--nonormalize", "test/conditionalWaitMoment.psi") == "exp(-4)·δ(7/2)[r]"
     assert run("--raw", "--nonormalize", "test/renormalizeMarginal.psi") == "1/2·δ(1/2)[r]"
     assert run("--raw-error", mixed) == "2/3"
     assert run("--raw-error", "--nonormalize", mixed) == "1/2"
@@ -227,42 +233,42 @@ def check():
         assert run("--success", case) == "1/4·δ(0)+1/2·δ(1)+1/4·δ(2)"
         case.write_text("def affine(x:ℝ){ y:=x+2; return (x,y); }\n"
                         "def pick(x:ℝ,y:ℝ){ return y; }", encoding="utf-8")
-        assert run(case) == ("affine:\np[x',y|x] = δ(x)[x']·δ(x+2)[y]\n"
+        assert run(case) == ("affine:\np[x',y|x] = δ(x,x+2)[x',y]\n"
                              "pick:\np[y'|x,y] = δ(y)[y']")
         case.write_text("def main(x:ℝ){ observe(x>0); return x; }", encoding="utf-8")
-        assert run(case) == "p[x'|x] = ([0<x])·δ(x)[x']\nPr[error|x] = [x≤0]"
+        assert run(case) == "p[x'|x] = if 0<x then δ(x)[x'] else 0\nPr[error|x] = [x≤0]"
         case.write_text("def main(p:ℝ){ return flip(p); }", encoding="utf-8")
-        assert run(case) == ("p[r|p] = if 0≤p∧p≤1 then (-p+1)·δ(0)[r]+p·δ(1)[r] else 0"
+        assert run(case) == ("p[r|p] = if 0≤p∧p≤1 then p·δ(1)[r]+(-p+1)·δ(0)[r] else 0"
                              "\nPr[error|p] = [p<0∨1<p]")
         case.write_text("def main(x:ℝ){ return uniform(0,x); }", encoding="utf-8")
-        assert run(case) == ("p[r|x] = if 0≤x then if x=0 then δ(0)[r] else "
+        assert run(case) == ("p[r|x] = if x=0 then δ(0)[r] else if 0<x then "
                              "([0≤r∧r≤x]·x⁻¹)·λ[r] else 0\nPr[error|x] = [x<0]")
         assert run("--raw-error", case) == "[x<0]"
         uniform_mean = run("--raw", "--expectation", case)
         assert "x·(1/2)" in uniform_mean and "∫" not in uniform_mean
         uniform_cdf = run("--raw", "--cdf", case)
-        assert "if x=0 then [0≤r]" in uniform_cdf and "∫" not in uniform_cdf
+        assert uniform_cdf == "[0≤x]·([x≠0]·([r<x∧0≤r]·(r·x⁻¹)+[x≤r])+[x=0∧0≤r])"
         case.write_text("def main(x:ℝ){ assert(x>0); return uniform(0,x); }", encoding="utf-8")
         assert run(case) == "p[r|x] = if 0<x then ([0≤r∧r≤x]·x⁻¹)·λ[r] else 0\nPr[error|x] = [x≤0]"
         case.write_text("def main(x:ℝ){ return uniform(0,1/x); }", encoding="utf-8")
         assert run(case) == "p[r|x] = if 0<x then ([0≤r∧r≤x⁻¹]·x)·λ[r] else 0\nPr[error|x] = [x≤0]"
         assert run("--raw-error", case) == "[x≤0]"
         case.write_text("def main(x:ℝ){ if flip(1/2) { assert(x>0); } return uniform(0,1); }", encoding="utf-8")
-        assert run("--raw-error", case) == "[x≤0]·(1/2)"
+        assert run("--raw-error", case) == "[x≤0]·1/2"
         case.write_text("def main(a:ℝ,b:ℝ){ y:=gauss(a,b); return y; }", encoding="utf-8")
         gaussian = run(case)
-        assert gaussian.startswith("p[y|a,b] = if 0≤b then if b=0 then δ(a)[y] else ")
+        assert gaussian.startswith("p[y|a,b] = if b=0 then δ(a)[y] else if 0<b then ")
         assert "exp(" in gaussian and gaussian.endswith("·λ[y] else 0\nPr[error|a,b] = [b<0]")
         assert "∫" not in gaussian
         assert run("--expectation", case) == "𝔼[y|a,b,¬error] = if 0≤b then a else 0\nPr[error|a,b] = [b<0]"
-        assert "if b=0 then [a≤y]" in run("--raw", "--cdf", case)
+        assert run("--raw", "--cdf", case) == "[0≤b]·([b≠0]·(1/2·erfc((a-y)·(1/2)·sqrt(2·b⁻¹)))+[b=0∧a≤y])"
         assert run("--expectation", "test/binomial2.psi") == (
             "𝔼[r|p,¬error] = if 0≤p∧p≤1 then 3·p else 0\nPr[error|p] = [p<0∨1<p]")
         tail = "test/exponential2.psi"
         assert run("--raw-error", tail) == "[β≤0]"
-        assert run("--raw", "--expectation", tail) == "if 0<β then [0<X]·exp(-β·X)+[X≤0] else 0"
+        assert run("--raw", "--expectation", tail) == "[0<β∧0<X]·exp(-β·X)+[0<β∧X≤0]"
         tail_cdf = run("--raw", "--cdf", tail)
-        assert "0≤r∧r<1" in tail_cdf and "[1≤r]" in tail_cdf and "∫" not in tail_cdf
+        assert tail_cdf == "[0<β∧0<X]·(exp(-β·X)·[1≤r]+(-exp(-β·X)+1)·[0≤r])+[0<β∧X≤0]·[1≤r]"
         case.write_text("def main(p:ℝ){ return if flip(p) { 5 } else { 7 }; }", encoding="utf-8")
         choice = run(case)
         masses = run("--pmf", case)
@@ -279,15 +285,15 @@ def check():
         # A zero derivative at c=0 leaves the observation undefined. Keep
         # the domain explicit in both the returned measure and error mass.
         symbolic = "test/cobserveSquareArgument.psi"
-        roots = "1/2·δ(-sqrt(c))[x]+1/2·δ(sqrt(c))[x]"
-        assert run("--raw", symbolic) == f"guard(c≠0,if 0<c then {roots} else 0)"
-        assert run("--raw-error", symbolic) == "guard(c≠0,[c≤0])"
+        roots = "(1/2)·δ(-sqrt(c))[x]+(1/2)·δ(sqrt(c))[x]"
+        assert run("--raw", symbolic) == f"guard(c≠0,[0<c]·({roots}))"
+        assert run("--raw-error", symbolic) == "guard(c≠0,[c<0])"
         fixed = "test/qsym/cobserve-fixed-input.psi"
-        assert run("--raw", fixed) == f"guard(c≠0,if 0<c∧c≤4 then {roots} else 0)"
-        assert run("--raw-error", fixed) == "guard(c≠0,[c<0∨4<c])"
+        assert run("--raw", fixed) == f"guard(c≠0,[0<c∧c≤4]·({roots}))"
+        assert run("--raw-error", fixed) == "guard(c≠0,[4<c∨c<0])"
         assert run("--raw", "--expectation", fixed) == "guard(c≠0,0)"
         fixed_cdf = run("--raw", "--cdf", fixed)
-        assert fixed_cdf.startswith("guard(c≠0,if 0<c∧c≤4 then ")
+        assert fixed_cdf == "guard(c≠0,[0<c∧c≤4]·((1/2)·[-sqrt(c)≤x]+(1/2)·[sqrt(c)≤x]))"
         assert "[-sqrt(c)≤x]" in fixed_cdf and "[sqrt(c)≤x]" in fixed_cdf
 
 

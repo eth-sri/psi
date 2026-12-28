@@ -1,0 +1,11 @@
+// Each root contributes to both atoms. The weights need to be added
+// at the same locations for the law and its point queries.
+def main(t:ℝ){
+    x := uniform(-4,4);
+    cobserve(x^2,t);
+    if flip(1/3) { return x^2+1; }
+    return x^2; // expected: guard(t≠0,[0<t∧t≤16]·((1/3)·δ(t+1)[r]+(2/3)·δ(t)[r]))
+}
+// qsym pmf: guard(t≠0,[0<t∧t≤16]·((1/3)·[r=t+1]+(2/3)·[r=t]))
+// qsym expectation: guard(t≠0,[0<t∧t≤16]·(t+1/3))
+// qsym raw-error: guard(t≠0,[16<t∨t<0])

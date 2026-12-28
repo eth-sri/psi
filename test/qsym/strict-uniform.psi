@@ -1,7 +1,7 @@
 // The validity check of the sampler is implied by the assertion.
 def main(l:ℝ,u:ℝ){
     assert(l<u);
-    return uniform(l,u); // expected: if l<u then ([l≤r∧r≤u]·(u-l)⁻¹)·λ[r] else 0
+    return uniform(l,u); // expected: [l<u]·([l≤r∧r≤u]·(-l+u)⁻¹)·λ[r]
 }
-// qsym expectation: if l<u then (l+u)·(1/2) else 0
+// qsym expectation: [l<u]·(l·(1/2)+u·(1/2))
 // qsym raw-error: [u≤l]

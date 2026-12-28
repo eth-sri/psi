@@ -1,6 +1,6 @@
 def main(){
 	x := uniform(0,1);
-	return 2^x; // expected: ([1≤r∧r≤2]·(r⁻¹·log(2)⁻¹))·λ[r]
+	return 2^x; // expected: ([1≤r∧r≤2]·(r·log(2))⁻¹)·λ[r]
 }
 
 // qsym expectation: log(2)⁻¹

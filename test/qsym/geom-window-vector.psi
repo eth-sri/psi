@@ -5,6 +5,6 @@ def main(p){
     x := geometric(p);
     observe(x < 2);
     m := Expectation(x);
-    return (m,m); // expected: if 0<p∧p≤1 then (1-(1-p)^2)·δ(p·(1-p)/(p+p·(1-p)))[m₁]·δ(p·(1-p)/(p+p·(1-p)))[m₂] else 0
+    return (m,m); // expected: [0<p∧p≤1]·(-p^2+2·p)·δ((-p+1)·(-p+2)⁻¹,(-p+1)·(-p+2)⁻¹)[m₁,m₂]
 }
-// qsym expectation: if 0<p∧p≤1 then ((1-(1-p)^2)·(p·(1-p)/(p+p·(1-p))),(1-(1-p)^2)·(p·(1-p)/(p+p·(1-p)))) else (0,0)
+// qsym expectation: [0<p∧p≤1]·(-p^2+p,-p^2+p)+[p≤0∨1<p]·(0,0)

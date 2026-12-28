@@ -5,6 +5,6 @@ def main(n:ℕ){
         x[i] = flip(1/k);
         k ·= k;
     }
-    return x; // expected: ∏(i<n). ((1-1/2^(2^i))·δ(0)[x[i]]+1/2^(2^i)·δ(1)[x[i]])
+    return x; // expected: ∏(i<n). ((1-(2^(2^i))⁻¹)·δ(0)[x[i]]+(2^(2^i))⁻¹·δ(1)[x[i]])
 }
-// qsym expectation: [1/2^(2^i) for i in 0..n]
+// qsym expectation: [(2^(2^i))⁻¹ for i in 0..n]

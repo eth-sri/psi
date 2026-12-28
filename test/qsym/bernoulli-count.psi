@@ -1,4 +1,5 @@
 def draw(n:ℕ,p:ℝ) ⇒ if n=0 then 0 else draw(n-1,p)+flip(p);
-def main(n:ℕ,p:ℝ) ⇒ draw(n,p); // expected: [n=0∨(0≤p∧p≤1)]·∑(k:ℕ). [k≤n]·choose(n,k)·p^k·(1-p)^(n-k)·δ(k)[r]
-// qsym raw-error: [0<n∧(p<0∨1<p)]
-// qsym expectation: if n=0∨(0≤p∧p≤1) then p·n else ⊥
+def main(n:ℕ,p:ℝ) ⇒ draw(n,p); // expected: [0≤p∧p≤1]·(∑(k:ℕ). [k≤n]·choose(n,k)·p^k·(-p+1)^(n-k)·δ(k)[r])+[p<0∨1<p]·[n=0]·δ(0)[r]
+// qsym raw-error: [p<0∨1<p]·[0<n]
+// ConditionedMean reports zero when the success mass is zero.
+// qsym expectation: [0≤p∧p≤1]·p·n

@@ -4,5 +4,5 @@ def main(){
     x := uniform(2,3);
     y := uniform(x,6*x);
     cobserve(y,5);
-    return x; // expected: ([x≤3∧2≤x]·(1/5·x⁻¹))·λ[x]
+    return x; // expected: ([2≤x∧x≤3]·(x⁻¹·(1/5)))·λ[x]
 }

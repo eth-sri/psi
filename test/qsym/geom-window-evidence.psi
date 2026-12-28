@@ -3,7 +3,7 @@
 def main(p){
     x := geometric(p);
     observe(x < 2);
-    return Expectation(x); // expected: if 0<p∧p≤1 then (1-(1-p)^2)·δ((1-p)/p-2·(1-p)^2/(1-(1-p)^2))[r] else 0
+    return Expectation(x); // expected: [0<p∧p≤1]·(-p^2+2·p)·δ((-p+1)·(-p+2)⁻¹)[r]
 }
-// qsym expectation: if 0<p∧p≤1 then (1-(1-p)^2)·((1-p)/p-2·(1-p)^2/(1-(1-p)^2)) else 0
+// qsym expectation: [0<p∧p≤1]·(-p^2+p)
 // qsym raw-error: [p≤0∨1<p]

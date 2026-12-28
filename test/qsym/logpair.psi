@@ -1,3 +1,3 @@
-def main() ⇒ uniform(0,2)*uniform(0,3); // expected: ([0<r∧r≤6]·(-1/6·log(1/6·r)))·λ[r]
+def main() ⇒ uniform(0,2)*uniform(0,3); // expected: ([0<r∧r≤6]·(-1/6·log(r·(1/6))))·λ[r]
 
 // qsym expectation: 3/2

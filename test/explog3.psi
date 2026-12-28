@@ -1,6 +1,6 @@
 def main(){
 	x := uniform(0,log(10));
-	return exp(x); // expected: ([1≤r∧r≤10]·(r⁻¹·log(10)⁻¹))·λ[r]
+	return exp(x); // expected: ([1≤r∧r≤10]·(r·log(10))⁻¹)·λ[r]
 }
 
 // qsym expectation: 9·log(10)⁻¹
