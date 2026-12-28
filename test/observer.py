@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Reproduce named PSI answers from the emitted program in standalone qsym."""
+from collections import Counter
 from pathlib import Path
 import re
 import subprocess
@@ -16,6 +17,17 @@ def run(*args):
     return p.stdout.strip()
 
 
+def same_atoms(left, right, axis):
+    """Allow reordering only for explicit rational multiples of integer atoms."""
+    atom = re.compile(
+        r"[1-9][0-9]*(?:/[1-9][0-9]*)?·δ\((?:0|-?[1-9][0-9]*)\)\["
+        + re.escape(axis) + r"\]"
+    )
+    terms = left.split("+")
+    return (all(atom.fullmatch(term) for term in terms)
+            and Counter(terms) == Counter(right.split("+")))
+
+
 # Require the relevant source operations in the checked input. The independent
 # observer must derive the answer without any access to the original PSI file.
 def compare(name, axis, operations, markers=False, mean=False):
@@ -30,7 +42,7 @@ def compare(name, axis, operations, markers=False, mean=False):
         named = re.sub(r"\bx\b", lambda _: axis, observed)
     answer = run(psi, "--raw", source)
     if axis:
-        assert answer == named, (name, answer, named)
+        assert answer == named or same_atoms(answer, named, axis), (name, answer, named)
     else:
         # PSI prints only the coefficient on the unique unit value.
         assert observed == f"{answer}·δ()[x]", (name, answer, observed)
