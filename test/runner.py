@@ -285,7 +285,10 @@ return x; // expected: different legacy spelling
     coin = "(1/2·δ(0)[x[i]]+1/2·δ(1)[x[i]])"
     interval = "[0≤y[i]∧y[i]≤1/(2·i+3)]·(2·i+3)·λ[y[i]]"
     joint = f"∏(i<n). ({coin}·{interval})"
+    split = "[p≤1]·(∑(k:ℕ). [k≤[2≤n]·(n sub 1)]·p^k·δ(k)[r])"
     closed = [
+        ("expected", split + "+[1<p]·δ(0)[r]"),
+        ("qsym pmf", "[r.length=n]·∏(i<n). ((2·2^i)⁻¹·[r[i]=1])"),
         ("expected", joint),
         ("expected", f"∏(i<n). (({interval})·{coin}·(δ(i)[z[i]]))"),
         ("expected", f"∏(i<n). ({coin}·{coin.replace('x', 'y')})"),
@@ -366,6 +369,12 @@ return x; // expected: different legacy spelling
         ("expected", "([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]"),
     ]
     rejected = [
+        ("expected", split.replace("2≤n", "k≤n")),
+        ("expected", split.replace("n sub 1", "n sub k")),
+        ("expected", split.replace("n sub 1", "massD(d)")),
+        ("expected", split + "+∑(j:ℕ). f(j)"),
+        ("expected", split + "+[1<p]·massD(d)"),
+        ("expected", split[:-1]),
         ("expected", f"∏(i<n). ({coin[1:-1]}·{interval})"),
         ("expected", f"∏(i<n). ({interval}·{coin[1:-1]})"),
         ("expected", f"∏(i<n). ({coin}·{interval}·δ(i)[x[i]])"),

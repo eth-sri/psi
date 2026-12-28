@@ -130,7 +130,7 @@ Program parse(string code, bool legacy) {
 // bound must be independent of the index. It can be implicit in the
 // binomial coefficient. Infinite series can use a lattice or a summable
 // geometric weight and an explicit map of the index.
-bool atomSeries(string output, bool pmf) {
+bool atomSeries(string output, bool pmf, bool finiteOnly = false) {
 	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
 	auto header = output.matchFirst(regex(`^(?:\[[^\[\]∑δ]+\]·)?∑\((` ~ name ~ `):ℕ\)\. `));
 	if (header.empty) return false;
@@ -150,6 +150,23 @@ bool atomSeries(string output, bool pmf) {
 	auto bound = row[1].matchFirst(regex(`^\[(` ~ name ~ `)[<≤]([\p{L}\p{N}_'+·^(),/-]+)\](?:·|$)`));
 	if (!bound.empty)
 		return bound[1] == index && scalarExpression(bound[2],index) && usesIndex(row[2]);
+	// Bounds can contain an indicator and a truncated natural difference.
+	// Parse the entire bound with the index excluded, including inside
+	// comparisons. The outer indicator must multiply the whole coefficient.
+	if (row[1].startsWith("[" ~ index ~ "≤") || row[1].startsWith("[" ~ index ~ "<")) {
+		auto start = 1 + index.length;
+		start += row[1][start] == '<' ? 1 : "≤".length;
+		auto scan = ScalarReader(row[1][start..$]);
+		scan.excluded = index;
+		scan.boundExpression = true;
+		if (!scan.expression(0) || !scan.take("]") || !usesIndex(row[2])) return false;
+		if (scan.input.length) {
+			scan.excluded = "";
+			if (!scan.take("·") || !scan.expression(0,true) || scan.input.length) return false;
+		}
+		return scalarExpression(row[2]);
+	}
+	if (finiteOnly) return false;
 	// choose(n,k) has finite support in k. A coefficient buried inside
 	// a sum, a denominator or a function does not bound the other terms.
 	if (row[1].startsWith("choose(")) {
@@ -191,6 +208,7 @@ private struct ScalarReader {
 	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
 	Regex!char token;
 	string input, excluded, productBound;
+	bool boundExpression;
 	string axis;
 
 	// Reserve binder names throughout a density to catch uses before
@@ -279,7 +297,7 @@ private struct ScalarReader {
 		if (depth >= 256) return false;
 		do {
 			take("-");
-			if (coordinate.length && take("[")) {
+			if ((coordinate.length || boundExpression) && take("[")) {
 				if (!indicator(depth+1)) return false;
 			} else if (coordinate.length && cellReference()) {
 				// The reference was consumed in its binding scope.
@@ -334,12 +352,12 @@ private struct ScalarReader {
 				}
 			}
 			if (axis.length) take("!");
-			if (coordinate.length) take("⁻¹");
+			take("⁻¹");
 			if (input.startsWith("/0")) return false;
 			if ((axis.length || coordinate.length) && input.startsWith("·λ[")) break;
 			if (depth == 0 && factor && input.startsWith("·δ(")) break;
 		} while (take("·") || take("/") || take("^") ||
-			(!factor && (take("+") || take("-"))));
+			(!factor && (take("+") || take("-") || boundExpression && take(" sub "))));
 		return true;
 	}
 
@@ -563,6 +581,26 @@ private bool jointProduct(string output) {
 	return axes.length >= 2;
 }
 
+// An explicitly bounded series may be one factor in a sum of guarded
+// measures. Check each binder in its own scope. Leave the rest untouched
+// so that residual operations in the other branches are still rejected.
+private string checkedFactors(string s, bool pmf) {
+	string result;
+	while (true) {
+		auto at = s.indexOf("(∑(");
+		if (at < 0) return result ~ s;
+		size_t end = at + 1;
+		uint depth = 1;
+		for (; end < s.length && depth; ++end) {
+			if (s[end] == '(') ++depth;
+			else if (s[end] == ')') --depth;
+		}
+		if (depth || !atomSeries(s[at+1 .. end-1],pmf,true)) return result ~ s;
+		result ~= s[0..at+1] ~ s[at+1+"∑".length .. end];
+		s = s[end..$];
+	}
+}
+
 bool residual(string output, string view) {
 	output = output.strip;
 	auto product = output.indexOf("∏");
@@ -578,6 +616,9 @@ bool residual(string output, string view) {
 		output = output[0 .. sum] ~ output[sum + "∑".length .. $].replace("∏","");
 	else if (sum >= 0 && view == "expected" && ScalarReader(output).density())
 		output = output.replace("∑","");
+	else if (sum >= 0 && (view == "expected" || view == "qsym expected" ||
+		view == "qsym success" || view == "qsym pmf"))
+		output = checkedFactors(output,view == "qsym pmf");
 	// A conditional mean can be absent on the entire failure event.
 	// Exact annotation matching has already checked the final branch.
 	if (view == "qsym expectation" && !output.matchFirst(regex(`^if .+ then .+ else ⊥$`)).empty)
