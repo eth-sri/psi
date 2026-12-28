@@ -182,6 +182,7 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     string model=import("model/PSI.lean")[header.length..$];
     if(input.jointObservation) model~="\n" ~ import("model/PSIJoint.lean");
     if(input.continuous) model~="\n" ~ import("model/PSIContinuous.lean");
+    if(input.strictScore) model~="\n" ~ import("model/PSIStrictObservation.lean");
     if(input.uniformGuards) model~="\n" ~ import("model/PSIUniformComparison.lean");
     if(input.unions) model~="\n" ~ import("model/PSIUnion.lean");
     if(input.recordPaths) model~="\n" ~ import("model/PSIPaths.lean");

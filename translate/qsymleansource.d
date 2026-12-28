@@ -20,7 +20,7 @@ struct Source {
     string[] stateHelpers;
     bool locations, retry, recordPaths, recordHeights, computedRange, uniformGuards, queryVisits;
     string repeatConversion;
-    bool literalSlice, jointObservation, naturalCounter;
+    bool literalSlice, jointObservation, naturalCounter, strictScore;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
@@ -102,7 +102,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
         repeatConversion="Eq.trans (congrArg (fun visit : PSI.Visits => " ~
             run.replace("source","(withVisits (@visit))") ~ ") " ~ proof ~ ") rfl";
     }
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice,p.jointObservation,naturalCounter);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice,p.jointObservation,naturalCounter,p.strictScore);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -124,7 +124,7 @@ private final class SourceWriter {
     mixin LeanRecords!();
 
     bool computedRange, uniformGuards, queryVisits;
-    bool checked, continuous, recursive, retry, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
+    bool checked, continuous, strictScore, recursive, retry, countedLoop, ranges, wideInteger, bitwise, signedPower, promotedProjection, fixedComprehensions, tupleRows, rowSplits, checkedLets, promotedState, promotedField;
     string[] stateHelpers;
     bool slices, literalSlice;
     string[] helpers;
@@ -2541,6 +2541,11 @@ private final class SourceWriter {
                     if(auto v=lookup(id.meaning,env)) return v;
                 return paren("literalReal " ~ constant(a));
             }
+            // A computed observation may need a checked lookup or a
+            // partial conversion. Keep that computation in the source.
+            string at;
+            try at=realValue(o.val);
+            catch(Unsupported) { return observation(o,env,resultType,&next); }
             continuous=true;
             // Lower a computed location exactly as for gaussAt. Identifiers
             // and literal locations keep the existing direct source term.
@@ -2549,10 +2554,10 @@ private final class SourceWriter {
                 auto m=fresh();
                 return "assign " ~ paren(realCoordinate(location,env)) ~ " fun " ~ m ~ " =>\n" ~
                     "cobserveGauss " ~ m ~ " " ~ constant(args.e[1]) ~
-                    " " ~ realValue(o.val) ~ " (_valid := of_decide_eq_true rfl) <|\n" ~ next(env);
+                    " " ~ at ~ " (_valid := of_decide_eq_true rfl) <|\n" ~ next(env);
             }
             return "cobserveGauss " ~ realValue(args.e[0]) ~ " " ~ constant(args.e[1]) ~
-                " " ~ realValue(o.val) ~ " (_valid := of_decide_eq_true rfl) <|\n" ~ next(env);
+                " " ~ at ~ " (_valid := of_decide_eq_true rfl) <|\n" ~ next(env);
         }
         if(auto o=cast(ObserveExp)e) {
             if(isFalse(o.e)) return "observe (some false) reject";

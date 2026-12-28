@@ -1,0 +1,8 @@
+// Each observed coordinate is a natural read from a fixed vector.
+def main_(){
+    y:=[1,0,2];
+    for i in [0..y.length){
+        cobserve(exponential(2),y[i]);
+    }
+    return 1; // expected: 8·exp(-6)·δ(1)[r]
+}

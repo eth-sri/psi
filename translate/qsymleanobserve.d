@@ -105,8 +105,13 @@ mixin template LeanObservations() {
 
     private string likelihood(Expression e,Locals env) {
         continuous=true;
-        if(auto density=continuousSource(e,env))
-            return "cobserveSource " ~ paren(density);
+        if(auto density=continuousSource(e,env)) {
+            // Push the partial coordinate into the density. This preserves
+            // a missing input without asking definitional equality to
+            // decide the domains of a chain of numeric casts.
+            strictScore=true;
+            return "cobserveStrict " ~ paren(density);
+        }
         auto law=program(e,env,ℝ());
         return (checked?"cobserveChecked ":"cobserveDraw ") ~ paren(law);
     }
