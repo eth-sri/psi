@@ -26,7 +26,7 @@ def main(){
         filter.update(1);
         filter.measureX(data[i],1);
     }
-    return filter.x; // expected: (sqrt(3382·π)⁻¹·(89/2)·exp(-89/152·(x-1295/89)^2))·λ[x]
+    return filter.x; // expected: (sqrt(152/89·π)⁻¹·exp(-89/152·(x-1295/89)^2))·λ[x]
 }
 
 // qsym expectation: 1295/89
