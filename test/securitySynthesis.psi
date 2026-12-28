@@ -1,5 +1,3 @@
-// skipped
-
 def main(){
 	a:=uniform(0,1);
 	b:=uniform(0,1);
@@ -13,5 +11,5 @@ def main(){
 	g:=uniform(0,1);
 	h:=uniform(0,1);
 	observe(g<=h);
-	return (a,b);
+	return (a,b); // expected: ([0≤a∧a≤b∧b≤1]·2)·λ[a]·λ[b]
 }

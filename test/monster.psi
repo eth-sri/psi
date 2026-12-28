@@ -1,4 +1,3 @@
-// skipped
 // Kahan's "Monster"
 
 def sqrt(x:ℝ)=>x^(1/2);
@@ -8,5 +7,5 @@ def main(x){
 	def T(z:ℝ)=> if z==0 { 1 } else { (exp(z)-1)/z };
 	def Q(y:ℝ)=> abs(y-sqrt(y^2+1)) - 1/(y+sqrt(y^2+1));
 	def G(x:ℝ)=> T(Q(x)^2);
-	return G(x)==1;
+	return G(x)==1; // expected: [0<x]·δ(1)[r]
 }

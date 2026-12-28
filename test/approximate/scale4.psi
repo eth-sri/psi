@@ -1,6 +1,3 @@
-//skipped
-
-
 // Simulating image scaling examples, which works on
 // 3x3 blocks of pixels:
 def main() {
@@ -24,5 +21,5 @@ def main() {
 
     val := (n1 + n2);
 
-    return val;
+    return val; // expected: (([-2≤r∧r<0]·(sqrt(π)⁻¹·(99996000059999600001/20000000000000000000)·exp(-25·r^2)·erf(5·r+10))+[0≤r∧r≤2]·(sqrt(π)⁻¹·(99996000059999600001/20000000000000000000)·exp(-25·r^2)·erf(-5·r+10)))·(99996000059999600001/100000000000000000000·erf(5·sqrt(2))^2+3999940000399999/100000000000000000000)⁻¹)·λ[r]
 }
