@@ -3092,7 +3092,8 @@ private final class SourceWriter {
         string visits(string n) {
             auto initial=count.get()>loopUnrollThreshold ? "some (" ~ n ~ " : ℕ)" : null;
             import std.conv : to;
-            return iteration(r.bdy,env,resultType,next,null,n,null,null,initial,false,initial ? -1 : count.get().to!int);
+            return iteration(r.bdy,env,resultType,next,null,n,null,null,initial,false,
+                initial ? -1 : count.get().to!int,null,initial.length != 0);
         }
         // A global literal contributes a known width but is still read
         // through its source declaration.

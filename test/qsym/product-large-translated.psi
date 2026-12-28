@@ -1,0 +1,10 @@
+def main(){
+    x:=1:ℝ;
+    repeat 1000 {
+        t:=uniform(3,4);
+        x*=t-3;
+    }
+    return x; // expected: ([0<x∧x≤1]·(-log(x))^999/999!)·λ[x]
+}
+
+// qsym expectation: (1/2)^1000
