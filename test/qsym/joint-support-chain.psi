@@ -1,0 +1,7 @@
+// The last guard bounds the previous draws through two intermediate inequalities.
+def main(){
+    (x,y,z) := sampleFrom("(x,y,z;) => [0<=x]*[x<=y]*[y<=z]*[z<=1]*(x+y+z)*lambda[x]*lambda[y]*lambda[z]");
+    return z; // expected: ([0≤z∧z≤1]·4·z^3)·λ[z]
+}
+
+// qsym expectation: 4/5

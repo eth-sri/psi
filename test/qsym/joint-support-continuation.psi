@@ -1,0 +1,8 @@
+// A restricted joint draw feeds a separate, subsequent uniform draw.
+def main(){
+    (x,y) := sampleFrom("(x,y;) => [0<=x]*[x<=1]*[0<=y]*[y<=1]*lambda[x]*lambda[y]");
+    z := uniform(0,1);
+    return y+z; // expected: ([0≤r∧r<1]·r+[1≤r∧r≤2]·(-r+2))·λ[r]
+}
+
+// qsym expectation: 1

@@ -18,7 +18,6 @@ polygon2.psi
 ppaml/simple-gaussians.psi
 presentation-example2.psi
 productTyRenaming.psi
-samplefrom2.psi
 squid.psi
 tt_ssa.psi
 tt_ssa2.psi

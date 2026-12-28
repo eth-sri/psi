@@ -1,0 +1,8 @@
+// The unrestricted draws acquire their bounds from a later observation.
+def main(){
+    (x,y) := sampleFrom("(x,y;) => lambda[x]*lambda[y]");
+    observe(0 <= x && x < y && y <= 1);
+    return y; // expected: ([0≤y∧y≤1]·2·y)·λ[y]
+}
+
+// qsym expectation: 2/3

@@ -1,0 +1,9 @@
+// args: --nonormalize
+
+// Zero total mass does not force the raw first moment to vanish.
+def main(){
+    (x,y) := sampleFrom("(x,y;) => [0<=x]*[x<=1]*[0<=y]*[y<=1]*(x-y)*lambda[x]*lambda[y]");
+    return x-y; // expected: ([-1≤r∧r<0]·r·(r+1)+[0≤r∧r≤1]·r·(-r+1))·λ[r]
+}
+
+// qsym expectation: 1/6
