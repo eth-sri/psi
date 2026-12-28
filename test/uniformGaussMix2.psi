@@ -11,4 +11,4 @@ def main(){
     return x+y; // TODO: why integral remaining?
 }
 
-// qsym expectation: sqrt(π)⁻¹·(3/2)·sqrt(2)·exp(-9/8)-sqrt(π)⁻¹·(3/2)·sqrt(2)·exp(-1/2)-5/16·erfc(-3/4·sqrt(2))+3/2·erfc(1/2·sqrt(2))-41/16·erfc(3/4·sqrt(2))+11/8
+// qsym expectation: 9/4·erf(sqrt(2)⁻¹·(3/2))-3/2·erf(sqrt(2)⁻¹)+3·sqrt(2·π)⁻¹·exp(-9/8)-3·sqrt(2·π)⁻¹·exp(-1/2)

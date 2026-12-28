@@ -10,4 +10,4 @@ def main() {
     return tg(5,2,5,8)+tg(1,4,7,9); // TODO: determine normalization of the density
 }
 
-// qsym expectation: (-π⁻¹·sqrt(2·π)·exp(-2)·erf(3/4·sqrt(2))+π⁻¹·sqrt(2·π)·exp(-9/8)·erf(3/4·sqrt(2))-3/2·erf(3/4·sqrt(2))^2+3/2·erf(3/4·sqrt(2))·erf(sqrt(2))+sqrt(2·π)⁻¹·exp(-9/8)·erf(3/4·sqrt(2))-sqrt(2·π)⁻¹·exp(-9/8)·erf(sqrt(2))-sqrt(2·π)⁻¹·erf(3/4·sqrt(2))+sqrt(2·π)⁻¹·erf(sqrt(2)))·((-1/2·erf(3/4·sqrt(2))+1/2·erf(sqrt(2)))·(1/2)·erf(3/4·sqrt(2)))⁻¹
+// qsym expectation: (-2·(sqrt(π)·erf(sqrt(2)⁻¹·(3/2)))⁻¹·sqrt(2)·exp(-9/8)·erf(sqrt(2))-4·sqrt(π)⁻¹·sqrt(2)·exp(-2)+6·sqrt(π)⁻¹·sqrt(2)·exp(-9/8)-6·erf(sqrt(2)⁻¹·(3/2))+6·erf(sqrt(2))+2·(sqrt(π)·erf(sqrt(2)⁻¹·(3/2)))⁻¹·sqrt(2)·erf(sqrt(2))-2·sqrt(π)⁻¹·sqrt(2))·(-erf(sqrt(2)⁻¹·(3/2))+erf(sqrt(2)))⁻¹

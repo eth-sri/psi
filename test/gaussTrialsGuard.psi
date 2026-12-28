@@ -6,7 +6,7 @@ def main(){
     x := flip(p);
     observe(x);
     observe(x);
-    return p; // expected: ([1/4≤p∧p≤1]·(p·(1/2·erf(3/8)+1/2+sqrt(π)⁻¹·exp(-9/64)-sqrt(π)⁻¹)⁻¹·sqrt(π)⁻¹·(1/2)·exp(-1/4·(p-1)^2)))·λ[p]
+    return p; // expected: ([1/4≤p∧p≤1]·(p·(erf(3/8)+1+2·sqrt(π)⁻¹·exp(-9/64)-2·sqrt(π)⁻¹)⁻¹·sqrt(π)⁻¹·exp(-1/4·(p-1)^2)))·λ[p]
 }
-// qsym raw-error: (1/2·erf(3/8)+1/2+sqrt(π)⁻¹·exp(-9/64)-sqrt(π)⁻¹)⁻¹·(1/2)
+// qsym raw-error: (erf(3/8)+1+2·sqrt(π)⁻¹·exp(-9/64)-2·sqrt(π)⁻¹)⁻¹
 // qsym error-mass: 1/2

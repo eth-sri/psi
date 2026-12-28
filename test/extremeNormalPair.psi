@@ -2,4 +2,4 @@ def main(){
     return min(gauss(0,1),gauss(0,3)); // expected: (-sqrt(6·π)⁻¹·(1/2)·exp(-1/6·r^2)·erf(r·(1/2)·sqrt(2))-sqrt(2·π)⁻¹·(1/2)·exp(-1/2·r^2)·erf(r·(1/6)·sqrt(6))+sqrt(6·π)⁻¹·(1/2)·exp(-1/6·r^2)+sqrt(2·π)⁻¹·(1/2)·exp(-1/2·r^2))·λ[r]
 }
 
-// qsym expectation: -sqrt(2·π⁻¹)
+// qsym expectation: -sqrt(π)⁻¹·sqrt(2)

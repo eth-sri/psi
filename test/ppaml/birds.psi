@@ -3,7 +3,7 @@ def main(x){
     length := if female { gauss(89,0.2) } else { gauss(92,0.2) };
     cobserve(length,x);
     assert(!female);
-    return length; // expected: ((sqrt(10·π)⁻¹·(51/20)·exp(-5/2·(x-92)^2)+sqrt(10·π)⁻¹·(49/20)·exp(-5/2·(x-89)^2))⁻¹·sqrt(10·π)⁻¹·(51/20)·exp(-5/2·(x-92)^2))·δ(x)[length]
+    return length; // expected: ((exp(-5/2·x^2+460·x-21160)+49/51·exp(-5/2·x^2+445·x-39605/2))⁻¹·exp(-5/2·x^2+460·x-21160))·δ(x)[length]
 }
 
-// qsym raw-error: (sqrt(10·π)⁻¹·(51/20)·exp(-5/2·(x-92)^2)+sqrt(10·π)⁻¹·(49/20)·exp(-5/2·(x-89)^2))⁻¹·sqrt(10·π)⁻¹·(49/20)·exp(-5/2·(x-89)^2)
+// qsym raw-error: (exp(-5/2·x^2+460·x-21160)+49/51·exp(-5/2·x^2+445·x-39605/2))⁻¹·(49/51)·exp(-5/2·x^2+445·x-39605/2)
