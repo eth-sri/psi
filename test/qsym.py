@@ -291,16 +291,25 @@ CASES = {
     # The last three bindings in manyAdds reuse draws. The squared coefficients
     # sum to 17² + 18² + 11² + 12² + 5² + 15².
     "shared-gauss": (ROOT / "test" / "manyAdds.psi", {MASS: "1", MEAN: "0", SECOND: "1128"}),
+    # At zero the inner map u ↦ x*u is constant for x = 0. The pointwise
+    # observer requires every row, even an exceptional row, to be defined.
     "product-uniform": (ROOT / "test" / "mult_uniform.psi", {
-        MASS: "1", MEAN: "1/4", SECOND: "1/9", "densityAtD({d},0)": "0", "densityAtD({d},1/2)": "log(2)",
+        MASS: "1", MEAN: "1/4", SECOND: "1/9",
+        "densityAtD({d},0)": "undefined(ℝ)", "densityAtD({d},1/2)": "log(2)",
+        "densityAtD({d},1)": "0", "densityAtD({d},2)": "0",
     }),
     "product-three-uniform": (ROOT / "test" / "mult_uniform2.psi", {MASS: "1", MEAN: "1/8", SECOND: "1/27"}),
     "product-reflected": (ROOT / "test" / "mult_uniform6.psi", {
-        MASS: "1", MEAN: "-1/4", "densityAtD({d},1/2)": "0", "densityAtD({d},-1/2)": "log(2)",
+        MASS: "1", MEAN: "-1/4", "densityAtD({d},0)": "undefined(ℝ)",
+        "densityAtD({d},1/2)": "0", "densityAtD({d},-1/2)": "log(2)",
     }),
     "nested-uniform": (ROOT / "test" / "uniform_nested2.psi", {MASS: "1", MEAN: "1/16", SECOND: "1/81"}),
+    # The active root at zero has zero derivative. Negative targets have
+    # no roots, and the regular root at the right endpoint is counted.
     "square-uniform": (ROOT / "test" / "square_uniform.psi", {
-        MASS: "1", MEAN: "1/3", SECOND: "1/5", "densityAtD({d},0)": "0",
+        MASS: "1", MEAN: "1/3", SECOND: "1/5",
+        "densityAtD({d},0)": "undefined(ℝ)", "densityAtD({d},-1)": "0",
+        "densityAtD({d},1/4)": "1", "densityAtD({d},1)": "1/2",
     }),
     "product-shared": (ROOT / "test" / "tt4.psi", {MASS: "1", MEAN: "25/3", SECOND: "125"}),
     "closure-capture": (
