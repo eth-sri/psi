@@ -1,0 +1,10 @@
+// The two noisy tests share a centered score with relative slope two.
+def main(){
+    x := gauss(3,2);
+    y := gauss(2*x,1);
+    u := gauss(y-x,3);
+    observe(u<=3);
+    v := gauss(2*y,4);
+    observe(v<2*x+6);
+    return (y,x); // expected: ((erf((-y+x+3)·(1/6)·sqrt(6))+1)·(erf((-2·y+2·x+6)·(1/4)·sqrt(2))+1)·(π⁻¹·(1/2)·asin(1/4·sqrt(6))+1/4)⁻¹·sqrt(2·π)⁻¹·sqrt(π)⁻¹·(1/8)·exp(-1/4·(x-3)^2-1/2·(y-2·x)^2))·λ[y]·λ[x]
+}

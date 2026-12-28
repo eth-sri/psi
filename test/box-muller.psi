@@ -1,11 +1,11 @@
-// TODO: reason about sin and cos and figure out that result is a pair of independent normals
+// A uniform pair is unpacked before the polar transform.
 
 def sqrt(x)⇒x^(1/2);
 
 def main(){
 	(u₁,u₂) := (uniform(0,1), uniform(0,1));
 	(R,Θ) := (sqrt(-2*log(u₁)),2*π*u₂);
-	return (R*cos(Θ), R*sin(Θ));
+	return (R*cos(Θ), R*sin(Θ)); // expected: (π⁻¹·(1/2)·exp(-1/2·(r₁)^2-1/2·(r₂)^2))·λ[r₁]·λ[r₂]
 }
 
 // qsym expectation: (0,0)

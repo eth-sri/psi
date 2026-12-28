@@ -1,0 +1,11 @@
+// Three full turns and a nonzero phase offset. Both trig terms
+// enter the first coordinate of the shear.
+def main(){
+    u := uniform(0,1);
+    v := uniform(0,1);
+    r := (-3*log(u))^(1/2);
+    a := 6*π*v+π/7;
+    x := r*cos(a);
+    y := r*sin(a);
+    return (2*x+y,1+y); // expected: (π⁻¹·(1/6)·exp(-1/15·(r₁)^2-5/12·(-1/5·r₁+r₂-1)^2))·λ[r₁]·λ[r₂]
+}
