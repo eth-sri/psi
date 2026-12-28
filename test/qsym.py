@@ -30,7 +30,16 @@ CASES = {
     "cobserve-joint-call": (EXAMPLES / "cobserve-joint-call.psi", {MASS: "1/4", MEAN: "1/4"}),
     "cobserve-stored-infer": (EXAMPLES / "cobserve-stored-infer.psi", {MASS: "1/2", atom(1): "1/2"}),
     "cobserve-normalized": (EXAMPLES / "cobserve-normalized.psi", {MASS: "1/2", atom(1): "1/2"}),
-    "cobserve-normalized-excluded": (EXAMPLES / "cobserve-normalized-excluded.psi", {MASS: "0", "massD(weightD(λ(y:ℝ).1/(y-2),{d}))": "0"}),
+    # The excluded endpoint contributes a zero-scaled point at 2. A weight
+    # must still be defined there. Total and guarded weights give zero.
+    "cobserve-normalized-excluded": (
+        EXAMPLES / "cobserve-normalized-excluded.psi",
+        {
+            MASS: "0",
+            "massD(weightD(λ(y:ℝ).1/(y-2),{d}))": "undefined(ℝ)",
+            "massD(weightD(λ(y:ℝ).if y=2 then 0 else 1/(y-2),{d}))": "0",
+        },
+    ),
     "cobserve-normalized-empty": (EXAMPLES / "cobserve-normalized-empty.psi", {MASS: "0"}),
     "cobserve-normalized-error": (EXAMPLES / "cobserve-normalized-error.psi", {MASS: "1/4", atom(1): "1/4"}),
     "bit-complement": (EXAMPLES / "bit-complement.psi", {atom(-1): "1/2", atom(-2): "1/2"}),
@@ -75,7 +84,7 @@ CASES = {
     "cobserve-helper-error": (EXAMPLES / "cobserve-helper-error.psi", {MASS: "1/8", atom(3): "1/8"}),
     "cobserve-square": (ROOT / "test" / "cobserveSquare.psi", {MASS: "1", atom("1/2"): "1", atom("-1/2"): "0"}),
     "cobserve-cube": (ROOT / "test" / "cobserveCube.psi", {MASS: "2/3", atom("1/2"): "2/3"}),
-    "cobserve-critical": (EXAMPLES / "cobserve-critical.psi", {"defined({d})": "false"}),
+    "cobserve-critical": (EXAMPLES / "cobserve-critical.psi", {"defined({d})": "false", MASS: "undefined(ℝ)"}),
     "cobserve-excluded": (EXAMPLES / "cobserve-excluded.psi", {MASS: "0"}),
     "cobserve-correlated": (EXAMPLES / "cobserve-correlated.psi", {MASS: "1/2", atom(0): "1/2", atom(2): "0"}),
     "cobserve-invalid": (EXAMPLES / "cobserve-invalid.psi", {MASS: "0"}),
@@ -335,6 +344,9 @@ REJECTIONS = {
 }
 
 ERROR_MASS = {
+    # The active critical point makes the observation undefined. The
+    # projection onto errors binds that same partial distribution.
+    "cobserve-critical": "undefined(ℝ)",
     "cobserve-normalized-excluded": "0",
     "cobserve-normalized-empty": "1",
     "cobserve-normalized-error": "1/2",
