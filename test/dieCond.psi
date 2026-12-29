@@ -1,23 +1,20 @@
-// skipped
 // https://www.quora.com/What-are-some-lesser-known-counterintuitive-results-in-probability/answer/Michael-Hochster
-// TODO
 
 def main(){
 	x := 0/1;
 	throws := 0;
-	//while x!=6{ // TODO
 	for i in [0..20){
 		if x!=6{
 			x = uniformInt(1,6);
-			//observe(x%2==0);
 			observe(x==2||x==4||x==6);
 			throws += 1;
 		}
 	}
-	return throws;
+	return throws; // expected: 387420489/581130734·δ(1)[throws]+129140163/581130734·δ(2)[throws]+43046721/581130734·δ(3)[throws]+14348907/581130734·δ(4)[throws]+4782969/581130734·δ(5)[throws]+1594323/581130734·δ(6)[throws]+531441/581130734·δ(7)[throws]+177147/581130734·δ(8)[throws]+59049/581130734·δ(9)[throws]+19683/581130734·δ(10)[throws]+6561/581130734·δ(11)[throws]+2187/581130734·δ(12)[throws]+729/581130734·δ(13)[throws]+243/581130734·δ(14)[throws]+81/581130734·δ(15)[throws]+27/581130734·δ(16)[throws]+9/581130734·δ(17)[throws]+3/581130734·δ(18)[throws]+1/581130734·δ(19)[throws]+1/581130734·δ(20)[throws]
 }
 
-// Pr[throws = i] = (5/6)^(i-1)·(1/6).
-// Pr[throws = i ∧ all even]=(2/6)^(i-1)·(1/6).
-// Pr[all even] = ∑ᵢ[i≤1](2/6)^(i-1)·(1/6)
-// E[throws|all even] = (∑ᵢ[i≤1]·i·(2/6)^(i-1)·(1/6))/(∑ᵢ[i≤1]·(2/6)^(i-1)·(1/6))=3/2.
+// qsym expectation: 435848055/290565367
+
+// For i < 20 the accepted paths have weight (1/3)^(i-1) / 6.
+// On the last throw every even face is accepted, including 2 and 4.
+// Its weight is (1/3)^19 / 2. The unbounded loop would have mean 3/2.
