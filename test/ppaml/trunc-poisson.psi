@@ -1,7 +1,7 @@
-// skipped 
 def main(){
     bound := 3;
     lambda := 4;
+    // The formula in sampleFrom has an external symbolic lambda, separate from the PSI local.
     L := sampleFrom("(L)=>δ(0)[L-e^(-lambda)]"); // TODO: add constant e
     p := 1;
     r := -1;
@@ -11,8 +11,7 @@ def main(){
 	    if p <= L{ r = k; }
 	}
     }
-    return r; // expected: ((([-1+⅟e⁴≤0]·[-12·⅟e⁴+1+12·[-e⁴+1≤0]·⅟e⁴≠0]·[-⅟e⁴+1≠0]·⅟e⁴+[-13·[-⅟e⁴+1=0]·⅟e⁴+12·[-e⁴+1≤0]·⅟e⁴+2·[-⅟e⁴+1=0]+[-⅟e⁴+1≠0]≠0]·[-⅟e⁴+1≤0])·δ(0)[r]+4·[-13·[-1+⅟e⁴≤0]·⅟e⁴+12·⅟e⁴+2·[-⅟e⁴+1=0]+[-1+⅟e⁴≤0]·[-⅟e⁴+1≠0]·⅟e⁴+[-⅟e⁴+1≠0]≠0]·[-e⁴+1≤0]·δ(1)[r]·⅟e⁴)·[-1+-r≠0]+(-13·[-1+⅟e⁴≤0]·[-13·⅟e⁴+12·[-e⁴+1≤0]·⅟e⁴+2·[-⅟e⁴+1=0]+[-⅟e⁴+1≠0]+[-⅟e⁴+1≠0]·⅟e⁴≠0]·⅟e⁴+[-1+⅟e⁴≤0]·[-13·⅟e⁴+12·[-e⁴+1≤0]·⅟e⁴+2·[-⅟e⁴+1=0]+[-⅟e⁴+1≠0]+[-⅟e⁴+1≠0]·⅟e⁴≠0])·δ(-1)[r]+8·[-13·[-1+⅟e⁴≤0]·⅟e⁴+12·⅟e⁴+2·[-⅟e⁴+1=0]+[-1+⅟e⁴≤0]·[-⅟e⁴+1≠0]·⅟e⁴+[-⅟e⁴+1≠0]≠0]·[-e⁴+1≤0]·δ(2)[r]·⅟e⁴)·([-1+e⁴≠0]·[-1+e⁴≤0]·[-1+⅟e⁴≤0]·[-⅟e⁴+1≠0]·⅟(-12·⅟e⁴+1)+[-1+e⁴≠0]·[-1+e⁴≤0]·[-⅟e⁴+1=0]·⅟(-13·⅟e⁴+2)+[-1+e⁴≠0]·[-1+e⁴≤0]·[-⅟e⁴+1≠0]·[-⅟e⁴+1≤0]+[-1+⅟e⁴≤0]·[-e⁴+1≤0]·[-⅟e⁴+1≠0]+[-e⁴+1≤0]·[-⅟e⁴+1=0]·⅟(-⅟e⁴+2)+[-e⁴+1≤0]·[-⅟e⁴+1≠0]·[-⅟e⁴+1≤0]·⅟(1+12·⅟e⁴))
-	// TODO: simplify better?
+    return r; // expected: [0<lambda]·((-1/2·lambda^2·exp(-lambda)-lambda·exp(-lambda)-exp(-lambda)+1)·δ(-1)[r]+exp(-lambda)·δ(0)[r]+lambda·exp(-lambda)·δ(1)[r]+(1/2·lambda^2·exp(-lambda))·δ(2)[r])+[lambda≤0]·δ(0)[r]
     /+lambda := 1;
     L := sampleFrom("(L)=>δ(0)[L-e^(-lambda)]"); // TODO: add constant e
     u1 := uniform(0,1);
@@ -27,5 +26,7 @@ def main(){
     assert(u5>L);
     u6 := u5*uniform(0,1);
     assert(u6<=L);
-    return (); // expected: 1/120·[-1+⅟e≤0]·⅟e+/
+    return (); // old example: 1/120·[-1+⅟e≤0]·⅟e+/
 }
+
+// qsym expectation: [0<lambda]·(3/2·lambda^2·exp(-lambda)+2·lambda·exp(-lambda)+exp(-lambda)-1)
