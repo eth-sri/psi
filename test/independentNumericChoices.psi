@@ -1,0 +1,11 @@
+// Each marginal is a separate finite image. The tuple includes natural,
+// integer and rational scores, with repeated result types out of order.
+def main(){
+  a:=if flip(1/3) {2} else {3};
+  b:=if flip(1/2) {-2} else {7};
+  c:=if flip(1/4) {1/3} else {3};
+  d:=if flip(3/5) {2} else {1};
+  return (a,b,c,d); // expected: 1/2·(2/3·δ(3)[a]+1/3·δ(2)[a])·(δ(7)[b]+δ(-2)[b])·(3/4·δ(3)[c]+1/4·δ(1/3)[c])·(2/5·δ(1)[d]+3/5·δ(2)[d])
+}
+
+// qsym expectation: (8/3,5/2,7/3,8/5)

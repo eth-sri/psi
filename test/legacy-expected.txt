@@ -1,6 +1,5 @@
 # Programs with // expected: results still awaiting comparison with native
 # --raw output. Remove each path when validating its inline expectation.
-cobserveIndependent.psi
 firstClassPolymorphism.psi
 ppaml/simple-gaussians.psi
 productTyRenaming.psi

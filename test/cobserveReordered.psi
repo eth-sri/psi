@@ -1,0 +1,14 @@
+// The evidence is independent of each draw. The output permutes
+// the surviving draws and leaves the unused one out.
+def main(){
+  a:=flip(1/3);
+  b:=flip(2/3);
+  c:=flip(3/4);
+  d:=flip(1/5);
+  e:=flip(4/5);
+  x:=if flip(1/3) { uniform(-1,1) } else { 1/2 };
+  cobserve(x,1/4);
+  return (d,c,x,a,b); // expected: (4/5·δ(0)[d]+1/5·δ(1)[d])·(1/4·δ(0)[c]+3/4·δ(1)[c])·δ(1/4)[x]·(2/3·δ(0)[a]+1/3·δ(1)[a])·(1/3·δ(0)[b]+2/3·δ(1)[b])
+}
+
+// qsym expectation: (1/5,3/4,1/4,1/3,2/3)
