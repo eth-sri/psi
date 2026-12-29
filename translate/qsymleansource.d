@@ -484,6 +484,16 @@ private final class SourceWriter {
         return "LocationValue." ~ how ~ " " ~ paren(env[key]);
     }
 
+    // A counter alias still denotes the signed position until it is
+    // consumed, including when a join reads it to widen a field.
+    private string boundScalar(Declaration key,string name) {
+        for(auto d=key;d;d=d.splitFrom)
+            if(auto read=d in rowIndices) {
+                *read=true;
+                return "naturalPosition (some " ~ name ~ ")";
+            }
+        return "some " ~ name;
+    }
     string lookup(Declaration d, Locals env) {
         auto key=binding(d,env);
         return key ? env[key] : null;
@@ -680,12 +690,7 @@ private final class SourceWriter {
                     auto run="assign " ~ paren(args) ~ " " ~ name;
                     return "closure (fun n => " ~ point("closure (fun xs => " ~ run ~ ")") ~ ")";
                 }
-                for(auto d=key;d;d=d.splitFrom)
-                    if(auto read=d in rowIndices) {
-                        *read=true;
-                        return "naturalPosition (some " ~ name ~ ")";
-                    }
-                return "some " ~ name;
+                return boundScalar(key,name);
             }
             if(isBuiltIn(id)==BuiltIn.π) return "some Functions.pi";
             // Only an initializer made available by the checker may be
@@ -2684,12 +2689,16 @@ private final class SourceWriter {
                 return statements(b.s,before,state,(Locals live){
                     auto after=live.dup;
                     Expression[Declaration] from;
+                    Declaration[Declaration] incoming;
                     if(join) foreach(d;receivers) from[d]=typeForDecl(d);
                     if(b.blscope_) foreach(d;b.blscope_.mergedVars) {
                         auto v=lookup(d,live);
                         if(!v) continue;
                         after[d.mergedInto]=v;
-                        if(join) from[d.mergedInto]=typeForDecl(d);
+                        if(join) {
+                            from[d.mergedInto]=typeForDecl(d);
+                            incoming[d.mergedInto]=binding(d,live);
+                        }
                     }
                     if(!join) return next(after);
                     if(!merged.length) return point("some ()");
@@ -2704,7 +2713,7 @@ private final class SourceWriter {
                         }
                         auto v=lookup(d,after);
                         if(!v || d !in from) throw unsupported(b);
-                        fields~=widenValue("some " ~ v,from[d],types[k]);
+                        fields~=widenValue(boundScalar(incoming.get(d,d),v),from[d],types[k]);
                     }
                     return point(fields.length==1 ? fields[0] : product(state.isTupleTy,fields));
                 });
@@ -2754,16 +2763,22 @@ private final class SourceWriter {
             // A copy of the loop counter aliases an already bound value.
             // Project the natural coordinate where the alias is read, so
             // an unused binder does not introduce a partial computation.
-            if(def && lhs && !def.witnesses.length && lhs.type is ℕt())
+            auto plain=cast(AssignExp)a;
+            if(lhs && (def ? !def.witnesses.length : plain && !plain.witnesses.length))
                 if(auto id=cast(Identifier)rhs) if(id.meaning in rowIndices) {
-                    auto inner=env.dup;
-                    auto name=local(lhs.name);
-                    inner[lhs.meaning]=name;
-                    rowIndices[lhs.meaning]=false;
-                    scope(exit) rowIndices.remove(lhs.meaning);
-                    auto body=next(inner);
-                    if(rowIndices[lhs.meaning]) rowIndices[id.meaning]=true;
-                    return "let " ~ name ~ " := " ~ lookup(id.meaning,env) ~ "\n" ~ body;
+                    auto d=lhs.meaning;
+                    if(a) foreach(change;a.replacements)
+                        if(d is change.previous || d.isSplitFrom(change.previous)) d=change.new_;
+                    if(d !in rowIndices && (def ? lhs.type : typeForDecl(d)) is ℕt()) {
+                        auto inner=env.dup;
+                        auto name=bindingName(lhs.name,env);
+                        inner[d]=name;
+                        rowIndices[d]=false;
+                        scope(exit) rowIndices.remove(d);
+                        auto body=next(inner);
+                        if(rowIndices[d]) rowIndices[id.meaning]=true;
+                        return "let " ~ name ~ " := " ~ lookup(id.meaning,env) ~ "\n" ~ body;
+                    }
                 }
             if(auto call=cast(CallExp)withoutForwarding(rhs)) if(auto o=leadingWitness(call.arg,env)) {
                 auto inner=env.dup;
@@ -3051,7 +3066,7 @@ private final class SourceWriter {
                 if(!v) throw unsupported(block);
                 auto from=typeForDecl(d);
                 if(rowKernel && storage(d)==Storage.compactVector) from=shape(from,d);
-                values~=widenValue("some " ~ v,from,types[i+nested]);
+                values~=widenValue(boundScalar(binding(d,live),v),from,types[i+nested]);
             }
             if(counter && !names.length) return "again";
             if(nested) return "assign " ~ paren(pack(values)) ~ " " ~ resume;
