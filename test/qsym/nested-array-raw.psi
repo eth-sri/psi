@@ -1,0 +1,8 @@
+// args: --nonormalize
+def main(){
+    x := uniform(-2,4);
+    a := [[x,2*x],[x+1,x-1]]:ℝ[][];
+    return a; // expected: (u0↦[[u0,2·u0],[u0+1,u0-1]])∗(([-2≤u0∧u0≤4]·(1/6))·λ[u0])[a]
+}
+
+// qsym expectation: [[1,2],[2,0]]

@@ -1,0 +1,20 @@
+dat GaussCounter{
+    x:ℝ;
+    def GaussCounter(){
+        this.x = 0;
+    }
+    def foo(){
+        this.x += uniform(0,1);
+        return ();
+    }
+}
+
+def main(){
+    c := GaussCounter();
+    for i in [0..2){
+        c.foo();
+    }
+    return c; // expected: ([0≤c∧c<1]·c+[1≤c∧c≤2]·(-c+2))·λ[c]
+}
+
+// qsym expectation: (1,)

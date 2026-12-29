@@ -1,0 +1,9 @@
+def main(){
+    x := gauss(2,4);
+    y := gauss(-1,2);
+    z := gauss(2*x-y+3,1-2*y);
+    return (x,y,z); // expected: ([y<1/2]·(sqrt(2·π)⁻¹·sqrt(2·(-2·y+1)·π)⁻¹·sqrt(π)⁻¹·(1/4)·exp(-1/8·(x-2)^2-1/4·(y+1)^2-(-4·y+2)⁻¹·(-2·x+y+z-3)^2)))·λ[x]·λ[y]·λ[z]
+}
+
+// qsym expectation: (2,-1-(-1/2·erf(-3/4)+1/2)⁻¹·sqrt(π)⁻¹·exp(-9/16),8+(-1/2·erf(-3/4)+1/2)⁻¹·sqrt(π)⁻¹·exp(-9/16))
+// qsym raw-error: 1/2·erf(-3/4)+1/2

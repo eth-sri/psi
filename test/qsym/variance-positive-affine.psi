@@ -1,0 +1,8 @@
+def main(){
+    x := gauss(-2,2);
+    y := gauss(3,4+2*x);
+    return y/2-2; // expected: (if r=-1/2 then Γ(1/4)/(2·sqrt(2)·π) else meijerG([],[],[0,1/4,1/2],[],(r+1/2)^4/16)/(2·sqrt(2)·π^(3/2)))·λ[r]
+}
+
+// qsym expectation: -1/2
+// qsym raw-error: 1/2

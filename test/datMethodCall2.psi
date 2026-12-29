@@ -14,7 +14,7 @@ def main(){
     for i in [0..2){
         c.foo();
     }
-    return c; // expected: TODO: simplify this better
+    return c; // expected: (sqrt(4·π)⁻¹·exp(-1/4·c^2))·λ[c]
 }
 
 // qsym expectation: (0,)

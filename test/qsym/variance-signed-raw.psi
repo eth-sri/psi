@@ -1,0 +1,10 @@
+// args: --nonormalize
+// The successful conditional mean is six, with successful mass one half.
+def main(){
+    x := gauss(3,2);
+    y := gauss(-1,x-3);
+    return 4-2*y; // expected: (if r=6 then Γ(1/4)/(8·π) else meijerG([],[],[0,1/4,1/2],[],(r-6)^4/1024)/(8·π^(3/2)))·λ[r]
+}
+
+// qsym expectation: 3
+// qsym raw-error: 1/2

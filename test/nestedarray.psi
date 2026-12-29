@@ -1,5 +1,7 @@
 def main(){
     a:=[[0],[0]]:ℝ[][]; // TODO: this annotation should not be necessary
     a[0][0]=uniform(0,1);
-    return a; // expected: ∫dξ₁[-1+ξ₁≤0]·[-ξ₁≤0]·δ((ξ₁,),(0,))[a]·λ[ξ₁]
+    return a; // expected: (u0↦[[u0],[0]])∗([0≤u0∧u0≤1]·λ[u0])[a]
 }
+
+// qsym expectation: [[1/2],[0]]

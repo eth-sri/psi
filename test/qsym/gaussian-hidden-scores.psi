@@ -1,0 +1,12 @@
+def main(){
+    x := gauss(0,3);
+    y := gauss(x,4);
+    w := gauss(2*y,5);
+    a := gauss(w,6);
+    observe(a>x);
+    b := gauss(x-y,7);
+    observe(b<w);
+    return x; // expected: ((π⁻¹·(1/2)·asin(7/12·sqrt(2))+1/4)⁻¹·sqrt(6·π)⁻¹·exp(-1/6·x^2))·Φ₂(x·(1/9)·sqrt(3),x·(1/6)·sqrt(3),29/36)·λ[x]
+}
+
+// qsym expectation: (6·sqrt(30·π)⁻¹+3·sqrt(15·π)⁻¹)·(2·π⁻¹·asin(7/12·sqrt(2))+1)⁻¹

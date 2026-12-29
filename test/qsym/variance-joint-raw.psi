@@ -1,0 +1,12 @@
+// args: --nonormalize
+// The boundary row has zero measure, and the discarded tail still
+// contributes to the failure mass before normalization.
+def main(){
+    x := gauss(1,1);
+    y := gauss(0,2);
+    z := gauss(x-y,-y);
+    return (x,y,z); // expected: ([y<0]·(sqrt(2·π)⁻¹·sqrt(-2·y·π)⁻¹·sqrt(π)⁻¹·(1/2)·exp(-1/4·y^2-1/2·(x-1)^2+y⁻¹·(1/2)·(-x+y+z)^2)))·λ[x]·λ[y]·λ[z]
+}
+
+// qsym expectation: (1/2,-sqrt(π)⁻¹,1/2+sqrt(π)⁻¹)
+// qsym raw-error: 1/2

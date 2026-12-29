@@ -1,15 +1,10 @@
 # Programs with // expected: results still awaiting comparison with native
 # --raw output. Remove each path when validating its inline expectation.
 cobserveIndependent.psi
-datMethodCall2.psi
 firstClassPolymorphism.psi
 fun/truncatedGaussian/truncatedGaussianA.psi
-more_or_less_simple_trueskill.psi
-negstddev.psi
-nestedarray.psi
 ppaml/simple-gaussians.psi
 productTyRenaming.psi
 squid.psi
 tt_ssa.psi
-tt_ssa2.psi
 weekend.psi

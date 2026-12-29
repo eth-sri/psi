@@ -1,0 +1,7 @@
+def main(){
+    x := uniform(0,1);
+    a := [[x],[x+1,x]]:ℝ[][];
+    return a; // expected: (u0↦[[u0],[u0+1,u0]])∗([0≤u0∧u0≤1]·λ[u0])[a]
+}
+
+// qsym expectation: [[1/2],[3/2,1/2]]

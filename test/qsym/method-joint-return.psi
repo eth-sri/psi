@@ -1,0 +1,18 @@
+// Every step returns an updated object and an auxiliary value.
+dat Accumulator {
+    total:ℝ;
+    def Accumulator() { this.total = 0; }
+    def next(){
+        x := gauss(2,3);
+        this.total += 2*x;
+        return x;
+    }
+}
+def main(){
+    a := Accumulator();
+    x := a.next();
+    y := a.next();
+    return (a.total-x-y, x-y); // expected: (1/12·π⁻¹·exp(-1/12·r₂^2-1/12·(r₁-4)^2))·λ[r₁]·λ[r₂]
+}
+
+// qsym expectation: (4,0)
