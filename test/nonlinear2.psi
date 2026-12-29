@@ -1,7 +1,7 @@
 def main(){
     x := uniform(0,1);
     y := x*(x+1)*(x+2);
-    return y; // expected: TODO: figure this out
+    return y; // expected: (if 0<y∧y<6 then 1/(4·(if 3/2·sqrt(3)·y<1 then cos(acos(3/2·sqrt(3)·y)/3) else cosh(acosh(3/2·sqrt(3)·y)/3))^2-1) else 0)·λ[y]
 }
 
 // qsym expectation: 9/4

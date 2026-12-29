@@ -1,0 +1,6 @@
+// args: --cdf
+// The two pieces of this CDF have irrational masses.
+def main(){
+    x := uniform(0,2);
+    return x^3-6*x; // expected: (if r≤-4·sqrt(2) then 0 else if 0≤r then 1/2·sqrt(2) else 1/2·(sqrt(2)+2·sqrt(2)·sin(asin(1/4·sqrt(1/2)·r)/3)))+(if r≤-4·sqrt(2) then 0 else if -4≤r then 1-1/2·sqrt(2) else 1/2·(-sqrt(2)+2·sqrt(2)·cos(acos(1/4·sqrt(1/2)·r)/3)))
+}

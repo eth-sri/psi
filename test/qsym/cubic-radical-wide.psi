@@ -1,0 +1,5 @@
+// Three inverse branches with two irrational cuts.
+def main(){
+    x := uniform(-2,2);
+    return x^3-6*x; // expected: ((if 4<r∧r<4·sqrt(2) then 1/(96·cos(acos(-1/4·sqrt(1/2)·r)/3)^2-24) else 0)+(if -4·sqrt(2)<r∧r<4·sqrt(2) then 1/(24-96·sin(asin(1/4·sqrt(1/2)·r)/3)^2) else 0)+(if -4·sqrt(2)<r∧r<-4 then 1/(96·cos(acos(1/4·sqrt(1/2)·r)/3)^2-24) else 0))·λ[r]
+}

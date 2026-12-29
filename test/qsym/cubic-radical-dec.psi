@@ -1,0 +1,6 @@
+// args: --cdf
+// The interval lies between two irrational turning points.
+def main(){
+    x := uniform(-1,1);
+    return x^3-6*x; // expected: if r≤-5 then 0 else if 5≤r then 1 else 1/2·(1+2·sqrt(2)·sin(asin(1/4·sqrt(1/2)·r)/3))
+}
