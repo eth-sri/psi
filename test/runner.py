@@ -286,7 +286,14 @@ return x; // expected: different legacy spelling
     interval = "[0≤y[i]∧y[i]≤1/(2·i+3)]·(2·i+3)·λ[y[i]]"
     joint = f"∏(i<n). ({coin}·{interval})"
     split = "[p≤1]·(∑(k:ℕ). [k≤[2≤n]·(n sub 1)]·p^k·δ(k)[r])"
+    cells = "(∑(k:ℕ). [k<3]·choose(i+3,k)·(3-k)^(i+2))"
+    passage = "∑(i:ℕ). i·" + cells + "/(i+3)!·δ(1+2·i+i^2)[r]"
     closed = [
+        ("expected", passage),
+        ("expected", "∑(i:ℕ). i/(i+1)!·δ(i^3)[r]"),
+        ("qsym expectation", "2+∑(k:ℕ). [k<3]·exp(3-k)/k!"),
+        ("qsym expectation", "2+3·(∑(k:ℕ). [k<3]·exp(3-k)/k!)"),
+        ("qsym expectation", "∑(k:ℕ). [k<5]·(-1)^k·(5-k)^k·exp(5-k)/k!"),
         ("expected", split + "+[1<p]·δ(0)[r]"),
         ("qsym pmf", "[r.length=n]·∏(i<n). ((2·2^i)⁻¹·[r[i]=1])"),
         ("expected", joint),
@@ -369,6 +376,20 @@ return x; // expected: different legacy spelling
         ("expected", "([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]"),
     ]
     rejected = [
+        ("expected", passage.replace("i^2", "k^2")),
+        ("expected", passage.replace("k<3", "k<k")),
+        ("expected", passage.replace("k", "i")),
+        ("expected", passage.replace("i+3)!", "k+3)!")),
+        ("expected", passage.replace("·choose", "·massD(d)·choose")),
+        ("expected", passage.replace("i^2", "w(i)")),
+        ("expected", passage.replace("[k<3]·", "")),
+        ("expected", passage.replace("(i:ℕ)", "(r:ℕ)")),
+        ("qsym expectation", "∑(k:ℕ). [k<3]·exp(3-k)+1"),
+        ("qsym expectation", "2+∑(k:ℕ). [k<3]·exp(k)+1"),
+        ("qsym expectation", "∑(k:ℕ). [k<k]·exp(k)"),
+        ("qsym expectation", "∑(k:ℕ). exp(k)"),
+        ("qsym expectation", "(∑(k:ℕ). [k<3]·exp(k))+k"),
+        ("qsym expectation", "∑(k:ℕ). [k<3]·f(k)"),
         ("expected", split.replace("2≤n", "k≤n")),
         ("expected", split.replace("n sub 1", "n sub k")),
         ("expected", split.replace("n sub 1", "massD(d)")),

@@ -208,7 +208,7 @@ private struct ScalarReader {
 	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
 	Regex!char token;
 	string input, excluded, productBound;
-	bool boundExpression;
+	bool boundExpression, closedSums;
 	string axis;
 
 	// Reserve binder names throughout a density to catch uses before
@@ -229,6 +229,35 @@ private struct ScalarReader {
 		if (!input.startsWith(part)) return false;
 		input = input[part.length .. $];
 		return true;
+	}
+
+	// Permit explicit finite scalar sums in moments and inside the
+	// coefficients of factorial series. Reserve every index before parsing
+	// bounds, including those of nested sums, to detect scope escapes.
+	bool closedScalar(bool factor = false) {
+		closedSums = true;
+		foreach (header; input.matchAll(regex(`∑\((` ~ name ~ `):`))) {
+			if (header[1] in binders) return false;
+			binders[header[1]] = Binder.init;
+		}
+		return expression(0, factor) && !input.length;
+	}
+
+	// The support can be a nonlinear scalar map. Recognize an explicit
+	// factorial denominator in the outer index, and validate the complete
+	// weight (including every inner bound) separately from the point.
+	bool factorialAtoms() {
+		auto row = input.matchFirst(regex(`^∑\((` ~ name ~ `):ℕ\)\. ([^δ]+)·δ\(([^δ∑]+)\)\[(` ~ name ~ `)\]$`));
+		if (row.empty || row[1] == row[4]) return false;
+		auto index = row[1];
+		auto denominator = row[2].matchFirst(regex(`/\((` ~ name ~ `)\+[0-9]+\)!$`));
+		if (denominator.empty || denominator[1] != index) return false;
+		auto weight = ScalarReader(row[2]);
+		weight.binders[index] = Binder("ℕ");
+		if (!weight.closedScalar(true)) return false;
+		auto point = ScalarReader(row[3]);
+		point.binders[index] = Binder("ℕ");
+		return point.closedScalar() && point.binders[index].used;
 	}
 
 	bool boundedIndex(string length) {
@@ -297,11 +326,15 @@ private struct ScalarReader {
 		if (depth >= 256) return false;
 		do {
 			take("-");
+			// The printer drops parentheses around a final scalar sum.
+			// Its body must consume the entire remaining expression.
+			if (closedSums && !depth && !factor && take("∑("))
+				return finiteSum(depth+1) && !input.length;
 			if ((coordinate.length || boundExpression) && take("[")) {
 				if (!indicator(depth+1)) return false;
 			} else if (coordinate.length && cellReference()) {
 				// The reference was consumed in its binding scope.
-			} else if (axis.length && take("(∑(")) {
+			} else if ((axis.length || closedSums) && take("(∑(")) {
 				if (!finiteSum(depth+1) || !take(")")) return false;
 			} else if (axis.length && take("[")) {
 				if (!expression(depth+1)) return false;
@@ -349,9 +382,9 @@ private struct ScalarReader {
 						return false;
 					}
 					if (!expression(depth+1) || !take(")")) return false;
-				}
+				} else if (closedSums && (value.hit[0] < '0' || value.hit[0] > '9')) return false;
 			}
-			if (axis.length) take("!");
+			if (axis.length || closedSums) take("!");
 			take("⁻¹");
 			if (input.startsWith("/0")) return false;
 			if ((axis.length || coordinate.length) && input.startsWith("·λ[")) break;
@@ -614,7 +647,10 @@ bool residual(string output, string view) {
 		view == "qsym success" || view == "qsym pmf") && atomSeries(output, view == "qsym pmf"))
 		// Still scan the guard, bound, weight, atom and axis.
 		output = output[0 .. sum] ~ output[sum + "∑".length .. $].replace("∏","");
-	else if (sum >= 0 && view == "expected" && ScalarReader(output).density())
+	else if (sum >= 0 && view == "qsym expectation" && ScalarReader(output).closedScalar())
+		output = output.replace("∑","");
+	else if (sum >= 0 && view == "expected" &&
+			(ScalarReader(output).factorialAtoms() || ScalarReader(output).density()))
 		output = output.replace("∑","");
 	else if (sum >= 0 && (view == "expected" || view == "qsym expected" ||
 		view == "qsym success" || view == "qsym pmf"))
