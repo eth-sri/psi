@@ -2405,7 +2405,7 @@ private final class SourceWriter {
             return pattern(ann.e,ann.type,widenValue(value,ty,ann.type),binding,env,resultType,next);
         }
         auto changes=update?update.replacements:(cast(DefineExp)binding).replacements;
-        if(auto f=cast(FieldExp)target) return storeMember(f,ty,value,changes,env,resultType,next);
+        if(auto f=cast(FieldExp)target) return storeMember(f,ty,value,binding.e2,changes,env,resultType,next);
         if(auto index=cast(IndexExp)target)
             return writeIndex(index,changes,env,resultType,next,value,ty);
         if(auto id=cast(Identifier)target) {
@@ -2917,7 +2917,6 @@ private final class SourceWriter {
     // Only updated locals travel around the back edge. Values read from the
     // enclosing scope remain captures, so repeated reads share a single draw.
     LoopBudget loopBudget;
-    bool packedRanges;
     bool preferRowLoops;
     VectorFill fill;
     bool[Declaration] rowIndices;
@@ -3001,19 +3000,10 @@ private final class SourceWriter {
         // recursive range even when both endpoints are literals.
         if(index && rowRange && cast(VectorTy)resultType)
             foreach(t;types) if(cast(ArrayTy)t) indexed=true;
-        // Keep the checked position through nested loops and through
-        // constructors carried as path observers. In both cases a read
-        // of the counter can occur beneath a binder, after the step.
+        // A finite half-open range carries its signed position alongside
+        // its locals. Project a natural index where it is read, including
+        // under closures or on paths that return early.
         bool signedSteps=visits && !staged && !indexed;
-        // With no carried locals, use the same signed counter as nested
-        // traversals. Its natural projection is made at the read site.
-        if(signedSteps && names.length && !loopBudget.nested && !packedRanges) {
-            signedSteps=false;
-            foreach(t;types) if(auto node=recordOf(t)) if(pathFamily(node).length) {
-                signedSteps=true;
-                break;
-            }
-        }
         bool counter=indexed || signedSteps;
         auto single=types.length==1 && !staged && !counter;
         auto state=single ? types[0] : tupleTy(types);
@@ -3624,25 +3614,6 @@ private final class SourceWriter {
         auto enclosing=replay;
         replay=Replay.init;
         scope(exit) replay=enclosing;
-        // A folded loop carrying a row passes the signed counter and the
-        // packed locals to the next visit. Project the counter at its
-        // reads, including those inside a checked write or an early exit.
-        // As with nested loops, use the same convention across the whole
-        // continuation, including adjacent folds that carry only scalars.
-        auto priorRanges=packedRanges;
-        packedRanges=containsInScope(fd.body_,(Expression e) {
-            auto loop=cast(ForExp)e;
-            if(!loop) return false;
-            foreach(d;loop.bdy.blscope_.splitVars) {
-                auto t=typeForDecl(d);
-                if(!cast(ArrayTy)t && !cast(VectorTy)t) continue;
-                foreach(outgoing;loop.bdy.blscope_.mergedVars)
-                    if(outgoing.getId==d.getId && !outgoing.isDerivedFrom(d)) return true;
-            }
-            return containsInScope(loop.bdy,
-                (x)=>!!cast(ForExp)x || !!cast(WhileExp)x || !!cast(RepeatExp)x);
-        });
-        scope(exit) packedRanges=priorRanges;
         auto prior=replaysPaths;
         replaysPaths=needsReplay(fd.body_);
         scope(exit) replaysPaths=prior;

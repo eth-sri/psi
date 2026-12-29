@@ -93,13 +93,16 @@ mixin template LeanRecords() {
         return family.length ? pathNode(record,family,items) : product(fields,items);
     }
 
-    string storeMember(FieldExp f,Expression ty,string value,AAssignExp.Replacement[] changes,
+    string storeMember(FieldExp f,Expression ty,string value,Expression rhs,AAssignExp.Replacement[] changes,
                        Locals env,Expression answer,Finish next) {
         auto member=cast(VarDecl)f.f.meaning;
         if(!member) throw unsupported(f);
         if(current.isConstructor && isReceiver(f.e,current.thisVar)) {
             auto name=local(member.getName,text("init",++serial));
-            if(isNumericTy(ty) && isNumericTy(ty)<isNumericTy(member.vtype))
+            // Widening a known bit reduces to the selected mask arm.
+            // A symbolic mask or a cast can still require a domain proof.
+            bool bitLiteral=ty is Bool() && cast(LiteralExp)rhs;
+            if(!bitLiteral && isNumericTy(ty) && isNumericTy(ty)<isNumericTy(member.vtype))
                 promotedProjection=true;
             env[member]=name;
             return "assign " ~ paren(widenValue(value,ty,member.vtype)) ~ " fun " ~ name ~ " =>\n" ~ next(env);

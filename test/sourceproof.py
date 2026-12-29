@@ -270,7 +270,7 @@ def check(tmp):
         ("fibonacciChecked", (), ("call_fib",), "p[r] = δ(55)[r]"),
         ("walkObservedRetry", ("--error-mass",), ("call_draw",), "1/13"),
         ("forStep", (), ("forRange", "step := (-1)", "rightOpen := false"), "p[r] = δ(34)[r]"),
-        ("forLoop", (), ("forRange (range 1 10 (_nonzero := of_decide_eq_true rfl))", "psi_j"), "p[i] = δ(45)[i]"),
+        ("forLoop", (), ("forSteps (range 1 10 (_nonzero := of_decide_eq_true rfl))", "psi_j"), "p[i] = δ(45)[i]"),
         ("concat", (), ("fields 3", "rowLength", "check"), "p[|a,b,c] = 1"),
         ("nonintegralWaitingShape", (), ("negBinomialLaw", "expectationLaw"), "p[r] = δ(9/2)[r]"),
         ("risingMean", (), ("negBinomialLaw", "expectationLaw"), "p[r] = δ(14/3)[r]"),
@@ -329,7 +329,7 @@ def check(tmp):
         assert result == view, (name, result)
         if name in ("nonintegralWaitingShape", "risingMean"):
             assert "Distribution.Rising.Row.product" in code
-        if name in ("nonintegralWaitingShape", "risingMean", "concat",
+        if name in ("nonintegralWaitingShape", "risingMean", "concat", "forLoop",
                     "qsym/record-pattern", "qsym/union-pair", "qsym/union-bool", "closure1", "whileFairBit"):
             run(sys.executable, audit, tmp / "Program.lean")
         assert "#qsym_check_axioms reported" in code, name
