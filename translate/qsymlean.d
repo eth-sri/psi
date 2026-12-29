@@ -350,10 +350,57 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             source.translationProof=step.helper ? inspectionFields(step.helper,step.proof()) : step.proof();
         }
     }
+    if(source.translationProof=="rfl" && !source.probes && source.run=="source.run" && input.unions)
+        if(auto split=prefixProof(result,input)) {
+            source.model~="\n" ~ import("model/PSIPrefix.lean");
+            source.translationProof=split;
+        }
     auto code=observationCertificate(arena,syntax,result,projected ? Report.init : report,
         !projected && expectation,source,checked && !success,success || !normalize,errorOnly,projected,cdf);
     checkAndWrite(path,code);
     return shown;
+}
+
+// Compare assignments in the two programs under fresh variables. Otherwise
+// conversion at every use in the suffix expands all preceding functional
+// updates. Use the ordinary conversion proof for unaligned translations.
+private string prefixProof(FunctionResult result, Source input) {
+    import qsym.binding : BoundOp;
+    import qsym.types : TypeKind;
+    import std.algorithm : canFind;
+    import std.array : appender;
+    auto b=result.bindings;
+    if(!input.assignmentGuards.canFind(true)) return null;
+    if(b is null || result.lowered || result.scalarOnly || b.dependent || b.telescope) return null;
+    auto root=result.reduction.input;
+    auto ty=b.type(root);
+    foreach(_; 0..2) {
+        auto view=b.typePool.view(ty);
+        if(view.kind!=TypeKind.distribution) return null;
+        ty=view.fields[0];
+    }
+    auto proof=appender!string();
+    proof.put(text("\n  MatchesRun.result (b := ",b.leanType(ty),") (e := BindingCertificate.t",
+                   root.id," γ) (s := source) (ξ := ξ) (ρ := ρ) ("));
+    auto node=b.node(root);
+    size_t closes=1;
+    foreach_reverse(guarded; input.assignmentGuards) {
+        if(guarded) {
+            if(node.op!=BoundOp.conditional) return null;
+            node=b.node(b.at(node.b));
+            proof.put("\n    .guard rfl rfl (");
+            ++closes;
+        }
+        if(node.op!=BoundOp.apply) return null;
+        auto fn=b.node(b.at(node.a));
+        if(fn.op!=BoundOp.lambda) return null;
+        proof.put(text("\n    .step (a := ",b.leanType(b.type(b.at(node.b))),") rfl (fun _ =>"));
+        node=b.node(b.at(fn.a));
+        ++closes;
+    }
+    proof.put("\n    ⟨rfl⟩");
+    foreach(_; 0..closes) proof.put(")");
+    return proof.data;
 }
 
 // Never replace a requested file with a failed proof. No PSI text is run as

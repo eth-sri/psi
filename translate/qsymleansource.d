@@ -21,6 +21,9 @@ struct Source {
     bool locations, retry, recordPaths, recordHeights, computedRange, uniformGuards, queryVisits;
     string repeatConversion;
     bool literalSlice, jointObservation, naturalCounter, strictScore, locationValues;
+    // Leading assignments, in continuation construction order. A true
+    // entry denotes an assignment preceded by a checked bounds test.
+    bool[] assignmentGuards;
 }
 
 Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false,
@@ -117,7 +120,8 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
         repeatConversion="Eq.trans (congrArg (fun visit : PSI.Visits => " ~
             run.replace("source","(withVisits (@visit))") ~ ") " ~ proof ~ ") rfl";
     }
-    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice,p.jointObservation,naturalCounter,p.strictScore,p.locationValues);
+    return Source(code,run,helpers?p.rankProofs:null,p.continuous,p.recursive,p.countedLoop,p.unions,p.ranges,p.wideInteger,p.literals,p.slices,p.bitwise,p.signedPower,p.promotedProjection,p.fixedComprehensions,p.tupleRows,p.rowSplits,p.checkedLets,p.promotedState,p.promotedField,helpers?p.stateHelpers:null,p.locations,p.retry,p.recordPaths,p.recordHeights,p.computedRange,p.uniformGuards,p.queryVisits,repeatConversion,p.literalSlice,p.jointObservation,naturalCounter,p.strictScore,p.locationValues,
+                  body is p.prefixBody ? p.assignmentGuards : null);
 }
 
 private string indent(string s) { return s.replace("\n","\n  "); }
@@ -2180,8 +2184,23 @@ private final class SourceWriter {
         return "branch " ~ paren(p) ~ "\n  " ~ indent(paren(yes)) ~ "\n  " ~ indent(paren(no));
     }
 
+    // Track the contiguous prefix while building the source inside out.
+    // A different continuation (for example under a draw) starts a new
+    // chain. Only the chain belonging to the entry body is exported.
+    string prefixBody;
+    bool[] assignmentGuards;
+    string prependAssignment(string instruction, string rest, bool guarded=false) {
+        if(rest !is prefixBody) assignmentGuards=null;
+        assignmentGuards~=guarded;
+        prefixBody=instruction ~ rest;
+        return prefixBody;
+    }
+    string localAssignment(string v, string name, string rest) {
+        return prependAssignment("assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n",rest);
+    }
+
     string bindLocal(Expression rhs, Locals env, Expression answer, string name, string rest) {
-        string bind(string v) { return "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest; }
+        string bind(string v) { return localAssignment(v,name,rest); }
         if(auto ann=cast(TypeAnnotationExp)rhs) if(ann.e.type.isTupleTy && ann.type.isTupleTy)
             return argument(ann.e,ann.type,env,answer,&bind);
         if(auto v=atomic(withoutIdentityAnnotations(rhs),env)) return bind(v);
@@ -2387,7 +2406,10 @@ private final class SourceWriter {
             }
             auto value=!operation ? paren(widenValue(replacement,rhs,row)) :
                 "(fun cell write =>\n  " ~ indent(update(cell,row,(v)=>"write " ~ paren(v))) ~ ")";
-            return setup ~ op ~ storage ~ " " ~ address ~ " " ~ value ~ " fun " ~ name ~ " =>\n" ~ next(inner);
+            auto instruction=setup ~ op ~ storage ~ " " ~ address ~ " " ~ value ~ " fun " ~ name ~ " =>\n";
+            auto rest=next(inner);
+            if(!setup && !operation && !signed) return prependAssignment(instruction,rest,true);
+            return instruction ~ rest;
         }
         return read(index.a,env,resultType,&write);
     }
@@ -2795,7 +2817,7 @@ private final class SourceWriter {
             if(fill.stores(rhs)) {
                 openedArrays[d]=Storage.compactVector;
                 return rowConstructor(rhs,(cast(VectorTy)rhs.type).next,env,resultType,(v)=>
-                    "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ next(inner));
+                    localAssignment(v,name,next(inner)));
             }
             if(compactRow(rhs)) {
                 openedArrays[d]=Storage.compactVector;
@@ -2875,7 +2897,7 @@ private final class SourceWriter {
                 auto item=withoutIdentityAnnotations(withoutForwarding(rhs));
                 if(auto comp=cast(VectorForExp)item) return comprehension(comp,env,resultType,name,rest);
                 if(auto row=rowConstructor(item,vec.next,env,resultType,(v)=>
-                    "assign " ~ paren(v) ~ " fun " ~ name ~ " =>\n" ~ rest)) return row;
+                    localAssignment(v,name,rest))) return row;
                 if(auto c=cast(CallExp)item)
                     if(auto call=dependentTupleCall(c,env,resultType,true,name,rest)) return call;
             }
