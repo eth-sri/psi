@@ -1,0 +1,15 @@
+// Each visit searches for the next success, sharing the same counter.
+// The probabilities are the upper tails at one and two of Binomial(8,1/3).
+def main(){
+    k := 0;
+    row := [];
+    for i in 0..2{
+        found := false;
+        while !(found || k>=8){
+            found = flip(1/3);
+            k += 1;
+        }
+        row ~= [Expectation(found)];
+    }
+    return row; // expected: δ(6305/6561,5281/6561)[row]
+}

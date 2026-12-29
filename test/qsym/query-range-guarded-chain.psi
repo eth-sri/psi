@@ -1,0 +1,15 @@
+// A long finite chain whose exit constructs a row containing a query.
+// Getting through all 18 rounds requires 18 consecutive successes.
+def main(){
+    known := 0;
+    r := [];
+    for i in 0..1{
+        alive := true;
+        while alive && known<18{
+            alive = flip(1/2);
+            known += 1;
+        }
+        r ~= [Expectation(alive)];
+    }
+    return r; // expected: δ(1/262144,)[r]
+}

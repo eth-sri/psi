@@ -1,0 +1,12 @@
+// At least two draws are made, whatever the first result.
+// Reaching four leaves five further successes needed for a true exit.
+def main(){
+    ok := true;
+    k := 0;
+    while k<8 && (ok || k<2){
+        ok = flip(2/3);
+        k += 1;
+    }
+    observe(k>=4);
+    return ok; // expected: 211/243·δ(0)[ok]+32/243·δ(1)[ok]
+}
