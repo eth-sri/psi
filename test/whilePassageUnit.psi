@@ -1,0 +1,12 @@
+// The second moment of the unit-threshold draw count is 3 exp(1).
+def main() {
+    x := 0:ℝ;
+    k := 0;
+    while x < 1 {
+        k += 1;
+        x += uniform(0,1);
+    }
+    return k*k; // expected: ∑(i:ℕ). i/(i+1)!·δ(1+2·i+i^2)[r]
+}
+
+// qsym expectation: 3·exp(1)

@@ -1,0 +1,12 @@
+// An explicit assignment retains an identity chart.
+def main() {
+    x := 0:ℝ;
+    k := 0;
+    while x < 3 {
+        k += 3;
+        x = x + uniform(0,2);
+    }
+    return k; // expected: ∑(i:ℕ). (i+1/2)·((3/2)^(i+1)-(i+2)·(1/2)^(i+1))/(i+2)!·δ(6+3·i)[k]
+}
+
+// qsym expectation: 3·(exp(3/2)-1/2·exp(1/2))

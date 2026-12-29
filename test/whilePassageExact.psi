@@ -1,0 +1,12 @@
+// The support begins at the exact upper boundary of the second piece.
+def main() {
+    x := 0:ℝ;
+    k := 0;
+    while x < 2 {
+        x += uniform(0,1);
+        k += 1;
+    }
+    return k; // expected: ∑(i:ℕ). i·((2)^(i+1)-(i+2))/(i+2)!·δ(2+i)[k]
+}
+
+// qsym expectation: exp(2)-exp(1)

@@ -1,0 +1,12 @@
+// A squared fee after a fractional starting gap.
+def main() {
+    x := 1/2:ℝ;
+    k := 2;
+    while x < 11/8 {
+        k += 5;
+        x += uniform(0,3/4);
+    }
+    return k*k; // expected: ∑(i:ℕ). (i+5/6)·((7/6)^(i+1)-(i+2)·(1/6)^(i+1))/(i+2)!·δ(144+120·i+25·i^2)[r]
+}
+
+// qsym expectation: 4+310/3·exp(7/6)-155/9·exp(1/6)

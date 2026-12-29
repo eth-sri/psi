@@ -1,0 +1,12 @@
+// Two uses of the same count in different factors.
+def main() {
+    x := 0:ℝ;
+    k := 5;
+    while x < 13/3 {
+        k += 3;
+        x += uniform(0,2);
+    }
+    return (k+3)*(2*k+1); // expected: ∑(i:ℕ). (i+5/6)·(∑(k:ℕ). [k<3]·(-1)^k·choose(i+3,k)·(13/6-k)^(i+2))/(i+3)!·δ(493+189·i+18·i^2)[r]
+}
+
+// qsym expectation: 88+177·exp(13/6)-413/2·exp(7/6)+59/24·exp(1/6)

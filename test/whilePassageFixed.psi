@@ -1,0 +1,12 @@
+// Every exit emits the same point.
+def main() {
+    x := 0:ℝ;
+    k := 0;
+    while x < 1 {
+        k += 1;
+        x += uniform(0,2);
+    }
+    return 5; // expected: δ(5)[r]
+}
+
+// qsym expectation: 5

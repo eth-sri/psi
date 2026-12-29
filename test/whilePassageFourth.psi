@@ -1,0 +1,12 @@
+// A negative start and a quartic function of the cost.
+def main() {
+    x := -1:ℝ;
+    k := 7;
+    while x < 2 {
+        x += uniform(0,1/2);
+        k += 4;
+    }
+    return k^4; // expected: ∑(i:ℕ). i·(∑(k:ℕ). [k<6]·(-1)^k·choose(i+6,k)·(6-k)^(i+5))/(i+6)!·δ(923521+476656·i+92256·i^2+7936·i^3+256·i^4)[r]
+}
+
+// qsym expectation: 2401+735312·exp(6)-3544720·exp(5)+5460608·exp(4)-2952936·exp(3)+1259680/3·exp(2)-75434/15·exp(1)

@@ -1,0 +1,12 @@
+// The exit first translates and then rescales the count.
+def main() {
+    x := 0:ℝ;
+    k := 0;
+    while x < 1 {
+        k += 1;
+        x += uniform(0,2);
+    }
+    return (k+2)*4; // expected: ∑(i:ℕ). (1/2)^i·(i+1/2)/(i+1)!·δ(12+4·i)[r]
+}
+
+// qsym expectation: 8+4·exp(1/2)

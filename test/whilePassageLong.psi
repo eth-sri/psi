@@ -1,0 +1,12 @@
+// The number of cells does not set an unfolding limit.
+def main() {
+    x := 0:ℝ;
+    k := 3;
+    while x < 1000 {
+        k += 2;
+        x += uniform(0,1);
+    }
+    return k; // expected: ∑(i:ℕ). i·(∑(k':ℕ). [k'<1000]·(-1)^k'·choose(i+1000,k')·(1000-k')^(i+999))/(i+1000)!·δ(2003+2·i)[k]
+}
+
+// qsym expectation: 3+2·(∑(k:ℕ). [k<1000]·(-1)^k·(1000-k)^k·exp(1000-k)/k!)
