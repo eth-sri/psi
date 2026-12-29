@@ -1,0 +1,8 @@
+def main(){
+    t := gamma(3/2,1/2);
+    x := gauss(0,t);
+    observe(x< -1);
+    return x; // expected: (if x<-1 then (-x)·besselK(1,-x)/meijerG([],[1],[0,3/2,1/2],[],1/4) else 0)·λ[x]
+}
+
+// qsym expectation: -besselK(2,1)/meijerG([],[1],[0,3/2,1/2],[],1/4)

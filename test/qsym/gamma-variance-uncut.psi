@@ -1,0 +1,7 @@
+def main(){
+    t := gamma(3/2,1);
+    x := gauss(2,t);
+    return x; // expected: (2·π⁻¹·abs(x-2)·besselK(1,sqrt(2)·abs(x-2)))·λ[x]
+}
+
+// qsym expectation: 2

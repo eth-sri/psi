@@ -1,0 +1,8 @@
+// Unfiltered draws preserve the nonzero location.
+def main(){
+    t := gamma(1,2);
+    x := gauss(3/2,4*t);
+    return x; // expected: (1/2·exp(-abs(x-3/2)))·λ[x]
+}
+
+// qsym expectation: 3/2

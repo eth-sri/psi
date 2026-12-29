@@ -1,0 +1,9 @@
+// The cutoff is exactly the location and includes its endpoint.
+def main(){
+    t := gamma(1,2);
+    x := gauss(1,t);
+    observe(x≥1);
+    return x; // expected: ([1≤x]·(2·exp(-2·x+2)))·λ[x]
+}
+
+// qsym expectation: 3/2

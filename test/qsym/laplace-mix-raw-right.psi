@@ -1,0 +1,9 @@
+// An irrational rate enters both the first moment and the surviving mass.
+def main_(){
+    t := gamma(1,1);
+    x := gauss(0,t);
+    observe(x>2);
+    return x; // expected: ([2<x]·(1/2·sqrt(2)·exp(-x·sqrt(2))))·λ[x]
+}
+
+// qsym expectation: (1/2·sqrt(2)+2)·(1/2)·exp(-2·sqrt(2))

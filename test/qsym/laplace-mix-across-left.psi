@@ -1,0 +1,9 @@
+// Removing the upper tail moves the mean below the retained mode.
+def main(){
+    t := gamma(1,1);
+    x := gauss(1,2*t);
+    observe(x≤2);
+    return x; // expected: ([x≤2]·((-exp(-1)+2)⁻¹·exp(-abs(x-1))))·λ[x]
+}
+
+// qsym expectation: 1-2·(-exp(-1)+2)⁻¹·exp(-1)

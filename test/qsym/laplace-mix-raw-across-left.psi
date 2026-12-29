@@ -1,0 +1,9 @@
+// The removed upper tail has mass exp(-1)/2 and conditional mean three.
+def main_(){
+    t := gamma(1,1);
+    x := gauss(1,2*t);
+    observe(x<2);
+    return x; // expected: ([x<2]·(1/2·exp(-abs(x-1))))·λ[x]
+}
+
+// qsym expectation: -3/2·exp(-1)+1

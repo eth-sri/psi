@@ -1,0 +1,8 @@
+def main(){
+    t := gamma(5/2,1);
+    x := gauss(2,2*t);
+    observe(x>=2);
+    return x; // expected: (if 2≤x then 2/3·π⁻¹·(x-2)^2·besselK(2,x-2) else 0)·λ[x]
+}
+
+// qsym expectation: 2+16/3·π⁻¹

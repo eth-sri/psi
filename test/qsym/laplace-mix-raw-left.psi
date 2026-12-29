@@ -1,0 +1,9 @@
+// Half the exponential tail survives the scale integral before weighting the score.
+def main_(){
+    t := gamma(1,2);
+    x := gauss(3,4*t);
+    observe(x≤2);
+    return x; // expected: ([x≤2]·(1/2·exp(x-3)))·λ[x]
+}
+
+// qsym expectation: 1/2·exp(-1)

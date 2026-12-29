@@ -1,0 +1,8 @@
+// The unfiltered scale density has mass one.
+def main_(){
+    t := gamma(1,2);
+    x := gauss(3,t);
+    return x; // expected: (exp(-2·abs(x-3)))·λ[x]
+}
+
+// qsym expectation: 3
