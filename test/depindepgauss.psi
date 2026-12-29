@@ -1,9 +1,8 @@
-// skipped
-// TODO: make this example illustrate the difference between adding independent and fully dependent gaussians
-
+// Adding two fresh draws gives variance 2. Compare qsym/gauss-shared-sum.psi.
 def main(){
     x := gauss(0,1);
     y := gauss(0,1);
-    z := x+z; // error
-    return z;
+    return x+y; // expected: (sqrt(4·π)⁻¹·exp(-1/4·r^2))·λ[r]
 }
+
+// qsym expectation: 0

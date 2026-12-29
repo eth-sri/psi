@@ -1,0 +1,8 @@
+// compilation error
+
+def main(){
+    x := gauss(0,1);
+    y := gauss(0,1);
+    z := x+z; // error
+    return z;
+}

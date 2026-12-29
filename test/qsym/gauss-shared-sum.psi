@@ -1,0 +1,7 @@
+// Reusing the same draw gives variance 4. Compare depindepgauss.psi.
+def main(){
+    x := gauss(0,1);
+    return x+x; // expected: (sqrt(8·π)⁻¹·exp(-1/8·r^2))·λ[r]
+}
+
+// qsym expectation: 0
