@@ -97,7 +97,7 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
                 "integrated kernel requires a closed source");
         name="withOps (ops : ClosedArithmetic) (complete : Bool)";
         string locals;
-        foreach(op; ["addN","mulN","toInt","toRat","toReal","realOfNat","bitReal",
+        foreach(op; ["powNN","addN","mulN","toInt","toRat","toReal","realOfNat","bitReal",
                      "divQ","addQ","mulQ","addZ","mulZ","negZ","negQ"])
             locals~="let " ~ op ~ " := ops." ~ op ~ "\n";
         body=locals ~ body;
@@ -1010,6 +1010,8 @@ private final class SourceWriter {
             if(cast(GtExp)b || cast(GeExp)b) return f ~ " " ~ right ~ " " ~ left;
             return f ~ " " ~ left ~ " " ~ right;
         }
+        if(explicitKernel && cast(PowExp)b && t is ℕt() && isNumericTy(b.e2.type)<=NumericType.ℕt)
+            return "powNN " ~ left ~ " " ~ paren(castValue(y,b.e2.type,ℕt()));
         if(cast(PowExp)b && isNumericTy(b.e2.type)<=NumericType.ℕt)
             return "Functions.pow" ~ suffix ~ "N.apply " ~ left ~ " " ~ paren(castValue(y,b.e2.type,ℕt()));
         if(cast(PowExp)b && b.e2.type is ℤt() && (t is ℚt() || t is ℝ())) {
