@@ -77,7 +77,14 @@ mixin template LeanObservations() {
         throw unsupported(e);
     }
 
+    // This optional presentation only admits literal rational constants.
+    // A closed PSI expression can still require a general checked argument.
     private string continuousSource(Expression e,Locals env) {
+        try return literalSource(e,env);
+        catch(Unsupported) { return null; }
+    }
+
+    private string literalSource(Expression e,Locals env) {
         auto c=cast(CallExp)forwarded(e);
         if(!c) return null;
         auto name=isPreludeCall(c);
