@@ -1,5 +1,4 @@
-// skipped
-// TODO
+// The original method sums children only. A leaf therefore contributes zero.
 
 dat Tree{
     value: ℝ;
@@ -21,5 +20,5 @@ def main(){
     λ := ([]: Tree[]);
     //μ : Tree[] := []; // TODO
     ε := Tree(3,λ);
-    return Tree(1,[ε,Tree(2,[ε,ε])]).sum();
+    return Tree(1,[ε,Tree(2,[ε,ε])]).sum(); // expected: δ(0)[r]
 }

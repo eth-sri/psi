@@ -1,5 +1,4 @@
-// skipped
-// TODO: simplify better
+// The four independent uniform draws are grouped by row in the pushforward.
 
 def main(){
     a := [[0],[0]];
@@ -9,5 +8,5 @@ def main(){
             a[i][j]=uniform(0,1);
         }
     }
-    return a; // expected: ∫dξ₁(∫dξ₂(∫dξ₃(∫dξ₄[-1+ξ₄≤0]·[-ξ₄≤0]·δ_a[[ξ₅ ↦ ([ξ₆ ↦ [-ξ₆+1=0]·ξ₁+[-ξ₆+1≠0]·[ξ₆=0]·ξ₂] (2))·[-ξ₅+1=0]+([ξ₆ ↦ [-ξ₆+1=0]·ξ₃+[-ξ₆+1≠0]·[ξ₆=0]·ξ₄] (2))·[-ξ₅+1≠0]·[ξ₅=0]] (2)])·[-1+ξ₃≤0]·[-ξ₃≤0])·[-1+ξ₂≤0]·[-ξ₂≤0])·[-1+ξ₁≤0]·[-ξ₁≤0]
+    return a; // expected: ((u0,u1,u2,u3)↦([u0,u1],[u2,u3]))∗([0≤u0∧u0≤1]·λ[u0]·[0≤u1∧u1≤1]·λ[u1]·[0≤u2∧u2≤1]·λ[u2]·[0≤u3∧u3≤1]·λ[u3])[a₁,a₂]
 }
