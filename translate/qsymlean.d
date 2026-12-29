@@ -87,10 +87,22 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         auto label=(expectation?"𝔼[":"p[") ~ axis ~ condition ~ "] = ";
         return label ~ value;
     }
+    // Try a conservative completion only after existing observations.
+    // The matcher never rewrites the old partial fixed point to a law.
+    // Its proof checks the original and extended interpreters separately.
+    import qsym.uniformpassage : Passage, passage;
+    import qsym.passagereport : PassageReport;
+    Passage crossing;
+    if(!available && !checked && !presentation && !errorOnly && !pmf && !cdf &&
+       !success && !fd.params.length && fd.retNames.length==1)
+        crossing=passage(arena,result);
     import qsym.observationproof : ProjectedObservation;
     ProjectedObservation* projected;
     string shown;
-    if(!available || expectation && !law.mean.length ||
+    if(crossing.found) {
+        auto solution=PassageReport(crossing);
+        shown=title(expectation ? solution.expectation() : solution.distribution(axis));
+    } else if(!available || expectation && !law.mean.length ||
        cdf && !law.coordinates.length && !report.pointView(axis,true).length) {
         if(tryOnly) return null;
         enforce(!pmf, "--pmf requires a discrete distribution with known point masses");
@@ -207,6 +219,18 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
     if(input.ranges && input.computedRange) model~="\n" ~ import("model/PSIComputedRange.lean");
     if(input.rowSplits) model~="\n" ~ import("model/PSIRowSegment.lean");
     if(input.rowSplits && input.ranges) model~="\n" ~ import("model/PSIRowSplit.lean");
+    if(crossing.found) {
+        import qsymleansource : leanSource;
+        auto family=leanSource(fd,false,false,false,false,true);
+        auto code=header ~ model ~ "\n" ~ import("model/PSIIntegrated.lean") ~
+            "\nnamespace QSym.PSIProof\nopen PSI\nopen scoped Distribution\n" ~
+            "attribute [local semireducible] Rat.add Rat.mul Rat.sub Rat.inv\n" ~
+            "set_option linter.unusedVariables false\nset_option maxRecDepth 8192\n" ~
+            "namespace Original\n" ~ input.declarations ~ "\nend Original\n" ~
+            family.declarations ~ PassageReport(crossing).certificate(normalize);
+        checkAndWrite(path,code);
+        return shown;
+    }
     auto source=SourceEmbedding(model,"QSym.PSIProof","open PSI\n",input.declarations,input.run);
     if(input.rankProofs.length) source.translationProof="by\n  first\n  | rfl\n" ~ input.rankProofs.join("\n");
     else if(input.queryVisits) {

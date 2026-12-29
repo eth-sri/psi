@@ -23,9 +23,11 @@ struct Source {
     bool literalSlice, jointObservation, naturalCounter, strictScore, locationValues;
 }
 
-Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false) {
+Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation, bool preferRowLoops=false,
+                  bool explicitKernel=false) {
     auto p = new SourceWriter;
     p.preferRowLoops = preferRowLoops;
+    p.explicitKernel = explicitKernel;
     p.checked = checked;
     if(preferRowLoops) p.fill=vectorFill(fd);
     auto output = p.fill.output ? p.fill.output : groupedRow(fd) ? arrayTy((cast(VectorTy)fd.ret).next) : fd.ret;
@@ -87,6 +89,19 @@ Source leanSource(FunctionDef fd, bool checked, bool success, bool presentation,
     bool packed=uniformLayout && (p.repeatLayout==RepeatLayout.pair || p.repeatLayout==RepeatLayout.single);
     bool naturalCounter=uniformLayout && p.repeatLayout==RepeatLayout.natural;
     auto name=naturalCounter ? "withCounter (readRepeat : Option ℕ → Option ℕ)" : packed ? "withVisits (repeatLoop : PSI.Visits)" : "source";
+    // Share one program between the ordinary and the conservative kernel
+    // interpretation. ClosedArithmetic.correct transports all arithmetic
+    // in the program at once, without reducing classical decisions.
+    if(explicitKernel) {
+        enforce(name=="source" && !binder.length && !helpers.length,
+                "integrated kernel requires a closed source");
+        name="withOps (ops : ClosedArithmetic) (complete : Bool)";
+        string locals;
+        foreach(op; ["addN","mulN","toInt","toRat","toReal","realOfNat","bitReal",
+                     "divQ","addQ","mulQ","addZ","mulZ","negZ","negQ"])
+            locals~="let " ~ op ~ " := ops." ~ op ~ "\n";
+        body=locals ~ body;
+    }
     auto code = helpers ~ "noncomputable def " ~ name ~ binder ~ " : " ~ value ~ ty ~ " :=\n  " ~ indent(body) ~ "\n";
     // The source reads its natural argument unchanged. Only the translated
     // initial state widens it and applies max and floor. Lift the identity
@@ -113,6 +128,7 @@ private enum RepeatLayout { absent, single, pair, natural, other }
 private enum counterSlot = "@repeatCounter@";
 
 private final class SourceWriter {
+    bool explicitKernel;
     RepeatLayout repeatLayout;
     import qsymleanunion : LeanUnions;
     mixin LeanUnions!();
@@ -1002,6 +1018,8 @@ private final class SourceWriter {
         }
         if(cast(PowExp)b && t is ℝ() && (b.e2.type is ℝ() || b.e2.type is ℚt()))
             return "Functions.powerR.apply " ~ left ~ " " ~ right;
+        if(explicitKernel && (cast(AddExp)b || cast(MulExp)b) && t is ℕt())
+            return (cast(AddExp)b?"addN ":"mulN ") ~ left ~ " " ~ right;
         if((cast(AddExp)b || cast(MulExp)b) && (t is ℕt() || t is ℝ()))
             return left ~ (cast(AddExp)b?" +":" *") ~ (t is ℕt()?"ₙ ":"ᵣ ") ~ right;
         if((cast(NSubExp)b || cast(SubExp)b) && t is ℕt())
@@ -3054,6 +3072,8 @@ private final class SourceWriter {
             auto cond=atomic(condition,before);
             if(!cond) cond=value(condition,before);
             auto op=cond?"whileTest":checked?"whileChecked":resultType is ℝ()?"whileLoopR":"whileLoop";
+            if(explicitKernel && (op=="whileTest" || op=="whileLoop"))
+                op=cond?"testWith complete":"loopWith complete";
             if(!cond) cond=program(condition,before,Bool());
             head=op ~ " (fun " ~ param ~ " =>\n    " ~ indent(indent(unpack ~ cond)) ~ ")\n  (fun " ~ name;
         } else if(index) {
