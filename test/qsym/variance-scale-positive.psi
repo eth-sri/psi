@@ -1,0 +1,8 @@
+// args: --cdf
+// The variance is positive on the right of the prior mean.
+
+def main(){
+    x := gauss(2,2);
+    y := gauss(0,x-2);
+    return y; // expected: 1/4+y·meijerG([3/4],[],[0,1/4,1/2],[-1/4],y^4/64)/(16·π^(3/2))
+}

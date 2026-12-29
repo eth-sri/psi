@@ -1,0 +1,8 @@
+// args: --cdf
+// A nonsquare Gaussian scale and a fractional location.
+
+def main(){
+    x := gauss(1/2,3);
+    y := gauss(3/2,1/2-x);
+    return 3*y-2; // expected: 1/4+(r-5/2)·meijerG([3/4],[],[0,1/4,1/2],[-1/4],(r-5/2)^4/7776)/(16·(243/2)^(1/4)·π^(3/2))
+}

@@ -45,7 +45,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             report=pointRowReport(arena,syntax,candidate,axis,checked,normalize);
         }
         if(!report.available)
-            report=queryReport(arena,candidate,checked,axis,expectation,errorOnly,normalize,&syntax,checked);
+            report=queryReport(arena,candidate,checked,axis,expectation,errorOnly,normalize,&syntax,checked,
+                               cdf && fd.retNames.length == 1);
         if (!report.available && !expectation && !errorOnly && !pmf && !cdf) {
             import qsymshape : rowFields;
             import qsym.rowreport : rowTupleReport;

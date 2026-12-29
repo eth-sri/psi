@@ -1,0 +1,8 @@
+// args: --cdf
+// Negative gain reverses the second Gaussian, preserving its spread.
+
+def main(){
+    x := gauss(2,2);
+    y := gauss(1,2-x);
+    return -2*y+5; // expected: 1/4+(r-3)·meijerG([3/4],[],[0,1/4,1/2],[-1/4],(r-3)^4/1024)/(32·π^(3/2))
+}

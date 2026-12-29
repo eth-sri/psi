@@ -1,0 +1,8 @@
+// args: --cdf
+// A fractional prior variance leaves a quadratic radical in the scale.
+
+def main(){
+    x := gauss(1,1/2);
+    y := gauss(1,1-x);
+    return y-1; // expected: 1/4+r·meijerG([3/4],[],[0,1/4,1/2],[-1/4],r^4/16)/(8·sqrt(2)·π^(3/2))
+}

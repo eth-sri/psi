@@ -1,0 +1,8 @@
+// args: --cdf
+// Scaling the conditional variance changes the fourth-power argument.
+
+def main(){
+    x := gauss(0,8);
+    y := gauss(0,2*x);
+    return y; // expected: 1/4+y·meijerG([3/4],[],[0,1/4,1/2],[-1/4],y^4/1024)/(32·π^(3/2))
+}
