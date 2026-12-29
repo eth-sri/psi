@@ -3,7 +3,7 @@ open Distribution
 noncomputable section
 
 /-- Both modes evaluate precisely the same body. The extended interpreter
-can assign a limit only at an input left undefined by the original kernel. -/
+can assign a limit only where the original kernel was undefined. -/
 def recursiveWith (complete : Bool) (body : (σ → Program α) → σ → Program α)
     (init : σ) : Program α :=
   ⟨UniformExit.evalAt complete (fun k s => (body (fun x => ⟨k x⟩) s).run) init⟩
