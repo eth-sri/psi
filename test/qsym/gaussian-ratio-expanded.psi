@@ -1,0 +1,9 @@
+// Four named coordinates and an expanded residual.
+def main(){
+    a := gauss(0,1);
+    b := gauss(0,1);
+    u := gauss(0,2);
+    v := gauss(0,2);
+    return (a+b)/(v*v+a*a+u*u+b*b-2*a*b); // expected: (if r=0 then 3/sqrt(π) else 8·sqrt(2)·meijerG([-1/4,-3/4],[],[0],[],16·r^2)/π^(3/2))·λ[r]
+}
+// qsym expectation: 0

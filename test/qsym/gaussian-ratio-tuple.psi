@@ -1,0 +1,7 @@
+// A vector-valued intermediate and a named sum of squares.
+def main(){
+    (x,y) := (gauss(0,9/2),gauss(0,9/2));
+    z := (y-x)^2 + gauss(0,9)^2 + gauss(0,9)^2;
+    return (2*x+2*y)/z; // expected: (if r=0 then 3/sqrt(8/9·π) else 12·meijerG([-1/4,-3/4],[],[0],[],18·r^2)/π^(3/2))·λ[r]
+}
+// qsym expectation: 0

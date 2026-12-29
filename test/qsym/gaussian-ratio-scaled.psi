@@ -1,0 +1,7 @@
+// A negative gain and fractional variances.
+def main(){
+    x := gauss(0,3/4);
+    y := gauss(0,3/4);
+    return (-3/4)*(x+y)/((x-y)^2+gauss(0,3/2)^2+gauss(0,3/2)^2); // expected: (if r=0 then 3/sqrt(3/4·π) else 16/3·sqrt(6)·meijerG([-1/4,-3/4],[],[0],[],64/3·r^2)/π^(3/2))·λ[r]
+}
+// qsym expectation: 0
