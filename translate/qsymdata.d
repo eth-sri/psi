@@ -113,9 +113,20 @@ mixin template QData(){
 	private string csvKernel(CallExp call){
 		auto matrix=call.type==arrayTy(arrayTy(ℝ()));
 		string[] rows;
+		// Each closed row has a fresh index binder. Share its expression
+		// by exact cell values so the outer balanced lookup can collapse
+		// equal subtrees independently of those bound names.
+		string[immutable(string)[]] encoded;
 		foreach(values;csvCells(call,matrix)){
-			foreach(ref cell;values) cell="("~cell~":ℝ)";
-			rows~=literalArray(values,"ℝ");
+			if(auto row=values in encoded){
+				rows~=*row;
+				continue;
+			}
+			string[] cells;
+			foreach(cell;values) cells~="("~cell~":ℝ)";
+			auto entry=literalArray(cells,"ℝ");
+			if(matrix) encoded[values.idup]=entry;
+			rows~=entry;
 		}
 		return matrix?point(literalArray(rows,arrayType("ℝ"))):point(rows[0]);
 	}

@@ -1,0 +1,7 @@
+// Identical subtrees can occur at the level of cells or whole rows.
+// Lookups still use the length of the selected row.
+def main():ℝ {
+    rows := readCSV("csv-repeated.csv"):ℝ[][];
+    if flip(1/2) { return rows[1][3]+rows[2][0]; }
+    return rows[3][4]; // expected: 1/2·δ(1)[rows₃₄]+1/2·δ(5/2)[rows₃₄]
+}

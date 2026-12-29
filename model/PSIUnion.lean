@@ -340,30 +340,35 @@ def writeVectorZ [RowChoice α] {n : ℕ} (xs : Fields n α) (i : Option ℤ)
     (value : Option α) (rest : Fields n α → Checked β) : Checked β :=
   modifyVectorZ xs i (fun _ write => write value) rest
 
-/-- The input file contributes its exact rational cells. The filename
-    records the source of the data. Reading the filesystem is external to
-    the semantics. Preserve each row's own length, including ragged input. -/
-private def csvLookup [RowChoice α] (i : ℕ) (xs : List (Option α)) (start : ℕ) :
-    ℕ → Option α
+/-- The input file contributes exact rational cells. Preserve the original
+row lengths even for ragged matrices. Fold every constant block before
+interpreting its entries, just as in the balanced literal lookup. Compare
+the data rather than the interpreted (possibly function-valued) rows. -/
+private def csvLookup {ι : Type} [DecidableEq ι] [RowChoice α]
+    (encode : ι → Option α) (i : ℕ) (xs : List ι) (start : ℕ) : ℕ → Option α
   | 0 => none
   | fuel + 1 =>
-    if xs.length = 1 then xs.headD none
-    else
-      let half := xs.length / 2
-      RowChoice.select (Functions.ltN.apply (some i) (some (start + half)))
-        (csvLookup i (xs.take half) start fuel)
-        (csvLookup i (xs.drop half) (start + half) fuel)
+    match xs with
+    | [] => none
+    | x :: rest =>
+      if rest.all (fun y => decide (y = x)) then encode x
+      else
+        let half := xs.length / 2
+        RowChoice.select (Functions.ltN.apply (some i) (some (start + half)))
+          (csvLookup encode i (xs.take half) start fuel)
+          (csvLookup encode i (xs.drop half) (start + half) fuel)
 
-private def csvRow [RowChoice α] (xs : List (Option α)) : Option (Row α) :=
+private def csvRow {ι : Type} [DecidableEq ι] [RowChoice α]
+    (encode : ι → Option α) (xs : List ι) : Option (Row α) :=
   packMember (some xs.length) (some fun i =>
     RowChoice.restrict (Functions.ltN.apply (some i) (some xs.length))
-      (csvLookup i xs 0 xs.length))
+      (csvLookup encode i xs 0 xs.length))
 
 def readCSV (_path : String) (cells : List ℚ) : Option (Row ℝ) :=
-  csvRow (cells.map fun q => some (literalReal q))
+  csvRow (fun q => some (literalReal q)) cells
 
 def readCSVMatrix (path : String) (rows : List (List ℚ)) : Option (Row (Row ℝ)) :=
-  csvRow (rows.map (readCSV path))
+  csvRow (readCSV path) rows
 
 /-- Concatenation keeps the first lookup up to the split, then indexes
     the second one using its offset from the end of the first. -/
