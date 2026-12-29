@@ -1,0 +1,10 @@
+def main(){
+    x := gauss(1,2^(1/2));
+    s := 3^(1/2);
+    for i in 0..2{
+        cobserve(gauss(2*x-1,s),i+1);
+    }
+    return x;
+}
+
+// qsym expectation: -2/125·sqrt(6)+157/125
