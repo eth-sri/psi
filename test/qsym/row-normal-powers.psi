@@ -1,0 +1,8 @@
+// One noncentral Gaussian supplies both odd and even moments.
+def main(){
+    x := gauss(-1,2);
+    a := [[x^2,x^3,x^4],[x^6]]:ℝ[][];
+    return a; // expected: (u0↦[[u0^2,u0^3,u0^4],[u0^6]])∗((sqrt(4·π)⁻¹·exp(-1/4·(u0+1)^2))·λ[u0])[a]
+}
+
+// qsym expectation: [[3,-7,25],[331]]

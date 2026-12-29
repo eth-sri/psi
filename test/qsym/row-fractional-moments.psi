@@ -1,0 +1,8 @@
+// The last coordinate shares the random variable used in the rows.
+def main(): ℝ[][] × ℝ {
+    x := gauss(1/2,3/4);
+    a := [[x*x, x^3], [x^4, x^6]]:ℝ[][];
+    return (a,x^5); // expected: (u0↦([[u0^2,u0^3],[u0^4,u0^6]],u0^5))∗((sqrt(3/2·π)⁻¹·exp(-2/3·(u0-1/2)^2))·λ[u0])[a,r]
+}
+
+// qsym expectation: ([[1,5/4],[23/8,107/8]],83/16)

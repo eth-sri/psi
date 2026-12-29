@@ -1,0 +1,9 @@
+// The coefficients in y are polynomials in the earlier draw x.
+def main(){
+    x := gauss(-1,2);
+    y := uniform(-2,4);
+    a := [[(x+y)^2,(x-y)^3],[x*x*y*y,y^3]]:ℝ[][];
+    return a; // expected: ((u0,u1)↦[[(u0+u1)^2,(u0-u1)^3],[u0^2·u1^2,u1^3]])∗((sqrt(4·π)⁻¹·exp(-1/4·(u0+1)^2))·λ[u0]·([-2≤u1∧u1≤4]·(1/6))·λ[u1])[a]
+}
+
+// qsym expectation: [[5,-38],[12,10]]

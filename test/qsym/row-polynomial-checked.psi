@@ -1,0 +1,10 @@
+// Write the same draw to two checked coordinates.
+def main(){
+    x := uniform(0,1);
+    a := [[0],[0]]:ℝ[][];
+    a[0][0] = x^3;
+    a[1][0] = x*x-x;
+    return a; // expected: (u0↦[[u0^3],[u0^2-u0]])∗([0≤u0∧u0≤1]·λ[u0])[a]
+}
+
+// qsym expectation: [[1/4],[-1/6]]

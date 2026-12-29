@@ -1,0 +1,9 @@
+def main(){
+    x:=sample(infer((){
+        y:=uniform(0,3);
+        observe(y<=2 && 0<y);
+        return y;
+    }));
+    cobserve(x,1);
+    return 3; // expected: δ(3)[r]
+}

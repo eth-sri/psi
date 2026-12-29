@@ -1,0 +1,10 @@
+def main(){
+    x:=gauss(0,1);
+    y:=uniformInt(-2,0);
+    a:=flip(1/3);
+    b:=flip(2/3);
+    c:=flip(1/4);
+    return x+y+a+b+c; // expected: (sqrt(2·π)⁻¹·(1/18·exp(-1/2·(r+2)^2)+23/108·exp(-1/2·(r+1)^2)+17/54·exp(-1/2·r^2)+5/18·exp(-1/2·(r-1)^2)+13/108·exp(-1/2·(r-2)^2)+1/54·exp(-1/2·(r-3)^2)))·λ[r]
+}
+
+// qsym expectation: 1/4

@@ -1,0 +1,8 @@
+// Keep the vector shape beside a ragged array.
+def main(): ℝ[][] × ℝ^2 {
+    x := uniform(-1,2);
+    a := [[x^2, x^3], [x^4]]:ℝ[][];
+    return (a,vector(2, x^5)); // expected: (u0↦([[u0^2,u0^3],[u0^4]],(u0^5,u0^5)))∗(([-1≤u0∧u0≤2]·(1/3))·λ[u0])[a,r]
+}
+
+// qsym expectation: ([[1,5/4],[11/5]],(7/2,7/2))

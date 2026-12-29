@@ -1,0 +1,8 @@
+// Reusing x in a product must preserve its dependence.
+def main(){
+    x := uniform(0,1);
+    a := [[x*x,x^3],[1-x,x*(1-x)]]:ℝ[][];
+    return a; // expected: (u0↦[[u0^2,u0^3],[-u0+1,u0·(-u0+1)]])∗([0≤u0∧u0≤1]·λ[u0])[a]
+}
+
+// qsym expectation: [[1/3,1/4],[1/2,1/6]]

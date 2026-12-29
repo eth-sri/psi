@@ -1,0 +1,11 @@
+// args: --nonormalize
+// An observation before the next draw still contributes to its raw moment.
+def main(){
+    x := gauss(0,2);
+    observe(x <= 0);
+    y := gauss(2,2);
+    observe(y > 2);
+    return (x,y); // expected: ([2<y∧x≤0]·(π⁻¹·(1/4)·exp(-1/4·x^2-1/4·(y-2)^2)))·λ[x]·λ[y]
+}
+
+// qsym expectation: (-sqrt(π)⁻¹·(1/2),1/2+sqrt(π)⁻¹·(1/2))

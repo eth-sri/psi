@@ -1,0 +1,10 @@
+// args: --nonormalize
+def main(){
+    y:=sample(infer((){
+        x:=gauss(0,1);
+        observe(-1<x && x<2);
+        return x;
+    }));
+    cobserve(y,1);
+    return 7; // expected: ((erf(sqrt(2)⁻¹)+erf(sqrt(2)))·sqrt(π))⁻¹·sqrt(2)·exp(-1/2)·δ(7)[r]
+}
