@@ -1,0 +1,8 @@
+// A query inside a zero-trip loop must not evaluate its argument.
+def main(){
+    x := 2:ℝ;
+    for i in 0..0{
+        x = Expectation(1/0);
+    }
+    return x; // expected: δ(2)[x]
+}

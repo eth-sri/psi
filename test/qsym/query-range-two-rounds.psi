@@ -1,0 +1,17 @@
+// The tail after one tile is certain. A one-round branch under a
+// sampler can require two unfoldings of the whole kernel.
+tiles := 1;
+people := 2;
+def main(){
+    known := 0;
+    r := [];
+    for i in 0..people{
+        alive := true;
+        while alive && known<tiles{
+            alive = flip(1/2);
+            known += 1;
+        }
+        r ~= [Expectation(alive)];
+    }
+    return r; // expected: δ(1/2,1)[r]
+}

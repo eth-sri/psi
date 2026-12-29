@@ -1,0 +1,17 @@
+// The second visit starts where the first stopped. The survival
+// probabilities are the two lower tails of Binomial(2,1/2).
+tiles := 2;
+people := 2;
+def main(){
+    known := 0;
+    r := [];
+    for i in 0..people{
+        alive := true;
+        while alive && known<tiles{
+            alive = flip(1/2);
+            known += 1;
+        }
+        r ~= [Expectation(alive)];
+    }
+    return r; // expected: δ(1/4,3/4)[r]
+}

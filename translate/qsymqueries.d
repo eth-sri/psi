@@ -1,20 +1,56 @@
 module qsymqueries;
 
 import ast.declaration : Declaration;
-import ast.expression : Expression;
+import ast.expression : CompoundExp, Expression, ForExp;
+
+struct VisitLoop {
+    CompoundExp body;
+    int count;
+    Declaration index;
+    string[] values;
+
+    // Include immutable top-level literal bounds, using the same endpoint and stride
+    // conventions as ordinary short loops. A computed bound can have
+    // effects, so leave it to the ranked evaluator.
+    static VisitLoop range(ForExp f) {
+        import ast.expression : LiteralExp, Identifier;
+        import ast.type : isNumericTy, NumericType;
+        import ast.semantic_ : typeForDecl;
+        import qsymshape : shortRangeCount;
+        import std.conv : text, to;
+        import util : ℤ;
+        auto r=f.aggr.isRange;
+        if(!r || !f.loopVar) return VisitLoop.init;
+        auto t=isNumericTy(typeForDecl(f.loopVar));
+        if(t!=NumericType.ℕt && t!=NumericType.ℤt && t!=NumericType.Bool) return VisitLoop.init;
+        auto loop=VisitLoop(f.bdy,0,f.loopVar);
+        loop.count=shortRangeCount(r,(Expression x,out size_t n) {
+            if(auto id=cast(Identifier)x) x=id.getInitializer();
+            if(!cast(LiteralExp)x) return false;
+            auto k=x.asIntegerConstant();
+            if(!k || k.get()<0 || k.get()>size_t.max) return false;
+            n=k.get().to!size_t;
+            return true;
+        },(ℤ i) {
+            loop.values~=t==NumericType.Bool ? (i==0?"false":"true") :
+                t==NumericType.ℕt ? text("(",i<0?ℤ(0):i," : ℕ)") : text("(",i," : ℤ)");
+        });
+        return loop.count<0 ? VisitLoop.init : loop;
+    }
+}
 
 // A finite visit is identified by the lexical site and its enclosing
 // iteration numbers. Bound total replay work, not each nesting level
 // separately. Larger or data-dependent schedules retain ranked callbacks.
 struct VisitPlan {
-    import ast.expression : RepeatExp;
-    int[RepeatExp] repeats;
+    VisitLoop[Expression] loops;
+    bool hasRange;
     size_t[] path;
     bool branching;
 
     static VisitPlan build(Expression root) {
         import ast.declaration : FunctionDef;
-        import ast.expression : CallExp, LambdaExp, LiteralExp, WhileExp, ForExp, IteExp;
+        import ast.expression : CallExp, LambdaExp, LiteralExp, WhileExp, IteExp, RepeatExp;
         import ast.semantic_ : BuiltIn, isBuiltInCall;
         import qsymshape : loopUnrollThreshold;
         VisitPlan plan;
@@ -28,7 +64,7 @@ struct VisitPlan {
                     if(n.get()<=loopUnrollThreshold) {
                         auto count=n.get()<=0?0:cast(int)n.get();
                         if(scan(r.bdy,visits>loopUnrollThreshold?visits:visits*count)) {
-                            plan.repeats[r]=count;
+                            plan.loops[r]=VisitLoop(r.bdy,count);
                             return true;
                         }
                         return bounds;
@@ -36,6 +72,15 @@ struct VisitPlan {
                 }
                 if(scan(r.bdy,visits)) dynamic=true;
                 return bounds;
+            }
+            if(auto f=cast(ForExp)e) {
+                auto loop=VisitLoop.range(f);
+                if(loop.body) {
+                    if(!scan(loop.body,visits>loopUnrollThreshold?visits:visits*loop.count)) return false;
+                    plan.loops[f]=loop;
+                    plan.hasRange=true;
+                    return true;
+                }
             }
             bool found;
             if(auto call=cast(CallExp)e) {
@@ -68,7 +113,7 @@ struct QueryVisit{
 // Capitalized PSI queries inspect the joint distribution at a source program
 // point. A draw already present in the environment must be integrated out.
 mixin template QQueries(){
-    import qsymqueries : QueryVisit, VisitPlan;
+    import qsymqueries : QueryVisit, VisitPlan, VisitLoop;
     import ast.declaration, ast.expression, ast.type;
     import ast.semantic_ : BuiltIn, isBuiltInCall;
     import std.conv : text;
@@ -135,11 +180,11 @@ mixin template QQueries(){
                 auto stop=QueryVisit(e,target.ordinal,(Env current)=>visit(target.part,current),target.part);
                 return iterationStatement(e,env,element,(_)=>reject(elementName),stop);
             }
+            if(auto loop=e in queryFrame.plan.loops)
+                return visitLoop(*loop,loopEntry(loop.body,env),element,
+                    (Env live)=>visit(loop.body,live),requested[queryFrame.plan.path.length]);
             if(auto repeat=cast(RepeatExp)e){
                 if(contains(repeat.num)) return visit(repeat.num,env);
-                if(auto count=repeat in queryFrame.plan.repeats)
-                    return visitRepeat(repeat,loopEntry(repeat.bdy,env),element,
-                        (Env live)=>visit(repeat.bdy,live),*count,requested[queryFrame.plan.path.length]);
                 if(smallRepeat(repeat)==1) return visit(repeat.bdy,loopEntry(repeat.bdy,env));
             }
             if(auto b=cast(CompoundExp)e) return inBlock(b.s,enterBlock(b,env));
@@ -204,14 +249,14 @@ mixin template QQueries(){
     // Execute the prefix through the last completed visit, then resume
     // either at the next query or at loop exit. Replay is from the scope
     // entry, so the joint includes all paths that reach this visit.
-    private string visitRepeat(RepeatExp r,Env input,Expression resultType,string delegate(Env) next,
-                               int count,size_t stop=size_t.max) {
-        auto b=r.bdy;
+    private string visitLoop(VisitLoop loop,Env input,Expression resultType,string delegate(Env) next,
+                             size_t stop=size_t.max) {
+        auto b=loop.body;
         auto outer=queryFrame.plan.path;
         string step(size_t i,Env before) {
             auto saved=queryFrame.plan.path;
             scope(exit) queryFrame.plan.path=saved;
-            if(i==count) {
+            if(i==loop.count) {
                 queryFrame.plan.path=outer;
                 return next(loopExit(b,input,before));
             }
@@ -220,6 +265,7 @@ mixin template QQueries(){
             auto here=enterBlock(b,before);
             foreach(d;b.blscope_.splitVars) if(auto v=splitValue(d.splitFrom,before))
                 here[d]=coerceValue(v,typeForDecl(i?d:d.splitFrom),typeForDecl(d),before);
+            if(loop.index) here[loop.index]=loop.values[i];
             if(i==stop) return next(here);
             return statements(b.s,here,resultType,(Env live){
                 auto after=before.dup;

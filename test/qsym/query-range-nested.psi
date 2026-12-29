@@ -1,0 +1,9 @@
+def main(){
+    x := 0:ℝ;
+    for i in 0..2{
+        repeat 2{
+            x = Expectation(1+x+i);
+        }
+    }
+    return x; // expected: δ(6)[x]
+}

@@ -388,7 +388,7 @@ private final class SourceWriter {
                 unions=true;
                 // A reaching prefix may stop before a widened row is used.
                 // An empty source then leaves the target type unconstrained.
-                auto arg=replay.plan.repeats.length && cast(BottomTy)source.next
+                auto arg=replay.plan.loops.length && cast(BottomTy)source.next
                     ? "(β := " ~ carrier(target) ~ ") " : "";
                 return "vectorRow " ~ arg ~ paren(v) ~ " (fun entry => " ~ widenValue("entry",source.next,target) ~ ")";
             }
@@ -2729,6 +2729,7 @@ private final class SourceWriter {
             auto unpack=names.length>1 ? unpackFields(state,name,names) : null;
             return snapshots ~ sequence(block,name,unpack ~ next(after),resultType);
         }
+        if(e in replay.plan.loops) return visitBody(e,env,resultType,&next);
         if(auto w=cast(WhileExp)e) return loop(w,env,resultType,&next);
         if(auto r=cast(RepeatExp)e) return counted(r,env,resultType,&next);
         if(auto f=cast(ForExp)e) return ranged(f,env,resultType,&next);
@@ -3139,7 +3140,6 @@ private final class SourceWriter {
     }
 
     string counted(RepeatExp r,Locals env,Expression resultType,Finish next) {
-        if(r in replay.plan.repeats) return visitBody(r,env,resultType,next);
         auto bound=cast(LiteralExp)r.num;
         string name;
         if(auto id=cast(Identifier)r.num) if(id.type is ℕt()) {
@@ -3337,7 +3337,7 @@ private final class SourceWriter {
 
     string visitSummary(CallExp q) {
         if(auto summary=q in summaries) return *summary;
-        if(!replay.plan.repeats.length && !replay.plan.branching) return null;
+        if(!replay.plan.loops.length && !replay.plan.branching) return null;
         auto k=isBuiltInCall(q);
         if(k!=BuiltIn.Expectation && k!=BuiltIn.Marginal) return null;
         auto path=replay.plan.path.idup;
@@ -3355,8 +3355,8 @@ private final class SourceWriter {
                 foreach(i,s;b.s) if(contains(s))
                     return statements(b.s[0..i],env,ty,(Locals live)=>reach(s,live));
             }
-            if(auto r=cast(RepeatExp)e) if(r in replay.plan.repeats)
-                return visitBody(r,env,ty,(Locals live)=>reach(r.bdy,live),path[replay.plan.path.length]);
+            if(auto plan=e in replay.plan.loops)
+                return visitBody(e,env,ty,(Locals live)=>reach(plan.body,live),path[replay.plan.path.length]);
             if(auto i=cast(IteExp)e) {
                 if(contains(i.cond)) throw unsupported(i);
                 auto left=contains(i.then);
@@ -3398,13 +3398,16 @@ private final class SourceWriter {
         auto joint=reach(current.body_,replay.entry);
         auto name=text("visit",++serial);
         auto op=mean?(checked?"checkedMean":"mean"):"normalizedLaw";
-        if(path.length) queryVisits=true;
+        // Indexed prefixes are compared by conversion. Preserve the
+        // existing shared-visit proof for repeat-only schedules.
+        if(path.length && !replay.plan.hasRange) queryVisits=true;
         replay.definitions~="let " ~ name ~ " := " ~ op ~ " <|\n  " ~ indent(joint) ~ "\n";
         return replay.saved[q][path]=name;
     }
 
-    string visitBody(RepeatExp r,Locals env,Expression resultType,Finish next,size_t stop=size_t.max) {
-        auto block=r.bdy;
+    string visitBody(Expression r,Locals env,Expression resultType,Finish next,size_t stop=size_t.max) {
+        auto plan=replay.plan.loops[r];
+        auto block=plan.body;
         string prefix;
         auto entry=loopEntry(block,env,prefix);
         // At the first visit a value can widen, including the empty
@@ -3421,7 +3424,7 @@ private final class SourceWriter {
             }
         }
         auto outer=replay.plan.path;
-        auto n=replay.plan.repeats[r];
+        auto n=plan.count;
         string step(size_t i,Locals before) {
             auto saved=replay.plan.path;
             scope(exit) replay.plan.path=saved;
@@ -3436,6 +3439,7 @@ private final class SourceWriter {
                 return next(here);
             }
             replay.plan.path=outer~i;
+            if(plan.index) here[plan.index]=plan.values[i];
             if(i==stop) return next(here);
             return statements(block.s,here,resultType,(Locals live) {
                 auto back=before.dup;
@@ -3661,7 +3665,7 @@ private final class SourceWriter {
         string body;
         auto seq=fd.body_.s;
         if(replaysPaths) replay.plan=VisitPlan.build(fd.body_);
-        if(!replay.plan.repeats.length && !replay.plan.branching && seq.length && fd.ret is ℝ()) if(auto r=cast(ReturnExp)seq[$-1])
+        if(!replay.plan.loops.length && !replay.plan.branching && seq.length && fd.ret is ℝ()) if(auto r=cast(ReturnExp)seq[$-1])
             if(auto q=cast(CallExp)r.e) if(isBuiltInCall(q)==BuiltIn.Expectation && (seq.length>1 || q.arg.type is ℝ())) {
                 auto visit=queryScope(seq[0..$-1],initial,fd.ret,(Locals env) {
                     auto joint=queryArgument(q,env,ℝ());
@@ -3683,7 +3687,7 @@ private final class SourceWriter {
             body=(checked?"retryChecked ":"retryThen ") ~ constant(trial.probability) ~
                  (trial.again?" true (":" false (") ~ stop ~ ") (of_decide_eq_true rfl)";
         }
-        if(!body && (replay.plan.repeats.length || replay.plan.branching)) {
+        if(!body && (replay.plan.loops.length || replay.plan.branching)) {
             replay.entry=initial;
             body=statements(seq,initial,updating(fd)?methodResultType(fd):(output?output:fd.ret),&finish);
             body=replay.definitions ~ body;

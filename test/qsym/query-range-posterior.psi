@@ -1,0 +1,10 @@
+// The odds of the shared draw are halved at each visit.
+def main(){
+    b := flip(1/3);
+    p := 0:ℝ;
+    for i in [0..2){
+        if b { observe(flip(1/2)); }
+        p = Expectation(b);
+    }
+    return p; // expected: δ(1/9)[p]
+}

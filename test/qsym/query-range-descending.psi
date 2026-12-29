@@ -1,0 +1,8 @@
+// The indices are 5, 3, 1 while the visit ordinals are 0, 1, 2.
+def main(){
+    x := 0:ℝ;
+    for i in [5..-2..0){
+        x = Expectation(2*x+i);
+    }
+    return x; // expected: δ(27)[x]
+}

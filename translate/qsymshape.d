@@ -3,6 +3,7 @@
 module qsymshape;
 
 import ast.declaration : FunctionDef;
+import util : ℤ;
 import ast.expression : CallExp, CatExp, Expression, ForExp, ForRange, Identifier, LetExp, ReturnExp, VectorForExp, withoutIdentityAnnotations;
 import ast.semantic_ : isPreludeCall;
 import ast.type : VectorTy, FunTy;
@@ -50,9 +51,10 @@ struct LoopBudget {
 // Resolve the same finite range shape in both embeddings. Only the
 // representation of a loop depends on this calculation. Its bounds
 // are still evaluated once in the original program order.
-int shortRangeCount(ForRange range, scope bool delegate(Expression, out size_t) natural) {
+int shortRangeCount(ForRange range, scope bool delegate(Expression, out size_t) natural,
+                    scope void delegate(ℤ) visit=null) {
     import ast.expression : SubExp, UMinusExp;
-    import util : ℤ, floordiv, floormod;
+    import util : floordiv, floormod;
     bool known(Expression e, out ℤ value) {
         size_t n;
         if(natural(e,n)) {
@@ -82,6 +84,7 @@ int shortRangeCount(ForRange range, scope bool delegate(Expression, out size_t) 
     auto index=l+adjust;
     foreach(int i;0..loopUnrollThreshold+1){
         if((step>0?index>u:index<u) || (range.rightExclusive && index==u)) return i;
+        if(visit) visit(index);
         index+=step;
     }
     return -1;

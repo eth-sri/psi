@@ -1,0 +1,8 @@
+// Store the successive means in a growing row.
+def main(){
+    x := [];
+    for i in 1..4{
+        x ~= [Expectation(i+flip(1/2))];
+    }
+    return x; // expected: δ(3/2,5/2,7/2)[x]
+}

@@ -625,9 +625,10 @@ mixin template QStatements(){
 			return loop(w.bdy,loopEntry(w.bdy,env),resultType,next,null,null,null,null,
 				(Env current,string _,Fallthrough yes,Fallthrough no)=>stateValue(w.cond,current,
 					(string c,Env after)=>"(if "~c~" then "~yes(after)~" else "~no(after)~")"),w.cond,w,target);
+		if(auto plan=e in queryFrame.plan.loops)
+			return visitLoop(*plan,loopEntry(plan.body,env),resultType,next);
 		if(auto r=cast(RepeatExp)e){
 			env=loopEntry(r.bdy,env);
-			if(auto n=r in queryFrame.plan.repeats) return visitRepeat(r,env,resultType,next,*n);
 			auto count=smallRepeat(r);
 			if(count==0) return next(loopExit(r.bdy,env,env));
 			// A single visit still enters the checked loop state. In
