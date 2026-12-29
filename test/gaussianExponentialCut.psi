@@ -1,0 +1,7 @@
+// A half-line through both sides of the peak retains the absolute value.
+def main(){
+    t := gamma(1,1);
+    x := gauss(0,2*t);
+    observe(x<2);
+    return x; // expected: ([x<2]·((-exp(-2)+2)⁻¹·exp(-abs(x))))·λ[x]
+}

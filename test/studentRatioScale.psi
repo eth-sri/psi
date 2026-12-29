@@ -1,0 +1,5 @@
+// args: --cdf
+// The variance and divisor contribute separately to the squared scale.
+def main(){
+    return gauss(0,2)/(chiSquared(3)/7)^(1/2); // expected: (r·(r^2+14)⁻¹·sqrt(14)+atan(r·(1/14)·sqrt(14)))·π⁻¹+1/2
+}

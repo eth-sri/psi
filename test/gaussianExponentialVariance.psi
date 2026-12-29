@@ -3,7 +3,7 @@ def main(){
     t := gamma(1,1);
     x := gauss(2,2*t);
     observe(x>2);
-    return x; // expected: (if x>2 then exp(-(x-2)) else 0)·λ[x]
+    return x; // expected: ([2<x]·exp(-x+2))·λ[x]
 }
 
 // qsym expectation: 3

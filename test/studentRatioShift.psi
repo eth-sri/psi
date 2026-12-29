@@ -1,0 +1,5 @@
+// args: --cdf
+// Moving a translation into the threshold must preserve the guard at zero.
+def main(){
+    return gauss(0,1)/(chiSquared(3)/3)^(1/2)+1; // expected: ((r-1)·((r-1)^2+3)⁻¹·sqrt(3)+atan((r-1)·(1/3)·sqrt(3)))·π⁻¹+1/2
+}

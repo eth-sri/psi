@@ -1,0 +1,14 @@
+// A conditional prior affects both scores. The unused prior stays centered,
+// and the coordinates are returned in a different order.
+def main(){
+    x := gauss(1,1);
+    y := gauss(x,1);
+    z := gauss(0,1);
+    u := gauss(y,2);
+    observe(u>1);
+    v := gauss(x,1);
+    observe(v>1);
+    return (y,z,x); // expected: ((erf(y·(1/2)-1/2)+1)·(erf((x-1)·(1/2)·sqrt(2))+1)·(π⁻¹·(1/2)·asin(1/4·sqrt(2))+1/4)⁻¹·sqrt(2·π)⁻¹·π⁻¹·(1/8)·exp(-1/2·z^2-1/2·(x-1)^2-1/2·(y-x)^2))·λ[y]·λ[z]·λ[x]
+}
+
+// qsym expectation: (1+(sqrt(π)⁻¹+2·sqrt(2·π)⁻¹)·(2·π⁻¹·asin(1/4·sqrt(2))+1)⁻¹,0,1+(sqrt(π)⁻¹+sqrt(2·π)⁻¹)·(2·π⁻¹·asin(1/4·sqrt(2))+1)⁻¹)

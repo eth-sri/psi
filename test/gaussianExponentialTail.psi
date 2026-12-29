@@ -1,0 +1,8 @@
+// A half-line above the mode keeps an exponential starting at the cut.
+// The closed comparison must include its endpoint.
+def main(){
+    t := gamma(1,2);
+    x := gauss(3,4*t);
+    observe(x>=6);
+    return x; // expected: ([6≤x]·exp(-x+6))·λ[x]
+}

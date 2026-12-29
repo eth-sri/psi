@@ -1,0 +1,6 @@
+// Integrating out the shared exponential scale gives a two-sided Laplace law.
+def main(){
+    t := gamma(1,1);
+    x := gauss(0,t);
+    return x; // expected: (1/2·sqrt(2)·exp(-abs(x)·sqrt(2)))·λ[x]
+}

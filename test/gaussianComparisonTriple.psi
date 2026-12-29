@@ -1,0 +1,15 @@
+// Unequal score variances and both covariance signs. Conditioning on
+// any one boundary changes the probability of the other two tests.
+def main(){
+    x := gauss(0,1);
+    y := gauss(0,2);
+    u := gauss(x,1);
+    observe(u>0);
+    v := gauss(y,1);
+    observe(v>0);
+    w := gauss(y,1);
+    observe(w>x);
+    return (y,x); // expected: ((erf(y·(1/2)·sqrt(2))+1)·(erf(x·(1/2)·sqrt(2))+1)·(erf((y-x)·(1/2)·sqrt(2))+1)·((asin(-1/4·sqrt(2))+asin(1/3·sqrt(3)))·π⁻¹·(1/4)+1/8)⁻¹·sqrt(2·π)⁻¹·sqrt(π)⁻¹·(1/16)·exp(-1/4·y^2-1/2·x^2))·λ[y]·λ[x]
+}
+
+// qsym expectation: ((2·(-π⁻¹·(1/2)·asin(1/4·sqrt(3))+1/4)·sqrt(6·π)⁻¹+(π⁻¹·(1/2)·asin(1/14·sqrt(14))+1/4)·sqrt(2·π)⁻¹)·((asin(-1/4·sqrt(2))+asin(1/3·sqrt(3)))·π⁻¹·(1/4)+1/8)⁻¹,(-(π⁻¹·(1/2)·asin(1/14·sqrt(14))+1/4)·sqrt(2·π)⁻¹·(1/2)+(π⁻¹·(1/2)·asin(2/21·sqrt(42))+1/4)·sqrt(π)⁻¹·(1/2))·((asin(-1/4·sqrt(2))+asin(1/3·sqrt(3)))·π⁻¹·(1/4)+1/8)⁻¹)

@@ -1,0 +1,7 @@
+// The mixture rate is sqrt(2·prior rate/variance scale).
+def main(){
+    t := gamma(1,4);
+    x := gauss(1,2*t);
+    observe(x>1);
+    return x; // expected: ([1<x]·(2·exp(-2·x+2)))·λ[x]
+}
