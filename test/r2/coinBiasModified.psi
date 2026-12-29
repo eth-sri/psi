@@ -1,5 +1,3 @@
-// skipped
-
 def main(){
     observedResults := readCSV("data/CoinBias/tosses.csv");
     //bias := Beta(2, 5);
@@ -11,6 +9,6 @@ def main(){
     // observe(tossResults == observedResults); // TODO
     for i in [0..5) { observe(tossResults[i] == observedResults[i]); }
     //return bias; // expected: (-2·bias+1+bias²)·(-9240·bias+-9240·bias³+13860·bias²+2310+2310·bias⁴)·[-1+bias≤0]·[-bias≤0]·bias⁴
-    return bias;
+    return bias; // expected: ([0≤bias∧bias≤1]·((1/2·bias^5-bias^4+1/2·bias^3)·(25/32·erf(sqrt(2)⁻¹·(1/2))+1/2·erf(sqrt(2)⁻¹·(3/2))-sqrt(2·π)⁻¹·(11/8)·exp(-1/8))⁻¹·sqrt(π)⁻¹·sqrt(2)·exp(-1/2·(bias-1/2)^2)))·λ[bias]
     // TODO: better simplification
 }
