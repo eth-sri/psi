@@ -1,0 +1,4 @@
+// Take the reciprocal in the rational numbers before the real mean.
+def main(){
+    return Expectation(1/(geometric(1/2)+1)); // expected: δ(log(2))[r]
+}

@@ -1,0 +1,4 @@
+// A vanishing multiplier must preserve the point mass at zero.
+def main(a){
+    return Expectation(a/(geometric(1/2)+1)); // expected: [a=0]·δ(0)[r]+[a≠0]·δ(a·log(2))[r]
+}

@@ -1,0 +1,4 @@
+// The denominator here is formed after embedding the draw in the reals.
+def main(){
+    return Expectation(1/((geometric(2/3):ℝ)+1)); // expected: δ(-2·log(2)+2·log(3))[r]
+}

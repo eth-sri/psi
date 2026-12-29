@@ -1,6 +1,8 @@
-// skipped
-
+// At p=1 the draw is zero almost surely. The logarithmic quotient
+// describes only the open interval between zero and one.
 def main(p){
 	observe(0<=p&p<=1);
-	return Expectation(1/(1+geometric(p))); // TODO: δ(-p·log(p)/(1-p))[r]
+	return Expectation(1/(1+geometric(p))); // expected: [p=1]·δ(1)[r]+[0<p∧p-1<0]·δ(-p·((-p+1)⁻¹·log(p)))[r]
 }
+
+// qsym expectation: [p=1]+[0<p∧p-1<0]·p·(p-1)⁻¹·log(p)
