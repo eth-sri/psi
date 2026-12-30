@@ -1,0 +1,8 @@
+// The target is bound separately after the filter.
+def main(){
+    x := gauss(0,1);
+    observe(x>0);
+    y := 1:ℝ;
+    cobserve(gauss(x,2),y);
+    return x; // expected: ([0≤x]·((π⁻¹·(1/12)·exp(-1/6)·erf(sqrt(3)⁻¹·(1/2))+π⁻¹·(1/12)·exp(-1/6))⁻¹·(sqrt(3·π)·π)⁻¹·(1/4)·exp(-3/4·(x-1/3)^2-1/6)))·λ[x]
+}

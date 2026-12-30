@@ -1,5 +1,3 @@
-// skipped
-// TODO
 def T(){ // T(10,1,0)
     x:=uniform(9,10)+uniform(0,1);
     observe(x<10);
@@ -15,7 +13,7 @@ def main(){ // tracking
         //tracking := if which < 0.05 { uniform(0,10) } else { if which < 0.9 { gauss(d,2) } else { T() }};
 		tracking := if which < 0.1 { uniform(0,10) } else { if which < 0.8 { gauss(d,2) } else { T() }};
 		return gauss(d,2);
-        cobserve(tracking,data[i]);
+        // No observation here. The unconditional return ends the first iteration.
     }
-    return d;
+    return d; // expected: (sqrt(π)⁻¹·(1/2)·exp(-1/4·(d-5)^2))·λ[d]
 }

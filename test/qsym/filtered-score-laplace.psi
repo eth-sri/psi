@@ -1,0 +1,7 @@
+// A fresh Laplace observation scores the filtered Gaussian prior.
+def main(){
+    x := gauss(0,1);
+    observe(x>0);
+    cobserve(laplace(x,1),1);
+    return x; // expected: (([0≤x∧x<1]·(sqrt(π)⁻¹·sqrt(2)·exp(-1/2·(x-1)^2-1/2))+[1≤x]·(sqrt(π)⁻¹·sqrt(2)·exp(-1/2·(x+1)^2+3/2)))·(exp(-1/2)·erf(sqrt(2)⁻¹)-exp(3/2)·erf(sqrt(2))+exp(3/2))⁻¹)·λ[x]
+}

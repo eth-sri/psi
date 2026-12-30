@@ -156,10 +156,11 @@ GraphObservation graphObservation(Expression[] seq){
 			result.joint=l && r;
 			result.operand=l?o.var:o.val;
 			result.target=l?o.val:o.var;
-			// A later primitive already supplies its own continuous
-			// coordinate. Keep the ordinary density-at-target rule, even
-			// when the current map is constant on the observed support.
-			if(continuousSite(observationOperand(result.target))) break;
+			// A fresh primitive on either side supplies its own coordinate,
+			// even if its parameters refer to a previous filtered draw.
+			// Leave it in the ordinary density-at-target rule.
+			if(continuousSite(observationOperand(result.target)) ||
+					continuousSite(observationOperand(result.operand))) break;
 			result.site=o;
 			result.end=i+2;
 			return result;
@@ -192,7 +193,7 @@ GraphObservation graphObservation(Expression[] seq){
 			if(auto o=cast(CObserveExp)unscopedStatement(seq[i+2])) foreach(reverse;[false,true]){
 				auto operand=reverse?o.val:o.var;
 				auto id2=cast(Identifier)observationOperand(reverse?o.var:o.val);
-				if(!id2 || id2.meaning !is dest || !uses(operand)) continue;
+				if(!id2 || id2.meaning !is dest || !uses(operand) || continuousSite(observationOperand(operand))) continue;
 				foreach(v;operand.freeIdentifiers) if(v.meaning is dest) return GraphObservation.init;
 				result.named=GraphStep(null,id,dest,value);
 				result.operand=operand;

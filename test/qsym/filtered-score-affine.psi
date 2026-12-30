@@ -1,0 +1,8 @@
+// A fresh noisy observation after a filtered draw and a deterministic assignment.
+def main(){
+    x := gauss(0,1);
+    observe(x>0);
+    z := 2*x;
+    cobserve(gauss(z,1),1);
+    return x; // expected: ([0≤x]·((π⁻¹·(1/20)·exp(-1/10)·erf(sqrt(5)⁻¹·sqrt(2))+π⁻¹·(1/20)·exp(-1/10))⁻¹·(sqrt(10·π)·π)⁻¹·(1/2)·exp(-5/2·(x-2/5)^2-1/10)))·λ[x]
+}
