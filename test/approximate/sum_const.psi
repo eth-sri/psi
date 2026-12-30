@@ -1,5 +1,3 @@
-// skipped (too slow with integration order i xi xsi, works ok with integration order i xsi xi)
-
 def f(dif) {
     xi := uniform(10,20);
     xsi := xi + laplace(0,1);
@@ -39,6 +37,6 @@ def main() {
     }
 
     dif = dif / n;
-    return dif; // expected: -3125·[dif≤0]·dif³·e^(5·dif)·⅟384+-875·[dif≤0]·dif·e^(5·dif)·⅟256+175·[-dif≠0]·[-dif≤0]·⅟512·⅟e^(5·dif)+175·[-dif≠0]·[dif≤0]·e^(5·dif)·⅟512+175·[-dif≤0]·⅟512·⅟e^(5·dif)+175·[dif≤0]·e^(5·dif)·⅟512+1875·[-dif≤0]·dif²·⅟256·⅟e^(5·dif)+1875·[dif≤0]·dif²·e^(5·dif)·⅟256+3125·[-dif≤0]·dif³·⅟384·⅟e^(5·dif)+3125·[-dif≤0]·dif⁴·⅟768·⅟e^(5·dif)+3125·[dif≤0]·dif⁴·e^(5·dif)·⅟768+875·[-dif≤0]·dif·⅟256·⅟e^(5·dif)
-
+    return dif; // expected: ([dif<0]·((3125/768·dif^4-3125/384·dif^3+1875/256·dif^2-dif·(875/256)+175/256)·exp(5·dif))+[0≤dif]·((3125/768·dif^4+3125/384·dif^3+1875/256·dif^2+dif·(875/256)+175/256)·exp(-5·dif)))·λ[dif]
 }
+// qsym expectation: 0

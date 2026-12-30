@@ -1,0 +1,8 @@
+// A normalized draw may depend on a previous one that is still live.
+def main(){
+    x := uniform(0,1);
+    y := laplace(0,1);
+    z := uniform(x,x+1);
+    return x+x; // expected: ([0≤r∧r≤2]·(1/2))·λ[r]
+}
+// qsym expectation: 1
