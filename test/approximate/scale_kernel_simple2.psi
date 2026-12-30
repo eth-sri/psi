@@ -1,4 +1,4 @@
-// skipped
+// Seven independent uniform errors, scaled by a quarter.
 // noise for memory read-write operations
 def noise_rw() {
   //return Beta(0,0.1);
@@ -34,6 +34,8 @@ def main() {
    // thought that inlining might help, but not...
    val := (((up + down + uniform(-.01,.01)) + left + uniform(-.01,.01)) + right + uniform(-.01,.01)) * 0.25;
 
-   return val;
+   return val; // expected: ([-7/400≤r∧r≤7/400]·(160000000000000/9·(r+7/400)^6)+[-1/80≤r∧r≤7/400]·(-1120000000000000/9·(r+1/80)^6)+[-3/400≤r∧r≤7/400]·(1120000000000000/3·(r+3/400)^6)+[-1/400≤r∧r≤7/400]·(-5600000000000000/9·(r+1/400)^6)+[1/400≤r∧r≤7/400]·(5600000000000000/9·(r-1/400)^6)+[3/400≤r∧r≤7/400]·(-1120000000000000/3·(r-3/400)^6)+[1/80≤r∧r≤7/400]·(1120000000000000/9·(r-1/80)^6))·λ[r]
   
 }
+
+// qsym expectation: 0

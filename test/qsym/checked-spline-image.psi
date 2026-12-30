@@ -1,0 +1,13 @@
+// Three offsets from the loop contribute a shift. The five independent
+// errors have different widths, and the final scale reverses the intervals.
+def noise() ⇒ uniform(-1,2);
+def main(){
+    z:=array(3,0);
+    for i in 0..3{z[i]=i;}
+    a:=z[0]+noise();
+    b:=z[1]+uniform(0,2);
+    c:=z[2]+noise();
+    return ((a+b+uniform(-1,1))+c+uniform(1,2))*(-2); // expected: ([-24≤r∧r≤-2]·(1/27648·(r+24)^4)+[-22≤r∧r≤-2]·(-1/27648·(r+22)^4)+[-20≤r∧r≤-2]·(-1/13824·(r+20)^4)+[-16≤r∧r≤-2]·(1/9216·(r+16)^4)+[-14≤r∧r≤-2]·(1/9216·(r+14)^4)+[-12≤r∧r≤-2]·(-1/9216·(r+12)^4)+[-10≤r∧r≤-2]·(-1/9216·(r+10)^4)+[-6≤r∧r≤-2]·(1/13824·(r+6)^4)+[-4≤r∧r≤-2]·(1/27648·(r+4)^4))·λ[r]
+}
+
+// qsym expectation: -13
