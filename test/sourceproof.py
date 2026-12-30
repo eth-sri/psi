@@ -62,7 +62,19 @@ def tamper(path, code, name, pattern, replacement, theorem):
     assert nearest.startswith(f"theorem {theorem} "), (nearest, diagnostics[-1200:])
 
 
+def check_walk(tmp):
+    result, code = export(tmp / "Pair.lean", "test/qsym/walk-vector.psi", "--raw")
+    assert result == "∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). (1/2)^(j+1)·δ(i,j)[r₁,r₂])"
+    # Check both transitions independently, including the continuation.
+    for stage in ("source", "stage1"):
+        assert "whileLoop" in definition(code, stage).group()
+        tamper(tmp / "WrongStep.lean", code, stage, r"1 : ℕ", "2 : ℕ", "translation")
+    tamper(tmp / "WrongWeight.lean", code, "answer", r"1/2 : ℝ", "1/3 : ℝ", "answer_eq")
+    tamper(tmp / "WrongSharing.lean", code, "answer", r"cons time1", "cons time0", "answer_eq")
+
+
 def check(tmp):
+    check_walk(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

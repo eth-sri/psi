@@ -1,0 +1,7 @@
+// Contract random powers while keeping the initial state symbolic.
+def main(seed:ℕ){
+    x := 0;
+    while flip(1/2) { x+=1; }
+    return [seed*x,seed+x*x]; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(seed·i,seed+i·i)[r₁,r₂]
+}
+// qsym expectation: (seed,seed+3)

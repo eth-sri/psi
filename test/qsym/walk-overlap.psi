@@ -1,0 +1,8 @@
+// Each visit increments both registers before the second loop updates y alone.
+def main(){
+    [x,y] := [0,0];
+    while flip(1/4) { x+=1; y+=2; }
+    while flip(2/3) { y+=1; }
+    return [x,y]; // expected: ∑(i:ℕ). 3/4·(1/4)^i·(∑(j:ℕ). 1/3·(2/3)^j·δ(i,i·2+j)[r₁,r₂])
+}
+// qsym expectation: (1/3,8/3)

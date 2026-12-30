@@ -1,0 +1,8 @@
+// A tuple has named axes but the same independent clocks.
+def main(){
+    [x,y] := [0,0];
+    while flip(1/2) { x+=1; }
+    while flip(1/2) { y+=1; }
+    return (x,y); // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). (1/2)^(j+1)·δ(i,j)[x,y])
+}
+// qsym expectation: (1,1)

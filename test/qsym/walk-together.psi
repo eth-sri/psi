@@ -1,0 +1,7 @@
+// Evaluate the entire right hand side before replacing the vector.
+def main(){
+    r := [0,0];
+    while flip(1/2) { r=[r[0]+1,r[1]+2]; }
+    return r; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i,i·2)[r₁,r₂]
+}
+// qsym expectation: (1,2)

@@ -1,0 +1,7 @@
+// The natural parameter occupies the usual summation name.
+def main(i:ℕ){
+    x := i;
+    while flip(1/2) { x+=1; }
+    return [x]; // expected: ∑(j:ℕ). (1/2)^(j+1)·δ(i+j,)[r]
+}
+// qsym expectation: (i+1,)

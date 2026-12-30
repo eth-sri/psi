@@ -1,0 +1,8 @@
+// Two coordinates of the same state, updated through subscripts.
+def main(){
+    r := [0,0];
+    while flip(1/2) { r[0]+=1; }
+    while flip(1/2) { r[1]+=1; }
+    return r; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). (1/2)^(j+1)·δ(i,j)[r₁,r₂])
+}
+// qsym expectation: (1,1)

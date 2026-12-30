@@ -161,6 +161,46 @@ just the second read by one unfolding makes the two values opposite. A set
 of candidate outcomes therefore cannot justify unrestricted substitution
 of one unfolding for the recursive term.
 
+### Sequential geometric loops
+
+A loop guarded by a fresh coin with constant continuation probability
+`q` in `(0,1)` and total deterministic step `f` has a useful interface.
+Starting at `s`, it returns `f^[i] s` with weight `(1-q)·q^i` for every
+natural `i`. The states at different times may coincide. In the checked
+PSI embedding for this rule the exit returns the final state. An ordinary
+sample then passes it to the remainder of the program. This keeps the
+recursive approximations finitely supported even when the next statement
+starts another unbounded loop.
+
+For example, in `test/qsym/walk-vector.psi` two loops increment separate
+counters. Their independent times give the atom `δ(i,j)`. Reading the
+second counter alone removes the sum over `i`, since the entire remaining
+law is constant in that index. Reading the same counter twice gives
+`δ(j,j)` under a single sum. In `test/qsym/walk-captured.psi`, the
+increment of the second counter is the first counter's final value.
+The times are still independent and the atom becomes `δ(i,j·i)`.
+
+The frontend in `translate/qsymwalks.d` evaluates checked straight-line
+assignments over immutable values and identifies writes using declaration
+versions. The state solver in `qsym/walk.d` handles constant and affine
+differences in the iteration count. Projection commutes with a transition
+when the kept successor depends only on the kept state. This permits
+omitting the solution of a nonlinear register while keeping its actual
+update in the source. A projected-out register used in the answer, a
+changing guard, a possible fault or an observation outside this fragment
+sends the program back to the other inference rules.
+
+`QSym.GeometricBind` proves the loop law for arbitrary state and
+continuation types by comparison on partial probes. The comparison
+retains undefined probes. The certificate checks the recurrence and
+continuation in `translation`, the printed weights and atom in `answer_eq`,
+and their composition in `sourceSound`. The expectation rule contracts
+the innermost index first. Earlier times are parameters at that stage.
+`QSym.WalkPolynomial` derives the moments of products of powers and
+binomial coefficients, so repeated reads are integrated together.
+The raw translation and finite-stage diagnostics still show their
+ordinary continuation-passing forms.
+
 ### Indexed state and independent writes
 
 A deterministic register can be solved before eliminating a row of

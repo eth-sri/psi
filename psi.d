@@ -68,6 +68,11 @@ private void output(FunctionDef entry, string path, ref Command cmd, bool tryRow
 	if(!cmd.samples && !cmd.formats.active() && !cmd.cdf && !cmd.pdf &&
 		!cmd.pmf && !cmd.emitSource && !cmd.stages && !cmd.presentation && !cmd.outcomes &&
 		!astopt.noCheck && !astopt.trace && (!cmd.leanPath.length || cmd.sourceProof)){
+		import qsymwalks : walkView;
+		if(auto view=walkView(entry,cmd.raw,cmd.expectation,cmd.errorOnly || cmd.rawError,cmd.successOnly,cmd.leanPath)){
+			writeln(view);
+			return;
+		}
 		import qsymrestart : restartView;
 		if(auto view=restartView(entry,cmd.raw,cmd.expectation,cmd.errorOnly || cmd.rawError,cmd.successOnly,cmd.leanPath)){
 			writeln(view);
