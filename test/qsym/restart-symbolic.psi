@@ -1,0 +1,14 @@
+def main(n:ℕ, i:ℕ){
+    scores:=[];
+    used:=2;
+    repeat i {
+        more:=true;
+        while n>used && more {
+            used=3+used;
+            more=bernoulli(2/3);
+        }
+        scores=scores~[Expectation(!more)];
+    }
+    return scores; // expected: δ([1-binomialCDF(ceil((n sub 2)/3),1/3,i') for i' in 0..i])[scores]
+}
+// qsym expectation: [1-binomialCDF(ceil((n sub 2)/3),1/3,i') for i' in 0..i]

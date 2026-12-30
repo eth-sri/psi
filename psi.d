@@ -65,13 +65,20 @@ private void output(FunctionDef entry, string path, ref Command cmd, bool tryRow
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
 		"--success and --error-mass require a nullary entry function");
 	if(tryRows) nameResults(entry);
-	if(!cmd.samples && !cmd.formats.active() && !cmd.expectation && !cmd.cdf && !cmd.pdf &&
+	if(!cmd.samples && !cmd.formats.active() && !cmd.cdf && !cmd.pdf &&
 		!cmd.pmf && !cmd.emitSource && !cmd.stages && !cmd.presentation && !cmd.outcomes &&
 		!astopt.noCheck && !astopt.trace && (!cmd.leanPath.length || cmd.sourceProof)){
-		import qsymfamilies : familyView;
-		if(auto view=familyView(entry,cmd.raw,cmd.successOnly,cmd.errorOnly || cmd.rawError,cmd.leanPath)){
+		import qsymrestart : restartView;
+		if(auto view=restartView(entry,cmd.raw,cmd.expectation,cmd.errorOnly || cmd.rawError,cmd.successOnly,cmd.leanPath)){
 			writeln(view);
 			return;
+		}
+		if(!cmd.expectation){
+			import qsymfamilies : familyView;
+			if(auto view=familyView(entry,cmd.raw,cmd.successOnly,cmd.errorOnly || cmd.rawError,cmd.leanPath)){
+				writeln(view);
+				return;
+			}
 		}
 	}
 	bool terminal=!cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages &&

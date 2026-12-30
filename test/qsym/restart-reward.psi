@@ -1,0 +1,17 @@
+def main(){
+    spent:=0;
+    r:=[];
+    repeat 4 {
+        b:=true;
+        while b && spent<3 {
+            b=flip(1/2);
+            spent=spent+1;
+        }
+        r~=[Expectation(if b { 2 } else { 10 })];
+    }
+    return r; // expected: δ(9,6,3,2)[r]
+}
+// qsym expectation: (9,6,3,2)
+// qsym raw-error: 0
+// qsym error-mass: 0
+// qsym success: δ(9,6,3,2)

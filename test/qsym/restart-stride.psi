@@ -1,0 +1,15 @@
+def main(){
+    limit:=10;
+    t:=1;
+    row:=[];
+    for j in 0..5 {
+        live:=true;
+        while live && t<limit {
+            t+=4;
+            live=flip(2/3);
+        }
+        row~=[Expectation(live)];
+    }
+    return row; // expected: δ(8/27,20/27,26/27,1,1)[row]
+}
+// qsym expectation: (8/27,20/27,26/27,1,1)
