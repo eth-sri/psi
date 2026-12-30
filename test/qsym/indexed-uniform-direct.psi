@@ -1,0 +1,6 @@
+// Direct returns preserve the invalid-interval branch.
+def main(a,b){
+    return uniformInt(a,b); // expected: [0<floor(b)-ceil(a)+1]·∑(i:ℕ). [i<floor(b)-ceil(a)+1]·(floor(b)-ceil(a)+1)⁻¹·δ(ceil(a)+i)[r]
+}
+
+// qsym expectation: if 0<floor(b)-ceil(a)+1 then (floor(b)+ceil(a))/2 else ⊥

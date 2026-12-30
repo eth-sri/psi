@@ -1,0 +1,7 @@
+// The affine image was already pushed inside the range.
+def main(n:ℕ){
+    x:=uniformInt(0,n);
+    return 2*x+3; // expected: ∑(i:ℕ). [i<n+1]·(n+1)⁻¹·δ(3+2·i)[r]
+}
+
+// qsym expectation: 3+n

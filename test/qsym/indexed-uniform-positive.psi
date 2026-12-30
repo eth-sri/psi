@@ -1,0 +1,6 @@
+// The width is positive even when the endpoint is zero.
+def main(n:ℕ){
+    return uniformInt(0,n); // expected: ∑(i:ℕ). [i<n+1]·(n+1)⁻¹·δ(i)[r]
+}
+
+// qsym expectation: n/2

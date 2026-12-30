@@ -1,8 +1,10 @@
-// skipped
+// The interval is empty for n < 1. Its upper endpoint is rounded down.
 
 def main(n){
 	//n := 4;
 	x := uniformInt(1,n);
 	//y := uniformInt(1,x);
-	return x;
+	return x; // expected: [0<floor(n)]·∑(i:ℕ). [i<floor(n)]·floor(n)⁻¹·δ(1+i)[x]
 }
+
+// qsym expectation: if 0<floor(n) then (1+floor(n))/2 else ⊥

@@ -1,0 +1,7 @@
+// Avoid capturing the size parameter when choosing the summation index.
+def main(i:ℕ){
+    x := uniformInt(1,i);
+    return 3-2*x; // expected: [0<i]·∑(i₁:ℕ). [i₁<i]·i⁻¹·δ(3-2·(1+i₁))[r]
+}
+
+// qsym expectation: if 0<i then 2-i else ⊥

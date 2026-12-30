@@ -1,0 +1,7 @@
+// Both endpoint roundings affect the support. The affine image has a stride of two.
+def main(a,b){
+    x := uniformInt(a,b);
+    return 2*x+1; // expected: [0<floor(b)-ceil(a)+1]·∑(i:ℕ). [i<floor(b)-ceil(a)+1]·(floor(b)-ceil(a)+1)⁻¹·δ(1+2·(ceil(a)+i))[r]
+}
+
+// qsym expectation: if 0<floor(b)-ceil(a)+1 then 1+floor(b)+ceil(a) else ⊥
