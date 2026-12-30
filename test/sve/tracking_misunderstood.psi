@@ -1,5 +1,4 @@
-// skipped
-// TODO
+// The observation loop is empty. The unused draws leave the prior intact.
 
 def tracking(){
     data := array(10);
@@ -13,5 +12,5 @@ def tracking(){
     for i in [0..0){
         observe(trackings[i] == data[i]);
     }
-    return dd;
+    return dd; // expected: ([0≤dd∧dd≤10]·(1/10))·λ[dd]
 }
