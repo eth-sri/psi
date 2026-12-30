@@ -1,5 +1,5 @@
-// skipped
-
+// The second lookup uses the updated vector, including any effects of
+// earlier flips. Five of the sixteen paths access an invalid index.
 def main(){
     x := [1,2,3,4];
     for i in [0..x.length){
@@ -11,5 +11,8 @@ def main(){
             x[x[i]]-=1;
         }
     }
-    return (x[0]+x[1]+x[2]+x[3]); // expected: 3/16·δ(0)[-r₁+9]+δ(0)[-r₁+10]·⅟16+δ(0)[-r₁+6]·⅟16+δ(0)[-r₁+7]·⅟8+δ(0)[-r₁+8]·⅟4
+    return (x[0]+x[1]+x[2]+x[3]); // expected: 1/16·δ(10)[r]+3/16·δ(9)[r]+1/4·δ(8)[r]+1/8·δ(7)[r]+1/16·δ(6)[r]
 }
+
+// qsym error-mass: 5/16
+// qsym expectation: 89/11
