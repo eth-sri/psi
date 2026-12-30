@@ -1,0 +1,8 @@
+// Fractional scale reverses the interval. Both poles are integrable.
+def main(){
+    x := beta(1/3,2/3);
+    r := 2 - x*3/2;
+    return r; // expected: ([r<2∧1/2<r]·(((-r·(2/3)+4/3)^(2/3))⁻¹·((r·(2/3)-1/3)^(1/3))⁻¹·tgamma(1/3)⁻¹·tgamma(2/3)⁻¹·(2/3)))·λ[r]
+}
+
+// qsym expectation: 3/2

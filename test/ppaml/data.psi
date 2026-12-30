@@ -1,9 +1,9 @@
-// skipped
-
 def main(){
     k := 1;
     n := 15;
     p := beta(0.01,0.1)*20000+30000;
     //observe(Binomial(p,n)==k); // TODO: Binomial
-    return p;
+    return p; // expected: ([30000<p∧p<50000]·(((-p·(1/20000)+5/2)^(9/10))⁻¹·((p·(1/20000)-3/2)^(99/100))⁻¹·tgamma(1/100)⁻¹·tgamma(1/10)⁻¹·(1/20000)·tgamma(11/100)))·λ[p]
 }
+
+// qsym expectation: 350000/11
