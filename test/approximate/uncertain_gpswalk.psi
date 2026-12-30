@@ -1,4 +1,4 @@
-//skipped
+// The horizontal coordinate of an isotropic draw.
 
 def main() {
     epsilon := 12 / 2.60; /* log(400 = 2.60; hw precision: 40 ft = 12 m http://gis.stackexchange.com/questions/104305/most-accurate-gps-hardware-for-less-than-1-mile-radius */
@@ -17,7 +17,9 @@ def main() {
     x:= radius * anglecos;// * deg_meter;
 
     //y := radius * anglesin;// * deg_meter;
-    return x;
+    return x; // expected: (sqrt(120/13·π)⁻¹·exp(-13/120·x^2))·λ[x]
     
 
 }
+
+// qsym expectation: 0

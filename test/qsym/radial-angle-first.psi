@@ -1,0 +1,8 @@
+// Draw the angular coordinate first. The radius has a nonzero first moment.
+def main(){
+    u := beta(1/2,1/2);
+    r := rayleigh(2);
+    return 1 + r*(2*u-1); // expected: (sqrt(4·π)⁻¹·exp(-1/4·(r-1)^2))·λ[r]
+}
+
+// qsym expectation: 1

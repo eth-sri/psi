@@ -1,0 +1,8 @@
+// Project a scaled radius in the opposite direction, then translate.
+def main(){
+    r := rayleigh(3/2);
+    a := beta(1/2,1/2);
+    return 4 + r*(2 - 4*a); // expected: (sqrt(12·π)⁻¹·exp(-1/12·(r-4)^2))·λ[r]
+}
+
+// qsym expectation: 4
