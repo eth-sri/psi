@@ -1,0 +1,6 @@
+// The guard discards half the input mass. Every surviving row returns a.
+def main(a) {
+    n := uniformInt(1,80);
+    observe(n>40);
+    return a; // expected: δ(a)[a']
+}

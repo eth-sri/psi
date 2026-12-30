@@ -1,0 +1,3 @@
+def main(a){
+    return Expectation(1/((geometric(1/2)+1)^a)); // expected: δ(polylog(a,(1/2:ℝ)))[r]
+}

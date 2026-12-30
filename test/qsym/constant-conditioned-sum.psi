@@ -1,0 +1,6 @@
+// Common support under an infinite sum, with a non-unit surviving mass.
+def main(a) {
+    n := geometric(1/3);
+    observe(n>3);
+    return a; // expected: δ(a)[a']
+}
