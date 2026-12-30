@@ -10,7 +10,7 @@ import std.file : SpanMode, dirEntries, exists, mkdir, mkdirRecurse, readText, r
 import std.getopt : getopt, defaultGetoptPrinter;
 import std.path : absolutePath, baseName, buildNormalizedPath, dirSeparator, buildPath, dirName, relativePath;
 import std.process : spawnProcess, tryWait, wait, kill, Config;
-import std.regex : Regex, matchAll, matchFirst, regex;
+import std.regex : Regex, matchAll, matchFirst, regex, replaceAll;
 import std.stdio : File, stdin, stdout, stderr, writeln, writefln;
 import std.string : indexOf, replace, split, splitLines, strip;
 import std.typecons : Yes;
@@ -20,6 +20,7 @@ struct Check {
 	string value;
 	size_t line;
 	bool undefinedResult;
+	string[] parameters;
 
 	string[] flags() const {
 		switch (view) {
@@ -123,7 +124,32 @@ Program parse(string code, bool legacy) {
 			program.checks = inlineResult ~ program.checks;
 		}
 	}
+	// In explicit infinite sums, distinguish free inputs of main from
+	// summation variables that escaped their scope. Ignore annotations.
+	if (code.canFind("∑(") && code.canFind("ℕ")) {
+		auto source = code.replaceAll(regex(`//[^\n]*`), "");
+		auto signature = source.matchFirst(regex(`^\s*def\s+main\s*\(([^()]*)\)`, "m"));
+		if (!signature.empty) {
+			auto natural = regex(`^\s*(` ~ ScalarReader.name ~ `)\s*:\s*ℕ\s*$`);
+			foreach (field; signature[1].split(",")) {
+				auto p = field.matchFirst(natural);
+				if (!p.empty) foreach (ref check; program.checks) check.parameters ~= p[1];
+			}
+		}
+	}
 	return program;
+}
+
+// Consume c·q^i or q^(i+b). Compare digit strings so even very large
+// rational probabilities can be checked without narrowing integers.
+private auto geometricFactor(string input, string index) {
+	return input.matchFirst(regex(
+		`^(?:[1-9][0-9]*(?:/[1-9][0-9]*)?·)?\(([1-9][0-9]*)/([1-9][0-9]*)\)\^` ~
+		`(?:` ~ index ~ `|\(` ~ index ~ `\+[0-9]+\))`));
+}
+
+private bool properRatio(string num, string den) {
+	return num.length < den.length || (num.length == den.length && num < den);
 }
 
 // Recognize a single explicit enumeration of atoms. A finite support
@@ -178,14 +204,9 @@ bool atomSeries(string output, bool pmf, bool finiteOnly = false) {
 	// The weights c·q^i or q^(i+b) have finite total mass for 0<q<1.
 	// The map need not be injective. Scan it as a scalar expression so
 	// an arbitrary suspended computation inside a Dirac cannot pass.
-	auto geometric = row[1].matchFirst(regex(
-		`^(?:[1-9][0-9]*(?:/[1-9][0-9]*)?·)?\(([1-9][0-9]*)/([1-9][0-9]*)\)\^` ~
-		`(?:` ~ index ~ `|\(` ~ index ~ `\+[0-9]+\))$`));
-	if (!geometric.empty) {
-		auto num = geometric[1], den = geometric[2];
-		bool proper = num.length < den.length || (num.length == den.length && num < den);
-		return proper && usesIndex(row[2]) && scalarExpression(row[2]);
-	}
+	auto geometric = geometricFactor(row[1], index);
+	if (!geometric.empty && !geometric.post.length)
+		return properRatio(geometric[1], geometric[2]) && usesIndex(row[2]) && scalarExpression(row[2]);
 	if (pmf) return false;
 	enum denominator = `(?:/[1-9][0-9]*)?`;
 	auto lattice = row[2].matchFirst(regex(`^(?:-?[0-9]+` ~ denominator ~ `[+-]|-)?` ~
@@ -208,6 +229,7 @@ private struct ScalarReader {
 	enum name = `[\p{L}_][\p{L}\p{N}_']*`;
 	Regex!char token;
 	string input, excluded, productBound;
+	string[] parameters;
 	bool boundExpression, closedSums;
 	string axis;
 
@@ -259,6 +281,60 @@ private struct ScalarReader {
 		value.binders[row[1]] = Binder(row[3]);
 		return weight.closedScalar(true) && weight.binders[row[1]].used &&
 			value.closedScalar() && value.binders[row[1]].used;
+	}
+
+	// A scalar can start with parentheses, as in (i+j)·i. Only retry as
+	// a tuple when the scalar parser fails inside the parentheses.
+	bool atomFields(uint depth, out size_t fields) {
+		if (depth >= 256) return false;
+		do {
+			auto start = input;
+			if (!expression(depth)) {
+				input = start;
+				size_t nested;
+				if (!take("(") || !atomFields(depth+1,nested) || !take(")")) return false;
+			}
+			++fields;
+		} while (take(",") && !(fields == 1 && input.startsWith(")")));
+		return true;
+	}
+
+	// Several contractions may share one final atom. Check every local
+	// weight, then parse all fields with exactly those indices in scope.
+	// Reusing one index in several fields preserves their dependence.
+	bool geometricAtoms(string[] inputs, bool success) {
+		parameters = inputs;
+		closedSums = true;
+		auto header = regex(`^∑\((` ~ name ~ `):ℕ\)\. `);
+		do {
+			auto h = input.matchFirst(header);
+			if (h.empty || h[1] in binders || parameters.canFind(h[1])) return false;
+			auto w = geometricFactor(h.post, h[1]);
+			if (w.empty || !properRatio(w[1], w[2])) return false;
+			binders[h[1]] = Binder("ℕ");
+			input = w.post;
+			if (!take("·")) return false;
+		} while (take("("));
+		if (!take("δ(")) return false;
+		size_t fields;
+		if (!atomFields(0,fields) || !take(")")) return false;
+		foreach (b; binders) if (!b.used) return false;
+		// --success omits labels. The ordinary result may have a single
+		// name or one name per outer field.
+		if (!success) {
+			if (!take("[")) return false;
+			bool[string] labels;
+			auto label = regex(`^` ~ name);
+			do {
+				auto axis = input.matchFirst(label);
+				if (axis.empty || axis.hit in binders || axis.hit in labels) return false;
+				labels[axis.hit] = true;
+				input = axis.post;
+			} while (take(","));
+			if ((labels.length != 1 && labels.length != fields) || !take("]")) return false;
+		}
+		foreach (i; 1 .. binders.length) if (!take(")")) return false;
+		return !input.length;
 	}
 
 	// The support can be a nonlinear scalar map. Recognize an explicit
@@ -331,13 +407,31 @@ private struct ScalarReader {
 		return false;
 	}
 
-	bool indicator(uint depth) {
+	bool comparisons(uint depth) {
 		do {
 			if (!expression(depth) ||
 				!(take("≤") || take("<") || take("=") || take("≠")) ||
 				!expression(depth)) return false;
 		} while (take("∧") || take("∨"));
-		return take("]");
+		return true;
+	}
+
+	// A domain restriction may contain an elementary comparison such
+	// as exp(t)<2. Check the whole condition with the scalar grammar,
+	// then require a single nonempty result inside the outer guard.
+	bool domainGuard() {
+		if (!take("guard(") || !comparisons(0) || !take(",") ||
+			input.length < 2 || input[$-1] != ')') return false;
+		input = input[0..$-1];
+		size_t depth;
+		foreach (c; input) {
+			if (c == '(' || c == '[') ++depth;
+			else if (c == ')' || c == ']') {
+				if (!depth) return false;
+				--depth;
+			} else if (c == ',' && !depth) return false;
+		}
+		return !depth;
 	}
 
 	bool expression(uint depth, bool factor = false) {
@@ -349,7 +443,7 @@ private struct ScalarReader {
 			if (closedSums && !depth && !factor && take("∑("))
 				return finiteSum(depth+1) && !input.length;
 			if ((coordinate.length || boundExpression) && take("[")) {
-				if (!indicator(depth+1)) return false;
+				if (!comparisons(depth+1) || !take("]")) return false;
 			} else if (coordinate.length && cellReference()) {
 				// The reference was consumed in its binding scope.
 			} else if ((axis.length || closedSums) && take("(∑(")) {
@@ -400,7 +494,8 @@ private struct ScalarReader {
 						return false;
 					}
 					if (!expression(depth+1) || !take(")")) return false;
-				} else if (closedSums && (value.hit[0] < '0' || value.hit[0] > '9')) return false;
+				} else if (closedSums && (value.hit[0] < '0' || value.hit[0] > '9') &&
+					!parameters.canFind(value.hit)) return false;
 			}
 			if (axis.length || closedSums) take("!");
 			take("⁻¹");
@@ -652,7 +747,7 @@ private string checkedFactors(string s, bool pmf) {
 	}
 }
 
-bool residual(string output, string view) {
+bool residual(string output, string view, string[] parameters) {
 	output = output.strip;
 	auto product = output.indexOf("∏");
 	if (product >= 0 && view == "expected" && output.startsWith("(") && jointProduct(output))
@@ -665,6 +760,9 @@ bool residual(string output, string view) {
 		view == "qsym success" || view == "qsym pmf") && atomSeries(output, view == "qsym pmf"))
 		// Still scan the guard, bound, weight, atom and axis.
 		output = output[0 .. sum] ~ output[sum + "∑".length .. $].replace("∏","");
+	else if (sum >= 0 && (view == "expected" || view == "qsym expected" || view == "qsym success") &&
+		ScalarReader(output).geometricAtoms(parameters,view == "qsym success"))
+		output = output.replace("∑","");
 	else if (sum >= 0 && (view == "expected" || view == "qsym pmf") &&
 		ScalarReader(output).normalizedAtoms(view == "qsym pmf"))
 		output = output.replace("∑","");
@@ -683,8 +781,11 @@ bool residual(string output, string view) {
 	// An explicit domain restriction on an input is a closed partial
 	// result (e.g. a square observation at its critical value). Continue
 	// to scan its body and reject unevaluated definedness queries.
-	auto domain = output.matchFirst(regex(`^guard\([\p{L}_][\w']*≠0,`));
-	if (!domain.empty && output[$-1]==')') output = output[domain.hit.length..$-1];
+	if (output.startsWith("guard(")) {
+		auto domain = ScalarReader(output);
+		if (!domain.domainGuard()) return true;
+		output = domain.input;
+	}
 	// A program may return a function as its value. Accept its binder
 	// only directly inside an atom, scanning the entire body as usual.
 	if (output.startsWith("δ(λ(")) output = output["δ(λ".length..$];
@@ -792,7 +893,7 @@ void checkResult(Result result, Check check) {
 		text("exit ", result.status, " ", result.diagnostic));
 	enforce(result.output == check.value ~ "\n",
 		text("expected ", check.value, "\\n, got ", result.output.replace("\n", "\\n")));
-	enforce(check.undefinedResult || !residual(result.output, check.view), "result still contains a residual operation");
+	enforce(check.undefinedResult || !residual(result.output, check.view, check.parameters), "result still contains a residual operation");
 }
 
 // PSI runs Lean before installing the file. Also check which claim was

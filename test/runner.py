@@ -100,6 +100,7 @@ if path.stem in {"series", "nested", "constant", "partial", "guarded", "axis", "
 if path.stem.startswith("scan"):
     view, body = path.read_text(encoding="utf-8").splitlines()[0][3:].split(": ", 1)
     assert args == {"expected": ("--raw",), "qsym pmf": ("--pmf", "--raw"),
+                    "qsym success": ("--success",),
                     "qsym expectation": ("--expectation", "--raw")}[view]
     print(body)
     sys.exit(0)
@@ -288,7 +289,30 @@ return x; // expected: different legacy spelling
     split = "[p≤1]·(∑(k:ℕ). [k≤[2≤n]·(n sub 1)]·p^k·δ(k)[r])"
     cells = "(∑(k:ℕ). [k<3]·choose(i+3,k)·(3-k)^(i+2))"
     passage = "∑(i:ℕ). i·" + cells + "/(i+3)!·δ(1+2·i+i^2)[r]"
+    geom = "∑(i:ℕ). (1/2)^(i+1)·"
+    visits = geom + "(∑(j:ℕ). 2/3·(1/3)^j·δ(i,j)[r])"
+    shifted = f"// expected: {geom}δ(i+n,)[r]\n"
+    case("scanShift.psi", shifted + "def main(\n  t:ℕ, n : ℕ\n) { return [n]; }")
+    case("scanCapture.psi", shifted + "def main(n:ℕ, i:ℕ) { return [n]; }")
+    case("scanComment.psi", shifted + "// def main(n:ℕ) {}\ndef main() {}")
+    run("scanShift.psi")
+    report = run("scanCapture.psi", "scanComment.psi", status=1)
+    assert report.count("residual operation") == 2, report
     closed = [
+        ("expected", "guard(exp(t)<2,δ((-1/2·exp(t)+1)⁻¹·(1/2))[r])"),
+        ("expected", "guard(exp(t)<3/2,δ((-2/3·exp(t)+1)⁻¹·(1/3))[r])"),
+        ("expected", "guard(0≤t∧max(0,t)<2,δ(t,t)[x,y])"),
+        ("qsym expectation", "guard(1/2·exp(t)<1,(-1/2·exp(t)+1)⁻¹·(1/2))"),
+        ("expected", geom + "δ(i,)[r]"),
+        ("expected", geom + "δ(i,i,2·i+1)[r]"),
+        ("expected", visits),
+        ("qsym success", visits.replace("[r]", "")),
+        ("expected", visits.replace("i,j)[r]", "i+j,2·i+7)[x,y]")),
+        ("expected", visits.replace("δ(i,j)[r]", "δ(j,i,i)[r]")),
+        ("expected", visits.replace("δ(i,j)[r]", "δ((i,j),(j,i))[r₁,r₂]")),
+        ("expected", visits.replace("δ(i,j)[r]", "δ((i+j)·i,(j,))[r]")),
+        ("expected", visits.replace("δ(i,j)[r]", "δ(i+j)[r]")),
+        ("expected", visits.replace("δ(i,j)[r]", "(∑(k:ℕ). 1/4·(3/4)^k·δ(i+k,j)[r])")),
         ("expected", passage),
         ("expected", "∑(i:ℕ). i/(i+1)!·δ(i^3)[r]"),
         ("qsym expectation", "2+∑(k:ℕ). [k<3]·exp(3-k)/k!"),
@@ -378,6 +402,43 @@ return x; // expected: different legacy spelling
         ("expected", "([0≤x∧x≤n]·(∑(k:ℕ). [k<n]·(-1)^k·choose(n,k)·max(x-k,0)^(n-1))/(n-1)!)·λ[x]"),
     ]
     rejected = [
+        ("expected", "guard(exp(massD(d))<2,δ(0)[r])"),
+        ("expected", "guard(exp(t)≤defined(t),δ(t)[r])"),
+        ("expected", "guard(exp(t)<2,δ(bindD(d,g))[r])"),
+        ("expected", "guard(exp(t)<2,guard(t≠0,δ(0)[r]))"),
+        ("expected", "guard(exp(t)<2,δ(∑(i:ℕ). i)[r])"),
+        ("expected", "guard(exp(t)<1/0,δ(0)[r])"),
+        ("expected", "guard(exp(t,t)<2,δ(0)[r])"),
+        ("expected", "guard(f(t)<2,δ(0)[r])"),
+        ("expected", "guard(exp(t),δ(0)[r])"),
+        ("expected", "guard(exp(t)<2,)"),
+        ("expected", "guard(exp(t)<2,δ(0)[r],δ(1)[r])"),
+        ("expected", "guard(exp(t)<2,δ(0)[r])·δ(1)"),
+        ("qsym expectation", "guard(exp(t)<2,undefined(ℝ))"),
+        ("expected", geom + "δ(3,)[r]"),
+        ("expected", geom + "δ(i,i,)[r]"),
+        ("expected", geom + "δ(,i)[r]"),
+        ("expected", visits.replace("(1/2)", "(2/2)")),
+        ("expected", visits.replace("(1/3)", "(4/3)")),
+        ("expected", visits.replace("(1/3)", "(1/0)")),
+        ("expected", visits.replace("^j", "^i")),
+        ("expected", visits.replace("j", "i")),
+        ("expected", visits.replace("2/3·", "x·")),
+        ("expected", visits.replace("δ(i,j)", "δ(1,j)")),
+        ("expected", visits.replace("δ(i,j)", "δ(i,i)")),
+        ("expected", visits.replace("δ(i,j)", "δ(i,j+k)")),
+        ("expected", visits.replace("δ(i,j)", "δ((i,k),(j,i))")),
+        ("expected", visits.replace("δ(i,j)", "δ((i,),())")),
+        ("expected", visits.replace("δ(i,j)", "δ((i,j),)·δ(i,j)")),
+        ("expected", visits.replace("δ(i,j)", "δ(i,f(j))")),
+        ("expected", visits.replace("δ(i,j)", "δ(massD(d),i+j)")),
+        ("expected", visits.replace("[r]", "[i]")),
+        ("expected", visits.replace("[r]", "")),
+        ("qsym success", visits.replace("δ(i,j)[r]", "δ(i,bindD(d,g))")),
+        ("expected", visits.replace("[r]", "[x,x]")),
+        ("expected", visits.replace("[r]", "[x,y,z]")),
+        ("expected", visits[:-1]),
+        ("expected", visits + "·δ(1)[x]"),
         ("expected", passage.replace("i^2", "k^2")),
         ("expected", passage.replace("k<3", "k<k")),
         ("expected", passage.replace("k", "i")),
