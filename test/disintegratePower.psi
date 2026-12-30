@@ -1,0 +1,10 @@
+import disintegrate;
+
+def joint(){
+	x := gauss(0,1);
+	return (x^2,(x,x^3));
+}
+
+def main(){
+	return sample(disintegrate(infer(joint))(4)); // expected: 1/2·δ(-2)[r₁]·δ(-8)[r₂]+1/2·δ(2)[r₁]·δ(8)[r₂]
+}

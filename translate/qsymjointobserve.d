@@ -64,6 +64,8 @@ private bool valueTree(Expression e) {
     e=observationOperand(e);
     if(cast(Identifier)e || cast(LiteralExp)e) return true;
     if(auto u=cast(UMinusExp)e) return valueTree(u.e);
+    if(auto b=cast(PowExp)e)
+        return isSubtype(b.e2.type,ℕt()) && valueTree(b.e1) && valueTree(b.e2);
     if(cast(AddExp)e || cast(SubExp)e || cast(MulExp)e) {
         auto b=cast(ABinaryExp)e;
         return valueTree(b.e1) && valueTree(b.e2);
