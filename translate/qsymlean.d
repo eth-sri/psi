@@ -415,7 +415,7 @@ private string prefixProof(FunctionResult result, Source input) {
 
 // Never replace a requested file with a failed proof. No PSI text is run as
 // a command. The same file can be checked again with lake env lean.
-private void checkAndWrite(string path,string code) {
+void checkAndWrite(string path,string code) {
     import std.file : exists, remove, rename, thisExePath, write;
     import std.path : absolutePath, buildPath, dirName;
     import std.process : environment, execute, Config;

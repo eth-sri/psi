@@ -1,0 +1,5 @@
+// A local family closes over a variable from an outer type abstraction.
+def main[α](x:α):α {
+    def keep[β](y:β):α { return x; }
+    return keep[α](x); // expected: δ(λ(x:α). δ(x))[r]
+}

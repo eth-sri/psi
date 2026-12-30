@@ -1,0 +1,7 @@
+// Specialize an alias at the abstract carrier of the caller.
+def id[A](x:A):A { return x; }
+def main[T](v:T):T {
+    alias_ := id;
+    f := alias_[T];
+    return f(v); // expected: δ(λ(v:T). δ(v))[r]
+}

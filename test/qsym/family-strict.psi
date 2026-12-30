@@ -1,0 +1,13 @@
+// The unused result cannot erase a failing call. Returning the closure still succeeds.
+def main[A](x:A):A {
+    def identity(y:A):A { return y; }
+    def doomed(y:A):A {
+        z := identity(y);
+        assert(false);
+        return z;
+    }
+    unused := doomed(x);
+    return x; // expected: δ(λ(x:A). δ(Λ(x:A). 0))[r]
+}
+
+// qsym raw-error: 0

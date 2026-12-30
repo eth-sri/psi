@@ -1,0 +1,8 @@
+// Each call is sequenced before its result is used.
+def id[a](x:a):a { return x; }
+def main[u:*](x:u):u {
+    f := id[u];
+    a := f(x);
+    b := f(a);
+    return f(b); // expected: δ(λ(x:u). δ(x))[r]
+}

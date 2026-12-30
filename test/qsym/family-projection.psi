@@ -1,0 +1,4 @@
+// The repeated suffix is a finite function inside a mixed product.
+def main[α,β](x:α,y:β,z:β):β {
+    return z; // expected: δ(λ(args:α × β × β). δ(args[2]))[r]
+}

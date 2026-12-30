@@ -65,6 +65,15 @@ private void output(FunctionDef entry, string path, ref Command cmd, bool tryRow
 	enforce(!entry.params.length||!(cmd.successOnly||cmd.errorOnly),
 		"--success and --error-mass require a nullary entry function");
 	if(tryRows) nameResults(entry);
+	if(!cmd.samples && !cmd.formats.active() && !cmd.expectation && !cmd.cdf && !cmd.pdf &&
+		!cmd.pmf && !cmd.emitSource && !cmd.stages && !cmd.presentation && !cmd.outcomes &&
+		!astopt.noCheck && !astopt.trace && (!cmd.leanPath.length || cmd.sourceProof)){
+		import qsymfamilies : familyView;
+		if(auto view=familyView(entry,cmd.raw,cmd.successOnly,cmd.errorOnly || cmd.rawError,cmd.leanPath)){
+			writeln(view);
+			return;
+		}
+	}
 	bool terminal=!cmd.leanPath.length && !cmd.errorOnly && !cmd.outcomes && !cmd.stages &&
 		!cmd.successOnly && !cmd.presentation;
 	bool applied=terminal || cmd.sourceProof && !cmd.presentation && !cmd.successOnly && !cmd.errorOnly;

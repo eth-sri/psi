@@ -11,5 +11,8 @@ def main(){
 	l := f[Π[a:*]. a];
 	def crash[a:*]: a{ assert(false); }
 	// return f(g(h(i(j(k(l(crash),0),1))))); // expected: δ(1)[r₂]·δ(λξ₁. Λξ₂. δ(⊥)[ξ₂],0)[r₁]
-	return l(crash); // expected: δ(λξ₁. Λξ₂. δ(⊥)[ξ₂])[r]
+	return l(crash); // expected: δ(λ(a:Type). δ(Λ(x:a). 0))[r]
 }
+
+// qsym error-mass: 0
+// qsym success: δ(λ(a:Type). δ(Λ(x:a). 0))
