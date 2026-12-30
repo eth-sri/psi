@@ -1,5 +1,3 @@
-// skipped
-
 def sin(k){
 	x := (k+π)%(2*π)-π;
 	sign := 1:ℤ;
@@ -12,5 +10,5 @@ def sin(k){
 
 def main(x){
 	//observe(-π/2<=x&&x<=π/2);
-	return sin(x);
+	return sin(x); // expected: δ(1/362880·(-2·floor((x+π)·π⁻¹·(1/2))·π+x)^9-1/5040·(-2·floor((x+π)·π⁻¹·(1/2))·π+x)^7+1/120·(-2·floor((x+π)·π⁻¹·(1/2))·π+x)^5-1/6·(-2·floor((x+π)·π⁻¹·(1/2))·π+x)^3-2·floor((x+π)·π⁻¹·(1/2))·π+x)[r]
 }

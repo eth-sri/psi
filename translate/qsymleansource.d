@@ -567,14 +567,15 @@ private final class SourceWriter {
         return false;
     }
 
-    // Gaussian variance and Laplace scale use the literal shorthand
-    // only when their nonnegativity can be checked at elaboration.
-    bool literalScale(Expression e) {
-        if(auto a=cast(TypeAnnotationExp)e) return isSubtype(a.e.type,a.type) && literalScale(a.e);
-        if(auto d=cast(DivExp)e) return literalScale(d.e1) && cast(LiteralExp)d.e2 && isPositive(d.e2);
+    // Match the literal kernels of primitiveLaw. Variance and Laplace
+    // scale may be zero, whereas an exponential rate must be positive.
+    bool literalScale(Expression e,bool strict=false) {
+        if(auto a=cast(TypeAnnotationExp)e) return isSubtype(a.e.type,a.type) && literalScale(a.e,strict);
+        if(auto d=cast(DivExp)e) return literalScale(d.e1,strict) && cast(LiteralExp)d.e2 && isPositive(d.e2);
         if(auto l=cast(LiteralExp)e) {
-            if(auto n=l.asIntegerConstant()) return n.get()>=0;
-            if(auto q=l.asRationalConstant()) return q.get()[0]>=0 && q.get()[1]>0;
+            auto least=strict?1:0;
+            if(auto n=l.asIntegerConstant()) return n.get()>=least;
+            if(auto q=l.asRationalConstant()) return q.get()[0]>=least && q.get()[1]>0;
         }
         return false;
     }
@@ -927,6 +928,14 @@ private final class SourceWriter {
         return collect(0);
     }
 
+    // Subtraction negates in the right operand's signed type before
+    // promotion. This applies equally to x - floor(x / y) * y.
+    private string widenedDifference(string left,string y,Expression signed,Expression t) {
+        auto neg=signed is ℤt()?"negZ ":"negQ ";
+        auto term=neg ~ paren(y);
+        return (t is ℝ()?"addR ":"addQ ") ~ left ~ " " ~ paren(castValue(term,signed,t));
+    }
+
     string binary(ABinaryExp b,string x,string y) {
         if(cast(CatExp)b) {
             // Both operands have been evaluated by read. A syntactically
@@ -1008,7 +1017,7 @@ private final class SourceWriter {
         }
         if(cast(IDivExp)b && t is ℕt() && isSubtype(b.e1.type,ℕt()) && isSubtype(b.e2.type,ℕt()))
             return "Functions.divN.apply " ~ paren(castValue(x,b.e1.type,ℕt())) ~ " " ~ paren(castValue(y,b.e2.type,ℕt()));
-        if(cast(IDivExp)b || cast(DivExp)b && t is ℝ() && b.e2.type !is ℝ()) {
+        if(cast(ModExp)b || cast(IDivExp)b || cast(DivExp)b && t is ℝ() && b.e2.type !is ℝ()) {
             // Form the reciprocal in the divisor's own field. Promotion
             // to the common field happens at the multiplication.
             auto inverseType=b.e2.type is ℝ() ? ℝ() : ℚt();
@@ -1018,8 +1027,19 @@ private final class SourceWriter {
             auto quotient=(domain is ℝ()?"mulR ":"mulQ ") ~ paren(castValue(x,b.e1.type,domain))
                 ~ " " ~ paren(castValue(inverse,inverseType,domain));
             if(cast(DivExp)b) return quotient;
-            return (t is ℕt()?"Functions.floorN.apply ":"Functions.floorR.apply ")
+            auto floor=(t is ℕt()?"Functions.floorN.apply ":"Functions.floorR.apply ")
                 ~ paren(castValue(quotient,domain,ℝ()));
+            if(!cast(ModExp)b) return floor;
+            // The floor rounds towards -∞ even for a negative divisor.
+            // Multiply in the field of the divisor before lifting the product.
+            auto productType=isNumericTy(b.e2.type)<=NumericType.ℤt ? ℤt() : b.e2.type;
+            auto mul=productType is ℝ()?"mulR ":productType is ℚt()?"mulQ ":"mulZ ";
+            auto product=mul ~ paren(castValue(floor,ℤt(),productType)) ~ " "
+                ~ paren(castValue(y,b.e2.type,productType));
+            auto dividend=paren(castValue(x,b.e1.type,t));
+            if(isNumericTy(productType)<isNumericTy(t))
+                return widenedDifference(dividend,product,productType,t);
+            return (t is ℝ()?"subR ":"subQ ") ~ dividend ~ " " ~ paren(product);
         }
         if(!isNumericTy(t) || isNumericTy(t)<NumericType.ℕt || isNumericTy(t)>NumericType.ℝ)
             throw unsupported(b);
@@ -1053,14 +1073,9 @@ private final class SourceWriter {
         if((cast(NSubExp)b || cast(SubExp)b) && t is ℕt())
             return "Functions.subN.apply " ~ left ~ " " ~ right;
         if(cast(SubExp)b) {
-            // The right operand is negated in its own signed type before
-            // the addition widens both operands to a common carrier.
             auto signed=isNumericTy(b.e2.type)<=NumericType.ℤt ? ℤt() : b.e2.type;
-            if(isNumericTy(signed)<isNumericTy(t)) {
-                auto neg=signed is ℤt()?"negZ ":"negQ ";
-                auto term=neg ~ paren(castValue(y,b.e2.type,signed));
-                return "add" ~ suffix ~ " " ~ left ~ " " ~ paren(castValue(term,signed,t));
-            }
+            if(isNumericTy(signed)<isNumericTy(t))
+                return widenedDifference(left,castValue(y,b.e2.type,signed),signed,t);
         }
         auto op=cast(AddExp)b?"add":cast(MulExp)b?"mul":cast(SubExp)b?"sub":cast(DivExp)b?"div":null;
         if(!op) throw unsupported(b);
@@ -1995,7 +2010,7 @@ private final class SourceWriter {
             }
             if(checked && (name=="gauss" || name=="uniform" || name=="laplace" || name=="exponential")) {
                 auto pair=cast(TupleExp)c.arg;
-                bool checkedArgs=name=="exponential" ? hasParameter(c.arg) || !isPositive(c.arg,true) :
+                bool checkedArgs=name=="exponential" ? !literalScale(c.arg,true) :
                     pair && pair.e.length==2 && (hasParameter(pair.e[1]) ||
                         (name=="uniform" ? hasParameter(pair.e[0]) : !literalScale(pair.e[1])));
                 // A closed argument can still sample. Preserve its evaluation

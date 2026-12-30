@@ -1,0 +1,6 @@
+def main(x,d){
+	assert(d>0);
+	r:=x%d;
+	return (0≤r,r<d,r<0,d≤r); // expected: [0<d]·δ(true,true,false,false)[r₁,r₂,r₃,r₄]
+}
+// qsym raw-error: [d≤0]

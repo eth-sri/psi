@@ -1,0 +1,8 @@
+// The rational rate must denote the same kernel in the graph and the source.
+def main_(){
+    y:=[1,0,2];
+    for i in [0..y.length){
+        cobserve(exponential(3/2),y[i]);
+    }
+    return 1; // expected: (27/8·exp(-9/2))·δ(1)[r]
+}

@@ -1,0 +1,8 @@
+// A strict positive scale at each step keeps the continuous Laplace kernel.
+def main_(){
+    y:=[1,0,2];
+    for i in [0..y.length){
+        cobserve(laplace(0,3/2),y[i]);
+    }
+    return 1; // expected: (1/27·exp(-2))·δ(1)[r]
+}

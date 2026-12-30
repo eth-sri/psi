@@ -88,14 +88,14 @@ mixin template LeanObservations() {
         auto c=cast(CallExp)forwarded(e);
         if(!c) return null;
         auto name=isPreludeCall(c);
-        if(name=="exponential" && !hasParameter(c.arg) && isPositive(c.arg,true))
+        if(name=="exponential" && !hasParameter(c.arg) && literalScale(c.arg,true))
             return "exponentialSource " ~ constant(c.arg) ~ validLiteral;
         auto args=cast(TupleExp)c.arg;
         if(!args || args.e.length!=2) return null;
         auto a=args.e[0], b=args.e[1];
         if(name=="uniform" && !hasParameter(a) && !hasParameter(b))
             return "uniformSource " ~ constant(a) ~ " " ~ constant(b) ~ validLiteral;
-        if((name=="gauss" || name=="laplace" && isPositive(b,true)) && !hasParameter(b)) {
+        if((name=="gauss" || name=="laplace" && literalScale(b,true)) && !hasParameter(b)) {
             auto id=cast(Identifier)a;
             auto mean=id && a.type is ℝ()?lookup(id.meaning,env):paren("literalReal " ~ constant(a));
             if(mean) return name ~ "Source " ~ mean ~ " " ~ constant(b) ~ validLiteral;
