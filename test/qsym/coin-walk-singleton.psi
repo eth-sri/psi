@@ -1,0 +1,8 @@
+// Reading only the bit erases the loop and keeps the singleton.
+def main(){
+    x := 0;
+    while flip(1/2) { x+=1; }
+    b := flip(1/2);
+    return [b]; // expected: ∑(i:ℕ). [i≤1]·1/2·δ(i,)[r]
+}
+// qsym expectation: (1/2,)

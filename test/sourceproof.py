@@ -72,6 +72,20 @@ def check_walk(tmp):
     tamper(tmp / "WrongWeight.lean", code, "answer", r"1/2 : ℝ", "1/3 : ℝ", "answer_eq")
     tamper(tmp / "WrongSharing.lean", code, "answer", r"cons time1", "cons time0", "answer_eq")
 
+    # The conditional count is tied to both the source transition and
+    # the printed binomial law. Its sibling is the complementary count.
+    result, code = export(tmp / "Trials.lean", "test/qsym/branch-walk-fresh.psi", "--raw")
+    assert "choose(i,j)" in result and "δ(j,(i-j)," in result
+    assert "TrialPath.lift" in code and "WalkTrials.printed" in code
+    tamper(tmp / "WrongBranch.lean", code, "source", r"st0.1 \+ \(1 : ℕ\)",
+           "st0.1 + (2 : ℕ)", "translation")
+    tamper(tmp / "WrongTrials.lean", code, "answer", r"ratio 1 3", "ratio 2 3", "answer_eq")
+    tamper(tmp / "WrongMiss.lean", code, "answer", r"time0 - hitsst0", "hitsst0", "answer_eq")
+
+    result, code = export(tmp / "Shared.lean", "test/qsym/branch-walk-shared.psi", "--raw")
+    assert "choose(" not in result and "WalkChoice.pair" in code
+    tamper(tmp / "WrongGate.lean", code, "answer", r"!time0", "time0", "answer_eq")
+
 
 def check(tmp):
     check_walk(tmp)

@@ -1,0 +1,8 @@
+// A later draw remains independent even when the counter is repeated.
+def main(){
+    x := 0;
+    while flip(1/2) { x+=1; }
+    b := flip(1/2);
+    return [x,b,x]; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤1]·1/2·δ(i,j,i)[r₁,r₂,r₃])
+}
+// qsym expectation: (1,1/2,1)

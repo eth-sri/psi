@@ -1,0 +1,14 @@
+// Count from one and scale both complementary increments.
+def main(){
+    x:=0;
+    y:=0;
+    n:=0;
+    while flip(1/2){
+        n+=1;
+        b:=flip(2/3);
+        y+=(n+!b)*2;
+        x+=2*(n+b);
+    }
+    return (x,y,x*y); // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤i]·choose(i,j)·(2/3)^j·(1/3)^(i-j)·δ(i·2+choose(i,2)·2+j·2,i·2+choose(i,2)·2+(i-j)·2,(i·2+choose(i,2)·2+j·2)·(i·2+choose(i,2)·2+(i-j)·2))[x,y,r])
+}
+// qsym expectation: (16/3,14/3,1240/9)

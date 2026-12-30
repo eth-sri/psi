@@ -1,0 +1,7 @@
+// A Bernoulli seed becomes a natural counter.
+def main(){
+    x := bernoulli(1/3);
+    while flip(3/4) { x+=1; }
+    return x; // expected: ∑(i:ℕ). [i≤1]·(1/3)^i·(2/3)^(1-i)·(∑(j:ℕ). 1/4·(3/4)^j·δ(i+j)[x])
+}
+// qsym expectation: 10/3

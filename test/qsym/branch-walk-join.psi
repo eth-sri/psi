@@ -1,0 +1,9 @@
+// Join the replacement versions of an aggregate after the loop.
+def main(){
+    x:=0;
+    while flip(1/2){ x+=1; }
+    z:=[x,0];
+    if flip(1/4){ z[0]=2*x; }else{ z[1]=x; }
+    return z; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤1]·(1/4)^j·(3/4)^(1-j)·δ(j·2·i+(1-j)·i,(1-j)·i)[z₁,z₂])
+}
+// qsym expectation: (5/4,3/4)

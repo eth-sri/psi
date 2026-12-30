@@ -299,20 +299,60 @@ private struct ScalarReader {
 		return true;
 	}
 
+	// A finite choice is the count of successes in one or more trials.
+	// The bound must be available before the new count is introduced.
+	// A previous count used as the number of trials need not itself occur
+	// in the final atom.
+	bool trialFactor(string index) {
+		import std.bigint : BigInt;
+		if (!take("[" ~ index ~ "≤")) return false;
+		auto n = input.matchFirst(token);
+		if (n.empty) return false;
+		auto bound = n.hit;
+		input = n.post;
+		if (!take("]·")) return false;
+		if (bound == "1") {
+			if (take("1/2")) return true;
+		} else {
+			if (auto b = bound in binders) b.used = true;
+			else if (!parameters.canFind(bound) && bound.matchFirst(regex(`^[1-9][0-9]*$`)).empty)
+				return false;
+			if (!take("choose(" ~ bound ~ "," ~ index ~ ")·")) return false;
+			if (take("(1/2)^" ~ bound)) return true;
+		}
+		auto rate = regex(`^\(([1-9][0-9]*)/([1-9][0-9]*)\)\^`);
+		auto p = input.matchFirst(rate);
+		if (p.empty || !properRatio(p[1],p[2])) return false;
+		input = p.post;
+		if (!take(index ~ "·")) return false;
+		auto q = input.matchFirst(rate);
+		if (q.empty || !properRatio(q[1],q[2])) return false;
+		input = q.post;
+		// Both fractions from the printer are reduced, hence complementary
+		// probabilities have identical denominators.
+		return take("(" ~ bound ~ "-" ~ index ~ ")") && p[2] == q[2] &&
+			BigInt(p[1]) + BigInt(q[1]) == BigInt(p[2]);
+	}
+
 	// Several contractions may share one final atom. Check every local
 	// weight, then parse all fields with exactly those indices in scope.
 	// Reusing one index in several fields preserves their dependence.
-	bool geometricAtoms(string[] inputs, bool success) {
+	bool discreteAtoms(string[] inputs, bool success) {
 		parameters = inputs;
 		closedSums = true;
 		auto header = regex(`^∑\((` ~ name ~ `):ℕ\)\. `);
 		do {
 			auto h = input.matchFirst(header);
 			if (h.empty || h[1] in binders || parameters.canFind(h[1])) return false;
-			auto w = geometricFactor(h.post, h[1]);
-			if (w.empty || !properRatio(w[1], w[2])) return false;
+			input = h.post;
+			if (input.startsWith("[")) {
+				if (!trialFactor(h[1])) return false;
+			} else {
+				auto w = geometricFactor(input, h[1]);
+				if (w.empty || !properRatio(w[1], w[2])) return false;
+				input = w.post;
+			}
 			binders[h[1]] = Binder("ℕ");
-			input = w.post;
 			if (!take("·")) return false;
 		} while (take("("));
 		if (!take("δ(")) return false;
@@ -761,7 +801,7 @@ bool residual(string output, string view, string[] parameters) {
 		// Still scan the guard, bound, weight, atom and axis.
 		output = output[0 .. sum] ~ output[sum + "∑".length .. $].replace("∏","");
 	else if (sum >= 0 && (view == "expected" || view == "qsym expected" || view == "qsym success") &&
-		ScalarReader(output).geometricAtoms(parameters,view == "qsym success"))
+		ScalarReader(output).discreteAtoms(parameters,view == "qsym success"))
 		output = output.replace("∑","");
 	else if (sum >= 0 && (view == "expected" || view == "qsym pmf") &&
 		ScalarReader(output).normalizedAtoms(view == "qsym pmf"))

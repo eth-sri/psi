@@ -1,0 +1,8 @@
+// One choice controls the entire walk, so x and y cannot both be positive.
+def main(){
+    b:=flip(1/3);
+    [x,y]:=[0,0];
+    while flip(1/2) { if b { x+=1; } else { y+=1; } }
+    return [x,y,x*y,y*y]; // expected: ∑(i:ℕ). [i≤1]·(1/3)^i·(2/3)^(1-i)·(∑(j:ℕ). (1/2)^(j+1)·δ(j·i,j·(1-i),j·i·j·(1-i),j·(1-i)·j·(1-i))[r₁,r₂,r₃,r₄])
+}
+// qsym expectation: (1/3,2/3,0,2)

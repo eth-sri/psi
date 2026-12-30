@@ -1,0 +1,6 @@
+// The negated guard and the direct increment use the same bit.
+def main(){
+    a:=flip(2/3); x:=0;y:=0; while flip(1/2) { b:=flip(1/3); if !b {x+=1;} y+=b; }
+    return (x,y,!a); // expected: ∑(i:ℕ). [i≤1]·(2/3)^i·(1/3)^(1-i)·(∑(j:ℕ). (1/2)^(j+1)·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/3)^k·(2/3)^(j-k)·δ((j-k),k,(1-i))[x,y,r]))
+}
+// qsym expectation: (2/3,1/3,1/3)

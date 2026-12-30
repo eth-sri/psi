@@ -1,0 +1,8 @@
+// The count of successful trials still depends on the hidden number of steps.
+def main(){
+    x := 0;
+    while flip(1/2) { x+=flip(1/2); }
+    return x; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/2)^i·δ(j)[x])
+}
+// qsym expectation: 1/2
+// qsym success: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/2)^i·δ(j))

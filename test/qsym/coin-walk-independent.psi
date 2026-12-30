@@ -1,0 +1,9 @@
+// Distinct bit draws can appear on both sides of one counter.
+def main(){
+    b := flip(1/3);
+    x := 0;
+    while flip(3/4) { x+=1; }
+    c := bernoulli(2/3);
+    return [b,c,x,b,c]; // expected: ∑(i:ℕ). [i≤1]·(1/3)^i·(2/3)^(1-i)·(∑(j:ℕ). 1/4·(3/4)^j·(∑(k:ℕ). [k≤1]·(2/3)^k·(1/3)^(1-k)·δ(i,k,j,i,k)[r₁,r₂,r₃,r₄,r₅]))
+}
+// qsym expectation: (1/3,2/3,3,1/3,2/3)

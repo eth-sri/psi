@@ -291,6 +291,11 @@ return x; // expected: different legacy spelling
     passage = "∑(i:ℕ). i·" + cells + "/(i+3)!·δ(1+2·i+i^2)[r]"
     geom = "∑(i:ℕ). (1/2)^(i+1)·"
     visits = geom + "(∑(j:ℕ). 2/3·(1/3)^j·δ(i,j)[r])"
+    bit = "∑(b:ℕ). [b≤1]·(1/3)^b·(2/3)^(1-b)·"
+    fair_bit = "∑(c:ℕ). [c≤1]·1/2·"
+    mixture = bit + "(" + geom + "δ(i+b,b)[r])"
+    trials = geom + "(∑(k:ℕ). [k≤i]·choose(i,k)·(1/3)^k·(2/3)^(i-k)·δ(k)[x])"
+    fair = trials.replace("(1/3)^k·(2/3)^(i-k)", "(1/2)^i")
     shifted = f"// expected: {geom}δ(i+n,)[r]\n"
     case("scanShift.psi", shifted + "def main(\n  t:ℕ, n : ℕ\n) { return [n]; }")
     case("scanCapture.psi", shifted + "def main(n:ℕ, i:ℕ) { return [n]; }")
@@ -306,6 +311,14 @@ return x; // expected: different legacy spelling
         ("expected", geom + "δ(i,)[r]"),
         ("expected", geom + "δ(i,i,2·i+1)[r]"),
         ("expected", visits),
+        ("expected", mixture),
+        ("qsym success", mixture.replace("[r]", "")),
+        ("expected", geom + "(" + fair_bit + "δ(c·i,i)[y,z])"),
+        ("expected", fair_bit + "(" + mixture.replace("δ(i+b,b)", "δ(i+c,b,c)") + ")"),
+        ("expected", trials),
+        ("expected", fair),
+        ("expected", trials.replace("δ(k)[x]", "δ(i,k)[x,y]")),
+        ("expected", fair_bit + "(" + fair.replace("δ(k)", "δ(k+c)") + ")"),
         ("qsym success", visits.replace("[r]", "")),
         ("expected", visits.replace("i,j)[r]", "i+j,2·i+7)[x,y]")),
         ("expected", visits.replace("δ(i,j)[r]", "δ(j,i,i)[r]")),
@@ -418,6 +431,21 @@ return x; // expected: different legacy spelling
         ("expected", geom + "δ(3,)[r]"),
         ("expected", geom + "δ(i,i,)[r]"),
         ("expected", geom + "δ(,i)[r]"),
+        ("expected", mixture.replace("[b≤1]", "[i≤1]")),
+        ("expected", mixture.replace("[b≤1]", "[b≤i]")),
+        ("expected", mixture.replace("(1/3)^b", "(1/3)^i")),
+        ("expected", mixture.replace("(2/3)", "(1/3)")),
+        ("expected", mixture.replace("1-b", "1-i")),
+        ("expected", mixture.replace("δ(i+b,b)", "δ(i,i)")),
+        ("expected", mixture.replace("b", "i")),
+        ("expected", geom + "(" + fair_bit.replace("1/2", "1/0") + "δ(c·i)[r])"),
+        ("expected", trials.replace("k≤i", "k≤k")),
+        ("expected", trials.replace("i-k", "i-i")),
+        ("expected", trials.replace("choose(i,k)", "choose(k,i)")),
+        ("expected", trials.replace("δ(k)", "δ(i)")),
+        ("expected", trials.replace("choose(i,k)·", "")),
+        ("expected", fair.replace("(1/2)^i", "(1/2)^k")),
+        ("expected", fair.replace("k≤i", "k≤j")),
         ("expected", visits.replace("(1/2)", "(2/2)")),
         ("expected", visits.replace("(1/3)", "(4/3)")),
         ("expected", visits.replace("(1/3)", "(1/0)")),

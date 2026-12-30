@@ -1,0 +1,7 @@
+// Integrate out the independent draws while retaining the stopping time.
+def main(){
+    [n,x] := [0,0];
+    while flip(2/3) { n+=1; x+=flip(1/3); }
+    return n; // expected: ∑(i:ℕ). 1/3·(2/3)^i·δ(i)[n]
+}
+// qsym expectation: 2

@@ -63,7 +63,8 @@ private struct Reader {
     Declaration[Declaration] versions;
     string[] names;
     string params, args;
-    bool inBody, hasLoop;
+    Clock bodyClock;
+    bool hasLoop, hasGeometric, hasCoin, deterministic;
 
     Declaration resolve(Identifier id) {
         if(!id || !id.meaning) throw new OutsideWalk;
@@ -114,6 +115,11 @@ private struct Reader {
             auto row=evaluate(index.e);
             return row.fields[position(index,row)];
         }
+        if(auto a=cast(UNotExp)e) {
+            auto test=evaluate(a.e).scalar;
+            if(test.expand.kind!=K.bit) throw new OutsideWalk;
+            return Register(Form.select(test,Form.lit("0"),Form.lit("1")));
+        }
         if(auto a=cast(AddExp)e) {
             auto x=evaluate(a.e1).scalar;
             return Register(x.plus(evaluate(a.e2).scalar));
@@ -149,10 +155,20 @@ private struct Reader {
                 row.cost+=row.fields.length*seed.cost;
                 return row;
             }
-            if(inBody) throw new OutsideWalk;
             Rational p;
-            if(isPreludeCall(call)=="geometric" && probability(call.arg,p)) {
-                auto c=new Clock(plan.clocks.length,Rational(1)-p,null,true);
+            auto primitive=isPreludeCall(call);
+            bool coin=primitive=="flip" || primitive=="bernoulli";
+            if((coin || primitive=="geometric") && probability(call.arg,p)) {
+                if(deterministic) throw new OutsideWalk;
+                if(bodyClock) {
+                    if(!coin || bodyClock.trial) throw new OutsideWalk;
+                    bodyClock.trial=new Trial(bodyClock.binder,p,bodyClock.index);
+                    return Register(bodyClock.trial.bit);
+                }
+                if(coin) hasCoin=true;
+                else hasGeometric=true;
+                auto c=new Clock(plan.clocks.length,coin?p:Rational(1)-p,null,
+                    coin?Clock.Source.coin:Clock.Source.geometric);
                 c.solve(null);
                 plan.clocks~=c;
                 return Register(c.returned[0]);
@@ -203,6 +219,41 @@ private struct Reader {
         }
     }
 
+    // A branch may update several coordinates, including individual
+    // elements of an aggregate. Keep one control for the whole join.
+    // Branch-local sampling cannot be moved across a guard this way.
+    void conditional(IteExp e) {
+        auto test=evaluate(e.cond).scalar;
+        bool invert=test.kind==K.select && test.l.kind==K.literal && test.l.number.zero &&
+            test.r.kind==K.literal && test.r.number.one;
+        if(invert) test=test.control;
+        if(test.expand.kind!=K.bit) throw new OutsideWalk;
+        Reader fork(CompoundExp arm) {
+            auto b=this;
+            b.deterministic=true;
+            b.env=env.dup;
+            b.versions=versions.dup;
+            if(arm) foreach(s;arm.s) b.statement(s);
+            return b;
+        }
+        Register merge(Register a,Register b) {
+            if(a.value && b.value)
+                return a.value is b.value?a:Register(Form.select(test,a.value,b.value));
+            if(a.value || b.value || a.constant!=b.constant || a.fields.length!=b.fields.length)
+                throw new OutsideWalk;
+            if(a.constant) return a;
+            Register r;
+            foreach(i,v;a.fields) r.append(merge(v,b.fields[i]));
+            return r;
+        }
+        auto yes=fork(invert?e.othw:e.then), no=fork(invert?e.then:e.othw);
+        // The merged declaration may descend only from replacement
+        // versions inside the two arms. Keep their links to outer slots.
+        foreach(k,v;yes.versions) if(v in env) versions[k]=v;
+        foreach(k,v;no.versions) if(v in env) versions[k]=v;
+        foreach(key,ref value;env) value=merge(yes.env[key],no.env[key]);
+    }
+
     void statement(Expression s) {
         auto e=unscopedStatement(s);
         if(auto d=cast(DefineExp)e) {
@@ -216,7 +267,8 @@ private struct Reader {
             return assign(a.e1,Register(evaluate(a.e1).scalar.plus(evaluate(a.e2).scalar)),false);
         if(auto a=cast(MulAssignExp)e)
             return assign(a.e1,Register(evaluate(a.e1).scalar.times(evaluate(a.e2).scalar)),false);
-        if(!inBody) if(auto w=cast(WhileExp)e) return loop(w);
+        if(auto branch=cast(IteExp)e) return conditional(branch);
+        if(!bodyClock && !deterministic) if(auto w=cast(WhileExp)e) return loop(w);
         throw new OutsideWalk;
     }
 
@@ -240,17 +292,21 @@ private struct Reader {
                 foreach(x;xs) writes(x);
             } else throw new OutsideWalk;
         }
-        foreach(s;w.bdy.s) {
-            auto e=unscopedStatement(s);
-            if(cast(DefineExp)e) continue;
-            if(auto a=cast(AAssignExp)e) { writes(a.e1); link(a.replacements); }
-            else throw new OutsideWalk;
+        void scan(CompoundExp block) {
+            if(block) foreach(s;block.s) {
+                auto e=unscopedStatement(s);
+                if(cast(DefineExp)e) continue;
+                if(auto a=cast(AAssignExp)e) { writes(a.e1); link(a.replacements); }
+                else if(auto b=cast(IteExp)e) { scan(b.then); scan(b.othw); }
+                else throw new OutsideWalk;
+            }
         }
+        scan(w.bdy);
         auto c=new Clock(plan.clocks.length,q,inputs);
         auto body=this;
         body.env=env.dup;
         body.versions=versions.dup;
-        body.inBody=true;
+        body.bodyClock=c;
         auto slots=c.slots;
         foreach(key;keys) body.env[key]=env[key].rebuild(slots);
         foreach(s;w.bdy.s) body.statement(s);
@@ -279,7 +335,7 @@ private struct Reader {
         foreach(s;seq[0..$-1]) statement(s);
         auto result=evaluate(ret.e);
         // Keep the scalar convolution rules for a sum of primitives.
-        if(!plan.clocks.length || (!hasLoop && result.value))
+        if(!hasLoop && (!hasGeometric || (result.value && !hasCoin)))
             throw new OutsideWalk;
         return result;
     }
@@ -320,11 +376,17 @@ private struct Shape {
             case NumericType.ℚt: z.ty="ℚ"; break;
             case NumericType.ℝ: z.ty="ℝ"; break;
             case NumericType.Bool:
-                if(f.kind!=K.literal || v.value.kind!=K.literal || f.number>Rational(1))
-                    throw new OutsideWalk;
                 z.ty="Bool";
-                z.raw=z.simple=f.number.one?"true":"false";
-                z.eq=text("(Eq.refl ",z.simple,")");
+                if(f.kind==K.bit || f.kind==K.opposite) {
+                    z.raw=text("(decide (",z.raw," ≠ 0))");
+                    z.simple=f.kind==K.bit?f.name:"(!" ~ f.l.name ~ ")";
+                    z.eq=text("(WalkChoice.asBool ",z.simple," ",z.eq,")");
+                } else {
+                    if(f.kind!=K.literal || v.value.kind!=K.literal || f.number>Rational(1))
+                        throw new OutsideWalk;
+                    z.raw=z.simple=f.number.one?"true":"false";
+                    z.eq=text("(Eq.refl ",z.simple,")");
+                }
                 read="((Bool.toNat " ~ access ~ " : ℕ) : ℝ)";
                 break;
             default: throw new OutsideWalk;
@@ -468,8 +530,7 @@ private struct Export {
             auto test="(fun _ : " ~ shape.ty ~ " => some (0 : ℝ))";
             string h="rfl";
             foreach_reverse(i,c;plan.clocks) if(plan.live[i])
-                h=text("(GeometricScope.reads ",c.checked," (fun ",c.index.name," => ",plan.series(atom,i+1),
-                    ") ",test," (Line.fixed _ 0) (fun ",c.index.name," => ",h,"))");
+                h=c.fixed(plan.series(atom,i+1),test,"0",h);
             code~=text("theorem reportedError",params," : errorPr (PSI.draw (source",args,")).run = some 0 :=\n",
                 "  GeometricScope.noFault ",d," ",r," (translation",args,") ",h,"\n");
         } else if(success) {
