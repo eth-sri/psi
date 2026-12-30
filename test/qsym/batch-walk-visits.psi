@@ -1,0 +1,11 @@
+// All trial outcomes disappear while the number of visits remains visible.
+def main(){
+    [x,y,n] := [0,0,0];
+    while flip(1/3) {
+        x += flip(1/3);
+        n += 1;
+        y += flip(1/2);
+    }
+    return n; // expected: ∑(i:ℕ). 2/3·(1/3)^i·δ(i)[n]
+}
+// qsym expectation: 1/2

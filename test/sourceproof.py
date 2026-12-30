@@ -87,8 +87,25 @@ def check_walk(tmp):
     tamper(tmp / "WrongGate.lean", code, "answer", r"!time0", "time0", "answer_eq")
 
 
+def check_batch(tmp):
+    program = "test/qsym/batch-walk-joint.psi"
+    result, code = export(tmp / "Batch.lean", program, "--raw")
+    assert "choose(i,j)" in result and "choose(i,k)" in result
+    assert "BatchPath.lift" in code
+    # A distinct source sample per stream, but a single stopping time.
+    tamper(tmp / "WrongRate.lean", code, "source",
+           r"rate 2 1\) \(admissible 2 1", "rate 1 2) (admissible 1 2", "translation")
+    tamper(tmp / "CopiedBit.lean", code, "source",
+           r"bitst0_1\.toNat", "bitst0.toNat", "translation")
+    tamper(tmp / "WrongBinomial.lean", code, "answer",
+           r"ratio 2 3\)\^hitsst0_1", "ratio 1 3)^hitsst0_1", "answer_eq")
+    tamper(tmp / "CopiedCount.lean", code, "answer",
+           r"cons hitsst0_1", "cons hitsst0", "answer_eq")
+
+
 def check(tmp):
     check_walk(tmp)
+    check_batch(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

@@ -1,0 +1,16 @@
+// The second loop uses both counts from the first. Its two draws share only its own clock.
+def main(){
+    [x,y,z,w] := [0,0,0,0];
+    while flip(1/2) {
+        x += flip(1/2);
+        y += flip(1/3);
+    }
+    while flip(2/3) {
+        a := flip(1/4);
+        b := flip(1/2);
+        z += x*a+y*b;
+        w += !a;
+    }
+    return [z,w,z*w]; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/2)^i·(∑(k:ℕ). [k≤i]·choose(i,k)·(1/3)^k·(2/3)^(i-k)·(∑(i3:ℕ). 1/3·(2/3)^i3·(∑(i4:ℕ). [i4≤i3]·choose(i3,i4)·(1/4)^i4·(3/4)^(i3-i4)·(∑(i5:ℕ). [i5≤i3]·choose(i3,i5)·(1/2)^i3·δ(i4·j+i5·k,(i3-i4),(i4·j+i5·k)·(i3-i4))[r₁,r₂,r₃])))))
+}
+// qsym expectation: (7/12,3/2,2)

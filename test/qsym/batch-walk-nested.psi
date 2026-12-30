@@ -1,0 +1,10 @@
+// The same draw can occur at different depths in the readout.
+def main(){
+    [x,y] := [0,0];
+    while flip(1/4) {
+        x += bernoulli(1/2);
+        y += flip(1/2);
+    }
+    return (y,[x,x*y]); // expected: ∑(i:ℕ). 3/4·(1/4)^i·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/2)^i·(∑(k:ℕ). [k≤i]·choose(i,k)·(1/2)^i·δ(k,(j,j·k))[y,r]))
+}
+// qsym expectation: (1/6,(1/6,5/36))

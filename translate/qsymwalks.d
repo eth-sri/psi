@@ -161,9 +161,8 @@ private struct Reader {
             if((coin || primitive=="geometric") && probability(call.arg,p)) {
                 if(deterministic) throw new OutsideWalk;
                 if(bodyClock) {
-                    if(!coin || bodyClock.trial) throw new OutsideWalk;
-                    bodyClock.trial=new Trial(bodyClock.binder,p,bodyClock.index);
-                    return Register(bodyClock.trial.bit);
+                    if(!coin) throw new OutsideWalk;
+                    return Register(bodyClock.fresh(p));
                 }
                 if(coin) hasCoin=true;
                 else hasGeometric=true;
@@ -280,9 +279,22 @@ private struct Reader {
         if(!guard || !["flip","bernoulli"].canFind(isPreludeCall(guard)) || !probability(guard.arg,q)) throw new OutsideWalk;
         Declaration[] keys;
         Form[] inputs;
+        // Temporaries created during a visit are not state variables,
+        // even if later assignments replace their declarations.
+        bool[Declaration] locals;
+        bool temporary(Declaration d) {
+            foreach(v;d.derivedSequence) if(v.canonicalSource in locals) return true;
+            return false;
+        }
+        void remember(Expression e) {
+            if(auto id=cast(Identifier)e) {
+                if(id.meaning) locals[id.meaning.canonicalSource]=true;
+            } else foreach(x;components(e)) remember(x);
+        }
         void writes(Expression e) {
             if(auto index=cast(IndexExp)e) return writes(index.e);
             if(auto id=cast(Identifier)e) {
+                if(id.meaning && temporary(id.meaning)) return;
                 auto key=resolve(id);
                 if(!keys.canFind(key)) {
                     keys~=key;
@@ -295,8 +307,13 @@ private struct Reader {
         void scan(CompoundExp block) {
             if(block) foreach(s;block.s) {
                 auto e=unscopedStatement(s);
-                if(cast(DefineExp)e) continue;
-                if(auto a=cast(AAssignExp)e) { writes(a.e1); link(a.replacements); }
+                if(auto d=cast(DefineExp)e) { remember(d.e1); continue; }
+                if(auto a=cast(AAssignExp)e) {
+                    writes(a.e1);
+                    foreach(change;a.replacements) if(temporary(change.previous))
+                        locals[change.new_.canonicalSource]=true;
+                    link(a.replacements);
+                }
                 else if(auto b=cast(IteExp)e) { scan(b.then); scan(b.othw); }
                 else throw new OutsideWalk;
             }
