@@ -1,4 +1,4 @@
-//skipped
+// Check the mean of the symmetrically truncated draws. Their full density is still open.
 // noise for memory read-write operations
 def noise_rw() {
     //return Beta(2.0,2.0);
@@ -43,3 +43,5 @@ def main() {
     return val;
     
 }
+
+// qsym expectation: 0

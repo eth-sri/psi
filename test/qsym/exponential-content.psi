@@ -1,0 +1,12 @@
+// Both density intervals share the polynomial in exp(-3/2).
+// The atom at zero is outside the filter and keeps its original weight.
+def main(){
+    x := 0:ℝ;
+    if flip(2/3) {
+        t := exponential(3/2);
+        observe(t < 1 || t >= 2);
+        x = uniform(0,1);
+        if flip(1/3) { x = 2*x; }
+    }
+    return x; // expected: (([0≤x∧x<1]·5+[1≤x∧x≤2])·(exp(-3)-exp(-3/2)+1)·(2/3·exp(-3)-2/3·exp(-3/2)+1)⁻¹·(1/9))·λ[x]+((2/3·exp(-3)-2/3·exp(-3/2)+1)⁻¹·(1/3))·δ(0)[x]
+}
