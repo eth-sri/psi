@@ -1,0 +1,5 @@
+// With symbolic inputs, neither side of the comparison can be reduced.
+def main(a:ℝ,b:ℝ) {
+    xs := (a,b);
+    return sampleFrom("(r;xs)=>δ([xs@[0]≠xs@[1]])[r]",xs):𝔹; // expected: [a=b]·δ(0)[r]+[a≠b]·δ(1)[r]
+}

@@ -1,0 +1,6 @@
+// Sum mismatch indicators under an index binder.
+def main() {
+    a := if flip(1/2) then (2:ℝ, 1:ℝ) else (2:ℝ, 2:ℝ);
+    b := (2:ℝ, 1:ℝ);
+    return sampleFrom("(v;a,b)=>δ(∑_i[0≤i]·[i<2]·[a@[i]≠b@[i]])[v]",a,b); // expected: 1/2·δ(1)[r]+1/2·δ(0)[r]
+}

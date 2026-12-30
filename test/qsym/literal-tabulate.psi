@@ -1,0 +1,5 @@
+// Every output position contributes two bounds checks.
+def add[n:ℕ](a:ℝ^n,b:ℝ^n):ℝ^n {
+    return sampleFrom("(v;a,b,n)=>δ([i↦a@[i]+b@[i]](n))[v]",a,b,n):ℝ^n;
+}
+def main(x:ℝ) ⇒ add((1,x,2),(x,3,4)); // expected: δ(x+1,x+3,6)[r₁,r₂,r₃]

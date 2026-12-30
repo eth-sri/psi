@@ -37,10 +37,20 @@ mixin template LeanLiterals() {
         literals = true;
         unions = true;
 
-        struct Operand { string term; Expression type; string valid; }
+        // An indexed expression collects a sequence of domain tests in
+        // evaluation order. Parenthesize only at a scope boundary (a sum,
+        // mask or tabulation). In particular, appending the guards of the
+        // right operand must not introduce a second, nested conjunction.
+        struct Operand { string term; Expression type; string[] valid; }
         Operand[string] params;
-        string both(string a, string b) {
-            return !a ? b : !b ? a : "Value.and " ~ paren(a) ~ " " ~ paren(b);
+        string domain(string[] tests) {
+            if (!tests.length) return null;
+            // Emit a left fold without repeatedly copying long prefixes.
+            string result;
+            foreach (_; 1 .. tests.length) result ~= "Value.and (";
+            result ~= tests[0];
+            foreach (test; tests[1 .. $]) result ~= ") " ~ paren(test);
+            return result;
         }
         string asReal(Operand v) { return widenValue(v.term, v.type, ℝ()); }
         Operand valueOf(IndexedTerm t, Operand[string] scope_, Expression target = null) {
@@ -63,22 +73,23 @@ mixin template LeanLiterals() {
                 IndexedTerm[] guards, factors;
                 t.partition(guards, factors);
                 if (guards.length) {
-                    string off, valid;
+                    string off;
+                    string[] valid;
                     foreach (g; guards) {
                         auto p = valueOf(g, scope_);
-                        auto test = p.valid ? "Binding.guardValue " ~ paren(p.valid) ~ " " ~ paren(p.term) : p.term;
+                        auto test = p.valid ? "Binding.guardValue " ~ paren(domain(p.valid)) ~ " " ~ paren(p.term) : p.term;
                         auto veto = "Binding.holdsValue (Value.not " ~ paren(test) ~ ")";
                         off = off ? "Value.or " ~ paren(off) ~ " " ~ paren(veto) : veto;
-                        valid = both(valid, "Binding.holdsValue " ~ paren(test));
+                        valid ~= "Binding.holdsValue " ~ paren(test);
                     }
                     auto product = "some ((1 : ℤ) : ℝ)";
                     foreach (f; factors) {
                         auto x = valueOf(f, scope_);
                         product = "mulR " ~ paren(product) ~ " " ~ paren(asReal(x));
-                        valid = both(valid, x.valid);
+                        valid ~= x.valid;
                     }
                     auto term = "RowChoice.select " ~ paren(off) ~ " (some ((0 : ℤ) : ℝ)) " ~ paren(product);
-                    return Operand(term, ℝ(), "Value.or " ~ paren(off) ~ " " ~ paren(valid));
+                    return Operand(term, ℝ(), ["Value.or " ~ paren(off) ~ " " ~ paren(domain(valid))]);
                 }
             }
             auto a = valueOf(t.args[0], scope_);
@@ -101,19 +112,20 @@ mixin template LeanLiterals() {
                 auto binder = n ~ " (fun " ~ i ~ " => ";
                 if (t.op == "sum") {
                     auto v = valueOf(t.args[1], inner);
-                    auto valid = v.valid ? "Sym.all " ~ binder ~ v.valid ~ ")" : null;
-                    return Operand("Sym.sum " ~ binder ~ asReal(v) ~ ")", ℝ(), both(a.valid, valid));
+                    auto valid = a.valid;
+                    if (v.valid) valid ~= "Sym.all " ~ binder ~ domain(v.valid) ~ ")";
+                    return Operand("Sym.sum " ~ binder ~ asReal(v) ~ ")", ℝ(), valid);
                 }
                 if (auto fixed = cast(VectorTy)shape(target)) if (auto fields = fixed.isTupleTy) {
                     auto sameSize = fields.length ? text("eqZ (toInt ", n, ") (some ", fields.length, ")")
                         : "Value.not (nonzeroZ (toInt " ~ n ~ "))";
-                    auto valid = both(a.valid, sameSize);
+                    auto valid = a.valid ~ sameSize;
                     string[] entries;
                     foreach (j; 0 .. fields.length) {
                         inner[t.name] = Operand(text("some (", j, " : ℕ)"), ℕt());
                         auto v = valueOf(t.args[1], inner, fixed.next);
                         entries ~= widenValue(v.term, v.type, fixed.next);
-                        valid = both(valid, v.valid);
+                        valid ~= v.valid;
                     }
                     return Operand(product(fields, entries), target, valid);
                 }
@@ -121,7 +133,7 @@ mixin template LeanLiterals() {
                 if (!item) throw unsupported(call);
                 auto v = valueOf(t.args[1], inner, item);
                 auto entry = widenValue(v.term, v.type, item);
-                if (v.valid) entry = "Binding.guardValue " ~ paren(v.valid) ~ " " ~ paren(entry);
+                if (v.valid) entry = "Binding.guardValue " ~ paren(domain(v.valid)) ~ " " ~ paren(entry);
                 return Operand("Sym.tabulate " ~ binder ~ entry ~ ")", target, a.valid);
             }
             auto vec = cast(VectorTy)shape(a.type);
@@ -130,7 +142,7 @@ mixin template LeanLiterals() {
             if (t.op == "length") return Operand(size, ℕt(), a.valid);
             if (t.args.length != 2) throw unsupported(call);
             auto b = valueOf(t.args[1], scope_);
-            auto valid = both(a.valid, b.valid);
+            auto valid = a.valid ~ b.valid;
             if (t.op == "get") {
                 auto item = fields ? vec.next : rowElement(a.type);
                 if (!item) throw unsupported(call);
@@ -139,21 +151,21 @@ mixin template LeanLiterals() {
                 auto access = paren(a.term) ~ " " ~ i;
                 auto test = "Functions.ltN.apply " ~ i ~ " " ~ n;
                 if (!isNumericTy(item)) return Operand((fields ? "Tensor.getValue " : "lookupRow ") ~ access, item,
-                    both(valid, test));
+                    valid ~ test);
                 auto zero = item is Bool() ? "some false" : item is ℝ() ? "some ((0 : ℤ) : ℝ)" :
                     "some (0 : " ~ carrier(item) ~ ")";
                 auto entry = fields ? "RowChoice.select " ~ paren(test) ~ " (Tensor.getValue " ~ access ~ ") " ~ paren(zero)
                     : "Sym.entry " ~ paren(zero) ~ " " ~ access;
-                return Operand(entry, item, both(valid, "Sym.accessible " ~ n ~ " " ~ i));
+                return Operand(entry, item, valid ~ ("Sym.accessible " ~ n ~ " " ~ i));
             }
             auto op = t.op == "+" ? "addR" : t.op == "-" ? "subR" : t.op == "*" ? "mulR" :
                 t.op == "^" ? "Functions.powerR.apply" : null;
             auto x = paren(asReal(a)), y = paren(asReal(b));
             if (op) return Operand(op ~ " " ~ x ~ " " ~ y, ℝ(), valid);
-            if (t.op == "=" || t.op == "!=") {
-                auto eq = "eqR " ~ x ~ " " ~ y;
-                return Operand(t.op == "=" ? eq : "Value.not " ~ paren(eq), Bool(), valid);
-            }
+            if (t.op == "=") return Operand("eqR " ~ x ~ " " ~ y, Bool(), valid);
+            // Negating equality twice is not definitionally the same on
+            // a partial Boolean. Read inequality as a nonzero difference.
+            if (t.op == "!=") return Operand("nonzeroR (subR " ~ x ~ " " ~ y ~ ")", Bool(), valid);
             auto less = t.op == "<" || t.op == ">";
             if (!less && t.op != "<=" && t.op != ">=") throw unsupported(call);
             auto order = t.op[0] == '<' ? x ~ " " ~ y : y ~ " " ~ x;
@@ -172,7 +184,7 @@ mixin template LeanLiterals() {
             auto c = valueOf(t.args[left ? 1 : 0], params);
             auto op = t.op == "+" ? (left ? ".add " : ".addLeft ") : (left ? ".sub " : ".subFrom ");
             auto arguments = left ? paren(x.term) ~ " " ~ paren(asReal(c)) : paren(asReal(c)) ~ " " ~ paren(x.term);
-            return Operand(op ~ arguments, null, both(c.valid, x.valid));
+            return Operand(op ~ arguments, null, c.valid ~ x.valid);
         }
         string collect(size_t i) {
             if (i < args.length) {
@@ -189,11 +201,11 @@ mixin template LeanLiterals() {
             if (!atom.identity(spec.results[0])) {
                 auto axis = coordinate(atom.axis);
                 term = "Sym.pull " ~ paren(term) ~ " " ~ paren(axis.term);
-                p.valid = both(p.valid, axis.valid);
+                p.valid ~= axis.valid;
             }
             if (asValue) return p.valid ? null : term;
             auto d = point(term);
-            return p.valid ? "Sym.domain " ~ paren(p.valid) ~ " " ~ paren(d) : d;
+            return p.valid ? "Sym.domain " ~ paren(domain(p.valid)) ~ " " ~ paren(d) : d;
         }
         return collect(1);
     }
