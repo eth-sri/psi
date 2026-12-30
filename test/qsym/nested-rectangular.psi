@@ -1,0 +1,9 @@
+// Each descent into the lvalue uses a different width.
+def put[n:ℕ,m:ℕ](a:(ℝ^n)^m, i:ℕ, j:ℕ, k:ℝ){
+    a[i][j]+=k;
+    return a;
+}
+def main(a:ℝ){
+    m:=put(((1,2,3),(4,5,6)),0,1,a);
+    return (m[0][1],m[1][0]); // expected: δ(a+2,4)[m₀₁,m₁₀]
+}

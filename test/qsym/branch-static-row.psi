@@ -1,0 +1,10 @@
+// The initially Boolean first slot widens when the loop runs.
+def main(a:ℝ){
+    xs:=(1,2,3);
+    if a>0{
+        for i in 0..2{
+            xs[i]=4;
+        }
+    }
+    return xs; // expected: [0<a]·δ(4,4,3)[xs₁,xs₂,xs₃]+[a≤0]·δ(1,2,3)[xs₁,xs₂,xs₃]
+}

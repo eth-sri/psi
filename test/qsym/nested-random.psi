@@ -1,0 +1,9 @@
+// The outer index and replacement term each sample exactly once.
+def put[n:ℕ](a:(ℝ^n)^n, i:ℕ, j:ℕ, k:ℝ){
+    a[i][j]+=k;
+    return a;
+}
+def main(){
+    m:=put(((1,2),(4,5)),flip(1/2),1,uniform(0,1));
+    return (m[0][1],m[1][1]); // expected: ([2≤m₀₁∧m₀₁≤3]·(1/2))·λ[m₀₁]·δ(5)[m₁₁]+([5≤m₁₁∧m₁₁≤6]·(1/2))·δ(2)[m₀₁]·λ[m₁₁]
+}

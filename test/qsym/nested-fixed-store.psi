@@ -1,0 +1,9 @@
+// The same witness indexes both the outer row and the inner one.
+def put[n:ℕ](m: (ℝ^n)^n,i:ℕ, j:ℕ, v:ℝ) {
+    m[i][j]=v;
+    return m;
+}
+def main(a:ℝ) {
+    m:=put(((1,2),(3,4)),0,1,a);
+    return (m[0][1],m[1][0]); // expected: δ(a,3)[m₀₁,m₁₀]
+}

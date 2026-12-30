@@ -1,0 +1,5 @@
+// The result of the first helper is one operand of the receiving tuple.
+def sample[n:ℕ](xs: ℝ^n) ⇒ if flip(1/2) then xs else vector(n,2:ℝ);
+def first[n:ℕ](xs: ℝ^n,ys:ℝ^n) ⇒ xs[0]+ys[0];
+def combined[n:ℕ](xs:ℝ^n) ⇒ first(xs,sample(xs));
+def main(a:ℝ) ⇒ combined((a,1)); // expected: (1/2)·δ(a+2)[r]+(1/2)·δ(2·a)[r]

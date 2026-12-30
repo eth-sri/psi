@@ -1,0 +1,10 @@
+// The branch captures the entry vector while the loop carries its updated value.
+def main() {
+    xs:=(1,2,3);
+    if flip(1/2) {
+        for i in 0..3 {
+            xs[i]+=1;
+        }
+    }
+    return xs; // expected: 1/2·δ(1)[xs₁]·δ(2)[xs₂]·δ(3)[xs₃]+1/2·δ(2)[xs₁]·δ(3)[xs₂]·δ(4)[xs₃]
+}

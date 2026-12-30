@@ -1,0 +1,6 @@
+// The length is inferred at the outer call and forwarded to each inner call.
+def front[n:ℕ](xs: ℝ^n) ⇒ xs[0];
+def pair[n:ℕ](xs: ℝ^n) ⇒ (front(xs), front(xs));
+def main(a: ℝ) {
+    return (pair((a, 1)),pair((2,a,3))); // expected: δ((a,a),(2,2))[r₁,r₂]
+}

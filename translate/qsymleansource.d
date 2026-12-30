@@ -1448,18 +1448,21 @@ private final class SourceWriter {
         auto fd=lambda?lambda.fd:null;
         if(!fd || !fd.body_ || !fd.params.length) return null;
         bool producesRow=cast(VectorTy)fd.ret && rowElement(c.type);
-        bool consumesRow=!fd.isTuple && cast(VectorTy)fd.params[0].vtype &&
-            (rowElement(c.arg.type) || rowProducer(c.arg) || compactRow(c.arg));
+        auto tuple=fd.isTuple?cast(TupleExp)c.arg:null;
+        auto values=tuple?tuple.e:[c.arg];
+        bool consumesRow;
+        if(values.length==fd.params.length)
+            foreach(i,value;values) if(cast(VectorTy)fd.params[i].vtype &&
+                (rowElement(value.type) || rowProducer(value) || compactRow(value))) consumesRow=true;
+        // Mixed calls still need their statically sized fields. Only carry
+        // all witnesses in a common state when none are specialized.
+        if(fd.isTuple && consumesRow)
+            foreach(e;indices) if(knownWidth(e)) consumesRow=false;
         if(producesRow || consumesRow) {
+            if(fd.isTuple && (!tuple || values.length!=fd.params.length)) return null;
             // A producer or consumer of a dynamic row can recurse with
             // another length. Carry its natural witnesses in the state,
             // including those used only to construct the result.
-            auto values=[c.arg];
-            if(fd.isTuple) {
-                auto tuple=cast(TupleExp)c.arg;
-                if(!tuple || tuple.e.length!=fd.params.length) return null;
-                values=tuple.e;
-            }
             auto actual=indices ~ values;
             Expression[] types;
             foreach(p;outer.params) types~=p.vtype;
@@ -1500,7 +1503,10 @@ private final class SourceWriter {
         if(stateful) return null;
         // Fixed-width vectors have the same finite carrier as products.
         // Instantiate their length indices at the argument boundary too.
-        if(binder || !fd.isTuple && !(cast(VectorTy)fd.ftype.dom && c.arg.type.isTupleTy)) return null;
+        // A caller can already have specialized the witness even when
+        // the operand's syntax still names its original dimension.
+        auto arrow=cast(FunTy)inst.type;
+        if(!arrow || binder || !fd.isTuple && !(cast(VectorTy)fd.ftype.dom && shape(c.arg.type).isTupleTy)) return null;
         // The same consumer can be called with a mix of literal and
         // runtime indices. Keep the fixed fields at the checked widths.
         auto previous=dimensions;
@@ -1527,8 +1533,11 @@ private final class SourceWriter {
                 ~ (checked?"Checked ":"Program ") ~ carrier(fd.ret) ~ " :=\n  " ~ indent(body) ~ "\n\n";
         }
         string apply(size_t i,string fn) {
+            // The instantiated domain names the caller's witnesses. Using
+            // the formal ones here can turn a single computed tuple into
+            // several conversions, changing the strict bind structure.
             if(i==indices.length)
-                return argument(c.arg,fd.ftype.dom,env,answer,(args)=>"assign " ~ paren(args) ~ " " ~ paren(fn));
+                return argument(c.arg,arrow.dom,env,answer,(args)=>"assign " ~ paren(args) ~ " " ~ paren(fn));
             auto index=indices.length==1?"index":text("index",i);
             return read(indices[i],env,answer,(size)=>
                 "assign " ~ paren(castValue(size,indices[i].type,ℕt())) ~ " fun " ~ index ~ " =>\n" ~
@@ -2147,8 +2156,11 @@ private final class SourceWriter {
                     auto valid="Value.or (nonzero" ~ suffix ~ " " ~ base ~ ") (" ~ expTest ~ paren(y) ~ ")";
                     if(b.e2.type !is ℤt()) {
                         auto zero=t is ℝ()?"(some ((0 : ℤ) : ℝ))":t is ℚt()?"(some (0 : ℚ))":"(some (0 : ℤ))";
-                        auto nonnegative=(t is ℝ()?"Value.le":"Functions.le" ~ suffix ~ ".apply")
-                            ~ " " ~ zero ~ " " ~ base;
+                        // Unlike the nonzero test, 0 ≤ x stays in the
+                        // natural carrier when the base is a natural.
+                        auto nonnegative=isNumericTy(b.e1.type)<=NumericType.ℕt ?
+                            "Functions.leN.apply (some (0 : ℕ)) " ~ paren(castValue(x,b.e1.type,ℕt())) :
+                            (t is ℝ()?"Value.le":"Functions.le" ~ suffix ~ ".apply") ~ " " ~ zero ~ " " ~ base;
                         valid="Value.and " ~ paren(valid) ~ " (Value.or (" ~ nonnegative
                             ~ ") (Functions.isIntR.apply " ~ paren(castValue(y,b.e2.type,ℝ())) ~ "))";
                     }
@@ -2291,6 +2303,10 @@ private final class SourceWriter {
         auto idx=cast(IndexExp)address;
         if(!idx || hasReceiverCall(idx.a)) throw unsupported(address);
         return locateAt(idx.e,changes,env,answer,next,(xs,from,ty,store){
+            // Resolving the root fixes only its outermost dimension.
+            // Resolve the selected element at each subsequent descent.
+            from=shape(from);
+            ty=shape(ty);
             auto fields=ty.isTupleTy;
             auto widen=!isEqual(from,ty,null);
             auto before=from.isTupleTy;
@@ -2686,7 +2702,20 @@ private final class SourceWriter {
             }
             string arm(CompoundExp b) {
                 if(!b) return next(env);
-                return statements(b.s,before,state,(Locals live){
+                // A write inside a nested branch or loop must see the split
+                // storage at this arm's entry. Looking through the split at
+                // each use would capture the enclosing receiver as well.
+                auto entry=before;
+                if(b.blscope_ && b.blscope_.splitVars.length) {
+                    entry=before.dup;
+                    foreach(d;b.blscope_.splitVars)
+                        for(auto prev=d;prev;prev=prev.splitFrom)
+                            if(auto value=prev in before) {
+                                entry[d]=*value;
+                                break;
+                            }
+                }
+                return statements(b.s,entry,state,(Locals live){
                     auto after=live.dup;
                     Expression[Declaration] from;
                     Declaration[Declaration] incoming;
@@ -3264,11 +3293,11 @@ private final class SourceWriter {
         return iteration(w.bdy,env,resultType,next,w.cond,null);
     }
 
-    // Application evaluates arguments once, left to right. If the formal
-    // product widens the fields, convert each at the point of packing.
+    // The source and both bounds are part of one checked slice. Its
+    // failure carrier is the row, even if its caller returns a scalar.
     string sliceProgram(SliceExp slice,Expression wanted,Locals env,Expression answer,Then next=null) {
         slices=unions=true;
-        return read(slice.e,env,answer,(xs)=>read(slice.l,env,answer,(start)=>read(slice.r,env,answer,(end) {
+        auto d=read(slice.e,env,wanted,(xs)=>read(slice.l,env,wanted,(start)=>read(slice.r,env,wanted,(end) {
             auto first=widenValue(start,slice.l.type,ℤt());
             auto last=widenValue(end,slice.r.type,ℤt());
             auto type=shape(slice.e.type);
@@ -3279,12 +3308,15 @@ private final class SourceWriter {
                 run="checkedVectorSlice " ~ paren(xs) ~ " (fun entry => " ~ castItem ~ ")";
             } else run="checkedSlice " ~ paren(castValue(xs,type,wanted));
             run~=" " ~ paren(first) ~ " " ~ paren(last);
-            if(!next) return run;
-            auto name=fresh();
-            return sequence(run,name,next("some " ~ name),answer);
+            return run;
         })));
+        if(!next) return d;
+        auto name=fresh();
+        return sequence(d,name,next("some " ~ name),answer);
     }
 
+    // Application evaluates arguments once, left to right. If the formal
+    // product widens the fields, convert each at the point of packing.
     string argument(Expression e,Expression wanted,Locals env,Expression answer,Then next) {
         wanted=shape(wanted);
         if(auto l=cast(LetExp)e) if(auto src=l.isForward(true))

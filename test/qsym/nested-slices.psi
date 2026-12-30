@@ -1,0 +1,8 @@
+// Both slice operands first evaluate a checked row lookup.
+def first[n:ℕ](a:ℝ^n,b:ℝ^n) ⇒ a[0]+b[0];
+def main(){
+    m:=((1:ℝ,2:ℝ),(4:ℝ,8:ℝ));
+    n:=if flip(1/2) then (1:ℕ) else (2:ℕ);
+    i:=flip(1/2):ℕ;
+    return first(m[i][0..n],m[1][0..n]); // expected: 1/2·δ(5)[r]+1/2·δ(8)[r]
+}
