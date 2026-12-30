@@ -1,0 +1,15 @@
+// Each visit may stop before the shared count reaches twelve. All final
+// branches return the same list of visit marginals, with 79 paths.
+def main(){
+    used := 0;
+    results := [];
+    for i in 0..2{
+        searching := true;
+        while searching && used<12{
+            searching = flip(2/3);
+            used += 1;
+        }
+        results ~= [Expectation(searching)];
+    }
+    return results; // expected: δ(4096/531441,28672/531441)[results]
+}
