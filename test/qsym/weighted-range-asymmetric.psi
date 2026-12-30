@@ -1,0 +1,9 @@
+// The reflected likelihood is different. Retain both finite sums.
+def main(){
+    x := exponential(1);
+    y := uniformInt(0,92)/11;
+    cobserve(x,y);
+    return x; // expected: ∑(k:ℕ). [k<93]·exp(-k·(1/11))·(∑(j:ℕ). [j<93]·exp(-j·(1/11)))⁻¹·δ(k·(1/11))[x]
+}
+
+// qsym expectation: (∑(k:ℕ). [k<93]·exp(-k·(1/11))·(k·(1/11)))·(∑(j:ℕ). [j<93]·exp(-j·(1/11)))⁻¹

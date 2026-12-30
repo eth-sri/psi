@@ -1,8 +1,10 @@
-// skipped: very illustrative, but output quite large
+// Pair opposite grid points to evaluate the mean without expanding 201 atoms.
 
 def main(){
     x := gauss(0,1);
     y := uniformInt(-100,100)/20;
     cobserve(x,y);
-    return x; // expected: 
+    return x; // expected: ∑(k:ℕ). [k<201]·exp(-1/800·(k-100)^2)·(∑(j:ℕ). [j<201]·exp(-1/800·(j-100)^2))⁻¹·δ((k-100)·(1/20))[x]
 }
+
+// qsym expectation: 0

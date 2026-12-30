@@ -243,6 +243,24 @@ private struct ScalarReader {
 		return expression(0, factor) && !input.length;
 	}
 
+	// A normalized finite measure can contain a second, closed scalar
+	// sum in its weights. Check its scope independently of the row
+	// index, then check the numerator and the location in that index.
+	bool normalizedAtoms(bool pmf) {
+		auto point = pmf ? `\[(` ~ name ~ `)=([^∑δ\[\]]+)\]` :
+			`δ\(([^∑δ\[\]]+)\)\[(` ~ name ~ `)\]`;
+		auto row = input.matchFirst(regex(`^∑\((` ~ name ~ `):ℕ\)\. \[(` ~ name ~ `)<([1-9][0-9]*)\]·([^∑δ]+)·(\(∑\((` ~ name ~ `):ℕ\)\. [^∑δ]+\)⁻¹)·` ~ point ~ "$"));
+		if (row.empty || row[1] != row[2] || row[1] == row[6]) return false;
+		auto axis = row[pmf ? 7 : 8];
+		if (axis == row[1] || axis == row[6]) return false;
+		if (!ScalarReader(row[5]).closedScalar(true)) return false;
+		auto weight = ScalarReader(row[4]), value = ScalarReader(row[pmf ? 8 : 7]);
+		weight.binders[row[1]] = Binder(row[3]);
+		value.binders[row[1]] = Binder(row[3]);
+		return weight.closedScalar(true) && weight.binders[row[1]].used &&
+			value.closedScalar() && value.binders[row[1]].used;
+	}
+
 	// The support can be a nonlinear scalar map. Recognize an explicit
 	// factorial denominator in the outer index, and validate the complete
 	// weight (including every inner bound) separately from the point.
@@ -647,6 +665,9 @@ bool residual(string output, string view) {
 		view == "qsym success" || view == "qsym pmf") && atomSeries(output, view == "qsym pmf"))
 		// Still scan the guard, bound, weight, atom and axis.
 		output = output[0 .. sum] ~ output[sum + "∑".length .. $].replace("∏","");
+	else if (sum >= 0 && (view == "expected" || view == "qsym pmf") &&
+		ScalarReader(output).normalizedAtoms(view == "qsym pmf"))
+		output = output.replace("∑","");
 	else if (sum >= 0 && view == "qsym expectation" && ScalarReader(output).closedScalar())
 		output = output.replace("∑","");
 	else if (sum >= 0 && view == "expected" &&

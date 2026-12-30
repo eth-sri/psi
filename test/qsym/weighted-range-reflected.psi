@@ -1,0 +1,9 @@
+// Opposite indices have equal weights. The cubic images sum to two.
+def main(){
+    x := gauss(0,1);
+    y := uniformInt(-25,25)/10;
+    cobserve(x,y);
+    return x^3+1; // expected: ∑(k:ℕ). [k<51]·exp(-1/200·(k-25)^2)·(∑(j:ℕ). [j<51]·exp(-1/200·(j-25)^2))⁻¹·δ(1/1000·(k-25)^3+1)[r]
+}
+
+// qsym expectation: 1
