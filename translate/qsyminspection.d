@@ -79,13 +79,13 @@ struct Inspection {
     }
 }
 
-private bool toss(Expression e,out Rational p) {
+bool toss(Expression e,out Rational p) {
     auto c=cast(CallExp)e;
     auto op=isPreludeCall(c);
     return (op=="flip" || op=="bernoulli") && number(c.arg,p) && p>Rational(0) && p<Rational(1);
 }
 
-private CallExp primitive(Expression e,string name){
+CallExp primitive(Expression e,string name){
     auto c=cast(CallExp)e;
     auto use=c?cast(CallExp)c.e:null;
     return use && use.isSquare && isPreludeCall(use)==name ? c : null;

@@ -5,5 +5,7 @@ def inspect(xs:ℝ[]):ℝ {
         return inspect(xs[1..xs.length]);
     }));
     if p==0 { assert(false); }
-    return 0;
+    return 0; // expected: [2·divN((get(xs,0)),2)=(get(xs,0))]·δ(0)[r]
 }
+
+// qsym raw-error: [2·divN((get(xs,0)),2)≠(get(xs,0))]

@@ -1,0 +1,12 @@
+// The query stays nonzero on every positive rank.
+def walk(n:ℕ):ℝ {
+    if n==0 { return 5; }
+    p := errorPr(infer(() {
+        if flip(1/3) { assert(false); }
+        return walk(n sub 1);
+    }));
+    if p!=0 { return 5; }
+    return 1; // expected: δ(5)[r]
+}
+
+// qsym expectation: 5

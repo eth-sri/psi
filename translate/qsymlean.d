@@ -129,7 +129,8 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
             import qsym.cumulative : simplifyCDF;
             auto compact=kind==Query.cdf ? simplifyCDF(arena,syntax,query,slot).display : null;
             shown=title(compact.length ? compact :
-                kind==Query.measure ? syntax.format(arena,query) : formatProjection(arena,syntax,query));
+                kind==Query.measure ? (checked ? syntax.formatCheckedQuery(arena,query) : syntax.format(arena,query)) :
+                formatProjection(arena,syntax,query));
         } else if(presentation || success || raw) shown=syntax.format(arena,result);
         else if(!checked && fd.retNames.length==1) {
             shown="unnormalized outcomes[" ~ axis ~ given ~ "] = " ~ syntax.formatAt(arena,result,axis);
@@ -334,6 +335,15 @@ string structuralView(FunctionDef fd, bool checked, bool success, bool presentat
         // keeping distribution operations and the qsym proof DAG shared.
         source.translationProof="by\n  simp only [source, sampleChecked, check, draw, evaluatedChecked, " ~
             "sample, assign, ok, branch, fault, ret, Option.some_bind]\n  rfl";
+    }
+    if(checked && fd.params.length) {
+        import qsymrankrows : rankRows;
+        auto rows = rankRows(fd);
+        if(rows.valid) {
+            auto proof = rows.proof(fd.params[0].vtype,presentation);
+            source.translationProof = presentation ?
+                "congrArg some (funext fun arg => " ~ proof ~ ")" : proof;
+        }
     }
     if(input.recursive && checked && !fd.params.length) {
         import qsyminspection : inspection, inspectedHelper;

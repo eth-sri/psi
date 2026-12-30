@@ -5,5 +5,7 @@ def probe(n: ℕ): ℝ {
         return probe(n sub 1);
     }));
     if p == 0 { assert(false); }
-    return 0;
+    return 0; // expected: [2·divN(n,2)=n]·δ(0)[r]
 }
+
+// qsym raw-error: [2·divN(n,2)≠n]

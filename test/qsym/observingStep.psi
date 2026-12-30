@@ -7,5 +7,5 @@ def step(f: 𝟙 → ℝ): ℝ {
         return f();
     }));
     if p == 0 { assert(false); }
-    return 0;
+    return 0; // expected: Λ(x:ℝ). if (f(()).totalMass)≠-1 then if (f(()).errorMass)≠0 then δ(0)[x] else 0 else 0
 }

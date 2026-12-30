@@ -583,6 +583,11 @@ final class Translator {
         // entire reified program, including all its nested closures.
         if (enter && !recursive[self]) return body;
         auto kernel = "λ(" ~ arg ~ ":" ~ dom ~ ")." ~ body;
+        if (entry && tagged && !sourceStage) {
+            import qsymrankrows : rankRows;
+            auto rows = rankRows(fd);
+            if (rows.valid) return "(λ(" ~ arg ~ ":" ~ dom ~ ")." ~ rows.term(inner[fd.params[0]]) ~ ")";
+        }
         if (recursive[self]) {
             if ((enter || fd is inspected) && !sourceStage && tagged) {
                 import qsyminspection : inspection;

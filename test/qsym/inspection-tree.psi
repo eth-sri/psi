@@ -1,0 +1,17 @@
+// The answer depends on the parity of the remaining length. Neither
+// callback value can be substituted for the return of the outer function.
+def walk(xs:ℕ[]):ℝ {
+    if xs.length == 0 { return 3; }
+    p := errorPr(infer(() {
+        if flip(2/3) {
+            if flip(1/5) { return walk(xs[1..xs.length]); }
+            return 17;
+        }
+        return 8;
+    }));
+    if p==0 { assert(false); }
+    return 3; // expected: [2·divN((get(xs,0)),2)=(get(xs,0))]·δ(3)[r]
+}
+
+// qsym raw-error: [2·divN((get(xs,0)),2)≠(get(xs,0))]
+// qsym expectation: [2·divN((get(xs,0)),2)=(get(xs,0))]·3

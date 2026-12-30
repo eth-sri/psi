@@ -1,0 +1,6 @@
+// Inference must still fail when the callback has zero total mass.
+def checked(f:𝟙 → ℝ):ℝ {
+    p := errorPr(infer(() { return f(); }));
+    if p!=0 { assert(false); }
+    return 4; // expected: Λ(x:ℝ). if (f(()).totalMass)≠0 then if (f(()).errorMass)≠0 then 0 else δ(4)[x] else 0
+}

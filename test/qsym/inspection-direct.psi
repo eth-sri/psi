@@ -1,0 +1,9 @@
+def visit(n:ℕ):ℝ {
+    if n==0 { return 1; }
+    p := errorPr(infer(() { return visit(n sub 1); }));
+    if p==0 { assert(false); }
+    return 1; // expected: [2·divN(n,2)=n]·δ(1)[r]
+}
+
+// qsym raw-error: [2·divN(n,2)≠n]
+// qsym expectation: [2·divN(n,2)=n]

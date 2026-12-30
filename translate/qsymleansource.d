@@ -131,6 +131,17 @@ private enum RepeatLayout { absent, single, pair, natural, other }
 // Resolved once all loop layouts and helper scopes are known.
 private enum counterSlot = "@repeatCounter@";
 
+string checkedParameterType(Expression t) {
+    auto p = new SourceWriter;
+    p.checked = true;
+    return p.parameterType(t);
+}
+string checkedCarrier(Expression t) {
+    auto p = new SourceWriter;
+    p.checked = true;
+    return p.carrier(t);
+}
+
 private final class SourceWriter {
     bool explicitKernel;
     RepeatLayout repeatLayout;
@@ -260,6 +271,12 @@ private final class SourceWriter {
         t=shape(t);
         if(auto field=scalarField(t)) return "(.scalar ." ~ field ~ ")";
         if(t is unit) return ".unit";
+        if(auto arrow=cast(FunTy)t) {
+            if(arrow.cod.hasAnyFreeVar(arrow.names)) throw unsupported(t);
+            auto result="(.distribution " ~ parameterType(arrow.cod) ~ ")";
+            if(checked) result="(.distribution " ~ result ~ ")";
+            return "(.arrow " ~ parameterType(arrow.dom) ~ " " ~ result ~ ")";
+        }
         if(auto array=cast(ArrayTy)t)
             return "(.pair (.scalar .natural) (.vector (.arrow (.scalar .natural) " ~
                 parameterType(array.next) ~ ") 1))";

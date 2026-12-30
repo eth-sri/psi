@@ -119,6 +119,27 @@ a sure success at zero. Those are its only two possible result distributions.
 Applying the step to either of them produces the other. The regression suite
 checks both substitutions as well as the rejection of the recursive program.
 
+When a checked callback is an input parameter, its law is unknown.
+The projected PSI result uses two coordinates of that input law.
+`f(()).totalMass` counts all terminating markers including failures.
+`f(()).errorMass` counts only the markers of mass zero. Both quantities
+are unnormalized, so a rejected execution contributes to neither.
+The Lean statement retains the corresponding mass and weighted mass
+operations. These coordinates apply only to an external kernel. A local
+draw or a computed score still has to be evaluated.
+
+The symbolic entry points in `rankedInspection.psi` and
+`rankedArrayInspection.psi` use a similar test at a smaller rank. For
+a finite tree of positive Bernoulli choices with a marker on every
+path, a nonzero error probability means some path produces a fault.
+The decision depends only on this Boolean reading. A zero test or its
+negation can therefore induce at most a two-cycle after the initial
+row. The initial payload is kept separately if it differs. The proof
+checks the transitions from the initial row and both recurrent rows,
+then uses the actual subtraction or slice bounds to prove strict descent.
+The open callback case uses the two partial readings directly, without
+assuming a unit total or a fixed point.
+
 For a candidate with error mass `e` and total mass `m`, the observed error
 probability is `e/(1+m)`. The new error mass is one if `e=0`, and zero
 otherwise. The theorem `no_fixed_point` in
