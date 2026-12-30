@@ -1,11 +1,13 @@
-// skipped
 // https://en.wikipedia.org/wiki/Moment-generating_function
 
 def mgf(d: Distribution[ℝ])(t: ℝ){
 	return expectation(infer((){ x := sample(d); return exp(t*x); }));
 }
 
-def main(n,p,t){
+// The symbolic examples below use def main(n,p,t).
+def main(t){
+	return mgf(Geometric(1/2))(t); // expected: guard(exp(t)<2,δ((-1/2·exp(t)+1)⁻¹·(1/2))[r])
+
 	// return mgf(Bernoulli(p))(t); // OK.
 	// return mgf(Geometric(p))(t); // TODO: evaluate the sums
 	// return mgf(Binomial(n,p))(t); // TODO: evaluate the sums
