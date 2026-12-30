@@ -352,6 +352,9 @@ private final class SourceWriter {
                 n=args.e[0];
             }
             auto width=n.asIntegerConstant(true);
+            // A captured constructor dimension participates in the same
+            // finite-range decision as its literal initializer.
+            if(!width) if(auto dim=knownWidth(n)) width=dim.asIntegerConstant();
             if(width && width.get()>=0 && width.get()<=loopUnrollThreshold) return width.get().to!size_t;
         }
         return size_t.max;
@@ -3276,7 +3279,6 @@ private final class SourceWriter {
         auto bounds=interval(r,&bound);
         auto index=rangeIndex(typeForDecl(f.loopVar));
         auto halfOpen=!r.step && !r.leftExclusive && r.rightExclusive;
-        bool rowKernel=preferRowLoops && !loopBudget.nested && keepRowLoop(f,resultType);
         // A captured bound may be a short range even if its expression
         // (e.g. a difference of dimensions) must be read at runtime.
         auto trips=shortRangeCount(r,(Expression e,out size_t n) {
@@ -3293,7 +3295,8 @@ private final class SourceWriter {
             n=k.get().to!size_t;
             return true;
         });
-        if(halfOpen && preferRowLoops && !loopBudget.nested && keepBranchingLoop(f.bdy,trips)) rowKernel=true;
+        bool rowKernel=preferRowLoops && !loopBudget.nested &&
+            (keepRowLoop(f,resultType,trips) || halfOpen && keepBranchingLoop(f.bdy,trips));
         bool finite=loopBudget.admits(trips) && !rowKernel;
         bool computed=runtime && halfOpen && finite;
         if(halfOpen && !finite) runtime=true;

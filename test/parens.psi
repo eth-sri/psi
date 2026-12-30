@@ -1,6 +1,3 @@
-// skipped
-// TODO: make fast
-
 def main(){
     N := 6;
     x := array(N,0);
@@ -18,9 +15,9 @@ def main(){
         }
     }
     if cur != 0 { ok = 0; }
-    return ok; // expected: 5/64·δ(0)[-ok+1]+59/64·δ(0)[ok]
+    return ok; // expected: 59/64·δ(0)[ok]+5/64·δ(1)[ok]
     /+observe(ok);
-    return x[1]; // expected: 2·δ(0)[-r₁+1]·⅟5+3·δ(0)[-r₁]·⅟5+/
+    return x[1]; // conditional marginal: 2·δ(0)[-r₁+1]·⅟5+3·δ(0)[-r₁]·⅟5+/
 }
 
 /+

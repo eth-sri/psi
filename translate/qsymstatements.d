@@ -768,7 +768,7 @@ mixin template QStatements(){
 		bool returnsVector=cast(ForExp)sourceLoop && carriesArray && cast(VectorTy)resultType;
 		import qsymshape : keepRowLoop, keepBranchingLoop;
 		bool rowKernel=carriesVector && !loopBudget.nested && !sourceStage && !countVisits &&
-			!boundedRecordTraversal(body) && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType);
+			!boundedRecordTraversal(body) && preferRowLoops && keepRowLoop(cast(ForExp)sourceLoop,resultType,shortLoopCount(sourceLoop,outer));
 		if(rowKernel) keptRowLoop=true;
 		// A bounded range inside a shared finite step is another fold.
 		// Nested repeats retain their recursive counter in the source model.
@@ -779,7 +779,7 @@ mixin template QStatements(){
 			if(auto f=cast(ForExp)sourceLoop) if(auto range=f.aggr.isRange)
 				choice=!range.step && !range.leftExclusive && range.rightExclusive;
 			if(trips>=0 && !loopBudget.nested && preferRowLoops &&
-				(keepRowLoop(cast(ForExp)sourceLoop,resultType) || choice && keepBranchingLoop(body,trips)))
+				(keepRowLoop(cast(ForExp)sourceLoop,resultType,trips) || choice && keepBranchingLoop(body,trips)))
 				keptRowLoop=true;
 			else if(loopBudget.admits(trips)){
 				foldedTrips=trips;

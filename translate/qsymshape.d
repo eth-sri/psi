@@ -132,7 +132,7 @@ private bool hasRow(Expression t) {
 // A fold can expand every outcome before qsym sees the row update.
 // Preserve the range kernel on a first pass. All writes, bounds checks
 // and draws remain in the body, including any reads of earlier entries.
-bool keepRowLoop(ForExp loop, Expression resultType, Identifier seed=null) {
+bool keepRowLoop(ForExp loop, Expression resultType, int trips=-1, Identifier seed=null) {
     import ast.expression : AssignExp, IndexExp;
     import qsymobserve : unscopedStatement;
     if(!loop) return false;
@@ -143,7 +143,11 @@ bool keepRowLoop(ForExp loop, Expression resultType, Identifier seed=null) {
     // A short fold can compute scalar observations directly. For symbolic
     // and longer ranges, preserve the kernel even when the exit consumes
     // the entire row and returns only a scalar.
-    if(hi && hi.get()<=loopUnrollThreshold && !hasRow(resultType)) return false;
+    // Both embeddings already resolve local widths and computed endpoints
+    // when checking the fold budget. Use that same information here so
+    // that giving a short bound a name leaves the choice unchanged.
+    bool shortRange=trips>=0 ? trips<=loopUnrollThreshold : hi && hi.get()<=loopUnrollThreshold;
+    if(shortRange && !hasRow(resultType)) return false;
     foreach(e;loop.bdy.s) if(auto a=cast(AssignExp)unscopedStatement(e))
         if(auto write=cast(IndexExp)a.e1) if(auto i=cast(Identifier)write.a)
             if(i.meaning is loop.loopVar) {
@@ -208,7 +212,7 @@ private Expression vectorSeed(Identifier result, Expression[] body, bool compact
         if(!repeatConstructor(def.e2)) continue;
         if(compact) return def.e2;
         foreach(step;body[i+1..$])
-            if(keepRowLoop(cast(ForExp)unscopedStatement(step),result.type,id)) return def.e2;
+            if(keepRowLoop(cast(ForExp)unscopedStatement(step),result.type,-1,id)) return def.e2;
     }
     return null;
 }
