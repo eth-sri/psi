@@ -1,6 +1,6 @@
-// skipped
-// TODO!
-
+// The row count differs from the column count. Read opposite rows and
+// include the last column to detect flattening or transposition.
 def main(){
 	x := readCSV("data/2d.csv"):ℝ[][];
+	return (x.length,x[1].length,x[0][1],x[1][2]); // expected: δ(2)[length₁]·δ(3)[length₂]·δ(-3/10)[x₀₁]·δ(5/4)[x₁₂]
 }
