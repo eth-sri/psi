@@ -296,6 +296,8 @@ return x; // expected: different legacy spelling
     mixture = bit + "(" + geom + "δ(i+b,b)[r])"
     trials = geom + "(∑(k:ℕ). [k≤i]·choose(i,k)·(1/3)^k·(2/3)^(i-k)·δ(k)[x])"
     fair = trials.replace("(1/3)^k·(2/3)^(i-k)", "(1/2)^i")
+    misses = trials.replace("δ(k)[x]", "(∑(j:ℕ). [j≤(i-k)]·choose((i-k),j)·(1/2)^(i-k)·δ(j)[x])")
+    residuals = misses.replace("δ(j)[x]", "(∑(l:ℕ). [l≤((i-k)-j)]·choose(((i-k)-j),l)·(1/2)^((i-k)-j)·δ(l)[x])")
     shifted = f"// expected: {geom}δ(i+n,)[r]\n"
     case("scanShift.psi", shifted + "def main(\n  t:ℕ, n : ℕ\n) { return [n]; }")
     case("scanCapture.psi", shifted + "def main(n:ℕ, i:ℕ) { return [n]; }")
@@ -316,6 +318,8 @@ return x; // expected: different legacy spelling
         ("expected", geom + "(" + fair_bit + "δ(c·i,i)[y,z])"),
         ("expected", fair_bit + "(" + mixture.replace("δ(i+b,b)", "δ(i+c,b,c)") + ")"),
         ("expected", trials),
+        ("expected", misses),
+        ("expected", residuals),
         ("expected", fair),
         ("expected", trials.replace("δ(k)[x]", "δ(i,k)[x,y]")),
         ("expected", fair_bit + "(" + fair.replace("δ(k)", "δ(k+c)") + ")"),
@@ -439,6 +443,10 @@ return x; // expected: different legacy spelling
         ("expected", mixture.replace("δ(i+b,b)", "δ(i,i)")),
         ("expected", mixture.replace("b", "i")),
         ("expected", geom + "(" + fair_bit.replace("1/2", "1/0") + "δ(c·i)[r])"),
+        ("expected", misses.replace("(i-k)", "(k-i)")),
+        ("expected", misses.replace("j≤(i-k)", "j≤i")),
+        ("expected", residuals.replace("((i-k)-j)", "(i-j)")),
+        ("expected", residuals.replace("((i-k)-j)", "((i-k)-l)")),
         ("expected", trials.replace("k≤i", "k≤k")),
         ("expected", trials.replace("i-k", "i-i")),
         ("expected", trials.replace("choose(i,k)", "choose(k,i)")),

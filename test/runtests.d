@@ -303,20 +303,26 @@ private struct ScalarReader {
 	// The bound must be available before the new count is introduced.
 	// A previous count used as the number of trials need not itself occur
 	// in the final atom.
-	bool trialFactor(string index) {
+	bool trialFactor(string index, ref string[string] complements) {
 		import std.bigint : BigInt;
 		if (!take("[" ~ index ~ "≤")) return false;
-		auto n = input.matchFirst(token);
-		if (n.empty) return false;
-		auto bound = n.hit;
-		input = n.post;
+		auto end = input.indexOf(']');
+		if (end <= 0) return false;
+		auto bound = input[0 .. end];
+		input = input[end .. $];
 		if (!take("]·")) return false;
+		// A split exposes exactly two available child sizes, its hit
+		// count and its complement. Accept only differences established
+		// by an earlier split, including nested complements.
+		if (auto parent = bound in complements)
+			binders[*parent].used = true;
+		else if (auto b = bound in binders) b.used = true;
+		else if (!parameters.canFind(bound) && bound.matchFirst(regex(`^[1-9][0-9]*$`)).empty)
+			return false;
+		complements["(" ~ bound ~ "-" ~ index ~ ")"] = index;
 		if (bound == "1") {
 			if (take("1/2")) return true;
 		} else {
-			if (auto b = bound in binders) b.used = true;
-			else if (!parameters.canFind(bound) && bound.matchFirst(regex(`^[1-9][0-9]*$`)).empty)
-				return false;
 			if (!take("choose(" ~ bound ~ "," ~ index ~ ")·")) return false;
 			if (take("(1/2)^" ~ bound)) return true;
 		}
@@ -338,6 +344,7 @@ private struct ScalarReader {
 	// weight, then parse all fields with exactly those indices in scope.
 	// Reusing one index in several fields preserves their dependence.
 	bool discreteAtoms(string[] inputs, bool success) {
+		string[string] complements;
 		parameters = inputs;
 		closedSums = true;
 		auto header = regex(`^∑\((` ~ name ~ `):ℕ\)\. `);
@@ -346,7 +353,7 @@ private struct ScalarReader {
 			if (h.empty || h[1] in binders || parameters.canFind(h[1])) return false;
 			input = h.post;
 			if (input.startsWith("[")) {
-				if (!trialFactor(h[1])) return false;
+				if (!trialFactor(h[1], complements)) return false;
 			} else {
 				auto w = geometricFactor(input, h[1]);
 				if (w.empty || !properRatio(w[1], w[2])) return false;
