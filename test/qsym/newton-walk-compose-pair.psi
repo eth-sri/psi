@@ -1,0 +1,8 @@
+// Compose binomial paths of orders 3 and 3 and keep the original clock.
+def main(){
+    [x,y,z,u,v,w] := [0,0,0,0,0,0];
+    while flip(1/2) { z += y; y += x; x += 1; }
+    repeat z { w += v; v += u; u += 1; }
+    return (x,w,x*w); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i,choose(choose(i,3),3),i·choose(choose(i,3),3))[x,w,r]
+}
+// qsym expectation: (1,2649,41151)

@@ -1,0 +1,7 @@
+// Offset the index but keep the number of visits symbolic.
+def main(n:ℕ){
+    y := 0;
+    for i in 3..n+3 { y += i^3; }
+    return y; // expected: δ(n·27+choose(n,2)·37+choose(n,3)·24+choose(n,4)·6)[y]
+}
+// qsym expectation: n·27+choose(n,2)·37+choose(n,3)·24+choose(n,4)·6

@@ -1,0 +1,8 @@
+// The multiplier precedes the random time.
+def main(){
+    i:=geometric(1/2);
+    [x,y,z]:=[0,0,0];
+    repeat 2*i { z+=y; y+=x; x+=1; }
+    return (z,z*i); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(choose(2·i,3),choose(2·i,3)·i)[z,r]
+}
+// qsym expectation: (12,76)

@@ -1,0 +1,7 @@
+// The input and result remain vectors.
+def main(){
+    v := vector(2,0); v[1] = 0;
+    while flip(1/2) { v[1] += v[0]*v[0]; v[0] += 1; }
+    return v; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i,choose(i,2)+choose(i,3)·2)[v₁,v₂]
+}
+// qsym expectation: (1,3)

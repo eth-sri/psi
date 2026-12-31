@@ -1,0 +1,8 @@
+// Read a triangular count back through an affine loop.
+def main(n:ℕ){
+    [x,y,z] := [0,0,0];
+    repeat n { y += x; x += 1; }
+    repeat y { z += 1; }
+    return z; // expected: δ(choose(n,2))[z]
+}
+// qsym expectation: choose(n,2)

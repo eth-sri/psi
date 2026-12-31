@@ -1,0 +1,7 @@
+// The assignment order is independent of the dependency order.
+def main(){
+    z := 0; y := 0; x := 0;
+    while flip(1/2) { z += y+2; x += 2; y += x*3; }
+    return [z,x*z,y*z,z*z]; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i·2+choose(i,2)·6+choose(i,3)·6,i·2·(i·2+choose(i,2)·6+choose(i,3)·6),(i·6+choose(i,2)·6)·(i·2+choose(i,2)·6+choose(i,3)·6),(i·2+choose(i,2)·6+choose(i,3)·6)·(i·2+choose(i,2)·6+choose(i,3)·6))[r₁,r₂,r₃,r₄]
+}
+// qsym expectation: (14,156,1896,4836)

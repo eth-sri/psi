@@ -1,0 +1,7 @@
+// Symbolic initial values remain coefficients.
+def main(p:ℕ) {
+ x:=p; y:=0;
+ while flip(2/5) { y+=x*x; x+=1; }
+ return (y*y, p*y); // expected: ∑(i:ℕ). 3/5·(2/5)^i·δ((i·p·p+choose(i,2)·(p+p+1)+choose(i,3)·2)·(i·p·p+choose(i,2)·(p+p+1)+choose(i,3)·2),p·(i·p·p+choose(i,2)·(p+p+1)+choose(i,3)·2))[r₁,r₂]
+}
+// qsym expectation: ((14/9·p·p+16/9·(p+p+1)+272/81)·p·p+(16/9·p·p+92/27·(p+p+1)+2224/243)·(p+p+1)+(136/81·p·p+1112/243·(p+p+1)+12208/729)·2,p·(2/3·p·p+4/9·(p+p+1)+16/27))

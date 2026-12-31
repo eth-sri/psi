@@ -1,0 +1,7 @@
+// A temporary keeps a snapshot across later assignments.
+def main(){
+    [x,y,z] := [0,0,0];
+    while flip(1/2) { s := x+1; x += 2; z += s*y; y += s; }
+    return [x,y,z,x*z]; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i·2,i+choose(i,2)·2,choose(i,2)·3+choose(i,3)·14+choose(i,4)·12,i·2·(choose(i,2)·3+choose(i,3)·14+choose(i,4)·12))[r₁,r₂,r₃,r₄]
+}
+// qsym expectation: (2,3,29,442)

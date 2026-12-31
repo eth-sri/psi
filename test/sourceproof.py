@@ -157,12 +157,27 @@ def check_gate(tmp):
            r"\(time0\.toNat\) \* time1", "time1", "answer_eq")
 
 
+def check_newton(tmp):
+    # Reading the incremented register would shift every higher difference.
+    result, code = export(tmp / "Trajectory.lean", "test/qsym/newton-walk-old.psi", "--raw")
+    assert "choose(i,3)" in result and "WalkNewton.Poly" in code
+    tamper(tmp / "Shifted.lean", code, "source",
+           r"st0\.1 \+ st0\.2\.1", "st0.1 + (st0.2.1 + 1)", "translation")
+    tamper(tmp / "LowerDegree.lean", code, "answer",
+           r"Nat.choose time0 3", "Nat.choose time0 2", "answer_eq")
+
+    _, code = export(tmp / "Counted.lean", "test/qsym/newton-walk-count.psi", "--raw")
+    tamper(tmp / "Longer.lean", code, "source",
+           r"repeatLoop arg0", "repeatLoop (arg0 + 1)", "translation")
+
+
 def check(tmp):
     check_walk(tmp)
     check_batch(tmp)
     check_fused(tmp)
     check_visit(tmp)
     check_gate(tmp)
+    check_newton(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

@@ -1,0 +1,7 @@
+// After a tuple assignment the two inputs still denote the old values.
+def main(){
+    [x,y] := [0,0];
+    while flip(1/2) { [x,y]=[x+1,y+x*x]; }
+    return [x,y]; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i,choose(i,2)+choose(i,3)·2)[r₁,r₂]
+}
+// qsym expectation: (1,3)

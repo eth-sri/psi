@@ -1,0 +1,7 @@
+// The one-based range includes n.
+def main(n:ℕ){
+    [x,y] := [0,0];
+    for i in 1..(n+1) { x += i*i; y += x; }
+    return (x,y); // expected: δ(n+choose(n,2)·3+choose(n,3)·2,n+choose(n,2)·4+choose(n,3)·5+choose(n,4)·2)[x,y]
+}
+// qsym expectation: (n+choose(n,2)·3+choose(n,3)·2,n+choose(n,2)·4+choose(n,3)·5+choose(n,4)·2)

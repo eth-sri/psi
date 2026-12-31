@@ -1,0 +1,7 @@
+// The product reads one linear and one quadratic register.
+def main(){
+    [x,y,z] := [0,0,0];
+    while flip(1/2) { y += x; z += x*y; x += 1; }
+    return [x,y,z,x*z]; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i,choose(i,2),choose(i,2)+choose(i,3)·4+choose(i,4)·3,i·(choose(i,2)+choose(i,3)·4+choose(i,4)·3))[r₁,r₂,r₃,r₄]
+}
+// qsym expectation: (1,1,8,60)

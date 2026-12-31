@@ -1,0 +1,8 @@
+// The random bound also occurs in the observation.
+def main(){
+    k := geometric(1/2);
+    [x,y] := [0,0];
+    for i in 0..k { y += i*i; x += i; }
+    return [k,x,y,k*x]; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i,choose(i,2),choose(i,2)+choose(i,3)·2,i·choose(i,2))[r₁,r₂,r₃,r₄]
+}
+// qsym expectation: (1,1,3,5)

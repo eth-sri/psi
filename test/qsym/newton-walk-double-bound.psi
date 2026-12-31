@@ -1,0 +1,9 @@
+// The second count and the second slope share a random initial state.
+def main(){
+    i:=geometric(1/2);
+    [x,y,z]:=[0,0,0];
+    repeat i+10 { y+=x; x+=1; }
+    repeat x+10 { z+=x; x+=1; }
+    return (y,z); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(choose(i+10,2),(i+10+10)·(i+10)+choose(i+10+10,2))[y,z]
+}
+// qsym expectation: (56,444)

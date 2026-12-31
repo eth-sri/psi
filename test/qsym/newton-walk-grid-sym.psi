@@ -1,0 +1,8 @@
+// Keep a symbolic number of copies of a random path.
+def main(n:ℕ){
+    i:=geometric(1/2);
+    [x,y,z]:=[0,0,0];
+    repeat n*i { z+=y; y+=x; x+=1; }
+    return (z,z*i); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(choose(n·i,3),choose(n·i,3)·i)[z,r]
+}
+// qsym expectation: (n+choose(n,2)·10+choose(n,3)·13,n·7+choose(n,2)·62+choose(n,3)·75)

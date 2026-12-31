@@ -1,0 +1,7 @@
+// A product of two quadratic paths contributes a fifth-order term.
+def main(){
+    [x,y,z] := [0,0,0];
+    while flip(1/2) { x += 1; y += x; z += y*y; }
+    return [z,x*z]; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i+choose(i,2)·8+choose(i,3)·19+choose(i,4)·18+choose(i,5)·6,i·(i+choose(i,2)·8+choose(i,3)·19+choose(i,4)·18+choose(i,5)·6))[r₁,r₂]
+}
+// qsym expectation: (52,404)

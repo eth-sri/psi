@@ -1,0 +1,8 @@
+// Two invariant coordinates may depend on one another.
+def main(n:ℕ){
+    [u,v] := [n,n];
+    [x,y] := [0,0];
+    while flip(1/2) { [u,v] = [v,u]; y += x*x; x += v; }
+    return [x,y,u,v]; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i·n,choose(i,2)·n·n+choose(i,3)·(n·n+n·n),n,n)[r₁,r₂,r₃,r₄]
+}
+// qsym expectation: (n,n·n+n·n+n·n,n,n)

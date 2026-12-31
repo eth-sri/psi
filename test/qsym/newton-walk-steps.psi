@@ -1,0 +1,7 @@
+// The length is evaluated once, before the counter starts changing.
+def main(n:ℕ){
+    x := n; y := 0;
+    repeat x { y += x*x; x += 1; }
+    return [x,y]; // expected: δ(n+n,n·n·n+choose(n,2)·(n+n+1)+choose(n,3)·2)[r₁,r₂]
+}
+// qsym expectation: (n+n,n·n·n+choose(n,2)·(n+n+1)+choose(n,3)·2)

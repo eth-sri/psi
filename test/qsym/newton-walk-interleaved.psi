@@ -1,0 +1,7 @@
+// Preserve each intermediate value of the counter and both additions.
+def main(){
+    [x,y] := [0,0];
+    while flip(1/2) { x += 1; y += x*x; x += 2; y += x; }
+    return (x,y,x*y,y*y); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i·3,i·4+choose(i,2)·18+choose(i,3)·18,i·3·(i·4+choose(i,2)·18+choose(i,3)·18),(i·4+choose(i,2)·18+choose(i,3)·18)·(i·4+choose(i,2)·18+choose(i,3)·18))[x,y,r₁,r₂]
+}
+// qsym expectation: (3,40,684,42600)

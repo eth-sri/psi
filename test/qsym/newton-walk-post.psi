@@ -1,0 +1,7 @@
+// Accumulate the square after changing the counter.
+def main(){
+    [x,y] := [0,0];
+    while flip(1/2) { x += 2; y += x^2; }
+    return [x,y,x*y,y*y]; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(i·2,i·4+choose(i,2)·12+choose(i,3)·8,i·2·(i·4+choose(i,2)·12+choose(i,3)·8),(i·4+choose(i,2)·12+choose(i,3)·8)·(i·4+choose(i,2)·12+choose(i,3)·8))[r₁,r₂,r₃,r₄]
+}
+// qsym expectation: (2,24,256,11680)

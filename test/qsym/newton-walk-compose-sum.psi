@@ -1,0 +1,8 @@
+// Apply a nonlinear trajectory to the sum of a previous path and a parameter.
+def main(n:ℕ){
+    [x,y,u,v] := [0,0,0,0];
+    while flip(1/2) { y += x; x += 1; }
+    repeat y+n { v += u; u += 1; }
+    return (v,x*v); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(choose(choose(i,2)+n,2),i·choose(choose(i,2)+n,2))[v,r]
+}
+// qsym expectation: (choose(n,2)+n+6,choose(n,2)+5·n+48)

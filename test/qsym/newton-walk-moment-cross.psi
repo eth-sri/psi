@@ -1,0 +1,8 @@
+// Multiply the sums at two independent clocks.
+def main() {
+ x:=0; y:=0;u:=0;v:=0;
+ while flip(1/2) { y+=x*x; x+=1; }
+ while flip(2/3) { v+=u*u; u+=1; }
+ return (v*(v+y),y*(x+v)*u); // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). 1/3·(2/3)^j·δ((choose(j,2)+choose(j,3)·2)·(choose(j,2)+choose(j,3)·2+choose(i,2)+choose(i,3)·2),(choose(i,2)+choose(i,3)·2)·(i+choose(j,2)+choose(j,3)·2)·j)[r₁,r₂])
+}
+// qsym expectation: (12112,662)

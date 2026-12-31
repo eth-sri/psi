@@ -1,0 +1,7 @@
+// The range index is an ordinary evolving coordinate.
+def main(n:ℕ){
+    [x,y] := [0,0];
+    for i in 0..n { x += i; y += x*x; }
+    return [x,y]; // expected: δ(choose(n,2),choose(n,2)+choose(n,3)·7+choose(n,4)·12+choose(n,5)·6)[r₁,r₂]
+}
+// qsym expectation: (choose(n,2),choose(n,2)+choose(n,3)·7+choose(n,4)·12+choose(n,5)·6)

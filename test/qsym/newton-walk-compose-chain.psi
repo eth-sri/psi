@@ -1,0 +1,9 @@
+// Three trajectories retain their dependence on the same time.
+def main(){
+    [x,y,u,v,r,s] := [0,0,0,0,0,0];
+    while flip(1/2) { y += x; x += 1; }
+    repeat y { v += u; u += 1; }
+    repeat v { s += r; r += 1; }
+    return (s,x*s); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(choose(choose(choose(i,2),2),2),i·choose(choose(choose(i,2),2),2))[s,r]
+}
+// qsym expectation: (2886,39288)

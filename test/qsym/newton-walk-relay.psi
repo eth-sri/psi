@@ -1,0 +1,7 @@
+// The fourth register needs the fourth binomial coefficient.
+def main(){
+    [x,y,z] := [0,0,0]; w := 0;
+    while flip(1/2) { w += z; z += y; y += x; x += 1; }
+    return [w,z,w*y]; // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(choose(i,4),choose(i,3),choose(i,4)·choose(i,2))[r₁,r₂,r₃]
+}
+// qsym expectation: (1,1,41)

@@ -1,0 +1,8 @@
+// Use a product of two different functions of the same earlier clock.
+def main(){
+    [x,y,u,v] := [0,0,0,0];
+    while flip(1/2) { y += x; x += 1; }
+    repeat x*y { v += u; u += 1; }
+    return (v,x*v); // expected: ∑(i:ℕ). (1/2)^(i+1)·δ(choose(i·choose(i,2),2),i·choose(i·choose(i,2),2))[v,r]
+}
+// qsym expectation: (457,4793)
