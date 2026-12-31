@@ -1,0 +1,17 @@
+// A shared gate leaves three connected inputs and a separate fourth one.
+def main(){
+    [x,y,z,w] := [0,0,0,0];
+    while flip(1/2) {
+        g := flip(1/3);
+        a := flip(1/3);
+        b := flip(1/2);
+        c := flip(1/4);
+        d := flip(2/3);
+        x += g*b*c;
+        y += g*a*b;
+        z += g*d;
+        w += g*a;
+    }
+    return [x,y,z,w,x*z]; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/3)^j·(2/3)^(i-j)·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/3)^k·(2/3)^(j-k)·(∑(i3:ℕ). [i3≤k]·choose(k,i3)·(1/2)^k·(∑(i4:ℕ). [i4≤i3]·choose(i3,i4)·(1/4)^i4·(3/4)^(i3-i4)·(∑(i5:ℕ). [i5≤(j-k)]·choose((j-k),i5)·(1/2)^(j-k)·(∑(i6:ℕ). [i6≤i5]·choose(i5,i6)·(1/4)^i6·(3/4)^(i5-i6)·(∑(i7:ℕ). [i7≤j]·choose(j,i7)·(2/3)^i7·(1/3)^(j-i7)·δ(i4+i6,i3,i7,k,(i4+i6)·i7)[r₁,r₂,r₃,r₄,r₅])))))))
+}
+// qsym expectation: (1/24,1/18,2/9,1/9,5/108)

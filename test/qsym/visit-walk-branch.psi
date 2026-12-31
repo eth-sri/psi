@@ -1,0 +1,11 @@
+// Two conditional streams meet at the same stopping time.
+def main(){
+    [x,y] := [0,0];
+    while flip(1/2) {
+        a := flip(2/3);
+        if a { x += flip(1/3); }
+        if !a { if !flip(3/4) { y += 1; } }
+    }
+    return [x,y,x*y]; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤i]·choose(i,j)·(2/3)^j·(1/3)^(i-j)·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/3)^k·(2/3)^(j-k)·(∑(i3:ℕ). [i3≤(i-j)]·choose((i-j),i3)·(3/4)^i3·(1/4)^((i-j)-i3)·δ(k,((i-j)-i3),k·((i-j)-i3))[r₁,r₂,r₃])))
+}
+// qsym expectation: (2/9,1/12,1/27)

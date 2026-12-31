@@ -121,10 +121,36 @@ def check_fused(tmp):
            r"if \(decide \(\(bitst0\.toNat\) ≠ 0\)\)", "if false", "translation")
 
 
+def check_visit(tmp):
+    # Replacing the second source bit by the first changes a*b to a.
+    # At the other endpoint, conditioning on all visits instead of hits
+    # changes the support, even if the probabilities are unchanged.
+    result, code = export(tmp / "Joint.lean", "test/qsym/visit-walk-joint.psi", "--raw")
+    assert "choose(i,j)" in result and "choose(j,k)" in result
+    assert "VisitTree.lift" in code
+    tamper(tmp / "DependentBit.lean", code, "source",
+           r"bitst0_1\.toNat", "bitst0.toNat", "translation")
+    tamper(tmp / "WrongParent.lean", code, "answer",
+           r"WalkTrials.printed hitsst0_part0", "WalkTrials.printed time0", "answer_eq")
+    tamper(tmp / "WrongPoint.lean", code, "answer",
+           r"cons hitsst0_part1", "cons hitsst0_part0", "answer_eq")
+
+    # The two subtrees have conditionally independent draws. Both
+    # counts must still refer to the same geometric time.
+    result, code = export(tmp / "Groups.lean", "test/qsym/visit-walk-cross.psi",
+                          "--raw", "--expectation")
+    assert result == "(1/12,1/3,5/6,1/12,19/72)"
+    assert "VisitRead.reads" in code and "VisitMoment.Spec.cross" in code
+    assert "VisitTree.Codes.cross" in code and "Fuse.Codes.swap" in code
+    tamper(tmp / "CoupledGroups.lean", code, "answer",
+           r"Nat.choose time0 hitsst0_part2", "Nat.choose hitsst0_part0 hitsst0_part2", "answer_eq")
+
+
 def check(tmp):
     check_walk(tmp)
     check_batch(tmp)
     check_fused(tmp)
+    check_visit(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

@@ -1,0 +1,15 @@
+// Two independent pairs share the same time. Each pair has a conditional count.
+def main(){
+    [x,y,z] := [0,0,0];
+    while flip(1/2) {
+        a := flip(1/3);
+        b := flip(1/2);
+        c := flip(1/4);
+        d := flip(2/3);
+        x += a*c;
+        y += b*d;
+        z += a+b;
+    }
+    return [x,y,z,x*y,x*z]; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/3)^j·(2/3)^(i-j)·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/4)^k·(3/4)^(j-k)·(∑(i3:ℕ). [i3≤i]·choose(i,i3)·(1/2)^i·(∑(i4:ℕ). [i4≤i3]·choose(i3,i4)·(2/3)^i4·(1/3)^(i3-i4)·δ(k,i4,j+i3,k·i4,k·(j+i3))[r₁,r₂,r₃,r₄,r₅]))))
+}
+// qsym expectation: (1/12,1/3,5/6,1/12,19/72)

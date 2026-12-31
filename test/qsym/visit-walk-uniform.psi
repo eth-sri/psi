@@ -1,0 +1,11 @@
+// A uniform increment on a four-point set is encoded by two bits.
+def main(){
+    x := 0;
+    while flip(1/2) {
+        a := flip(1/2);
+        b := flip(1/2);
+        x += a*b+2*a+b;
+    }
+    return [x,x*x,x*x*x]; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/2)^i·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/2)^j·(∑(i3:ℕ). [i3≤(i-j)]·choose((i-j),i3)·(1/2)^(i-j)·δ(k+j·2+k+i3,(k+j·2+k+i3)·(k+j·2+k+i3),(k+j·2+k+i3)·(k+j·2+k+i3)·(k+j·2+k+i3))[r₁,r₂,r₃])))
+}
+// qsym expectation: (7/4,91/8,3377/32)
