@@ -1,0 +1,7 @@
+// A loop occurs on just one branch.
+def main(){
+    x := 0;
+    if flip(1/3) { while flip(1/2) { x += 1; } }
+    return x; // expected: ∑(i:ℕ). [i≤1]·(1/3)^i·(2/3)^(1-i)·(∑(j:ℕ). (1/2)^(j+1)·δ(i·j)[x])
+}
+// qsym expectation: 1/3

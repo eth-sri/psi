@@ -146,11 +146,23 @@ def check_visit(tmp):
            r"Nat.choose time0 hitsst0_part2", "Nat.choose hitsst0_part0 hitsst0_part2", "answer_eq")
 
 
+def check_gate(tmp):
+    # Forcing the skipped branch to run changes the mass at zero. Dropping
+    # the switch from the readout would make the same error at the other end.
+    result, code = export(tmp / "Optional.lean", "test/qsym/gated-walk-one.psi", "--raw")
+    assert "δ(i·j)[x]" in result and "WalkGate.lift" in code
+    tamper(tmp / "Forced.lean", code, "stage1",
+           r"if decide .*? then", "if true then", "translation")
+    tamper(tmp / "Unmasked.lean", code, "answer",
+           r"\(time0\.toNat\) \* time1", "time1", "answer_eq")
+
+
 def check(tmp):
     check_walk(tmp)
     check_batch(tmp)
     check_fused(tmp)
     check_visit(tmp)
+    check_gate(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

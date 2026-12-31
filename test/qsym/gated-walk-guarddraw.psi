@@ -1,0 +1,8 @@
+// A conditional expression returns a branch-local geometric count.
+def main(){
+    [x,y] := [0,0];
+    while flip(1/2) { x += 1; }
+    y = if flip(1/3) { geometric(1/2) } else { x };
+    return [x,y,x*y]; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤1]·(1/3)^j·(2/3)^(1-j)·(∑(k:ℕ). (1/2)^(k+1)·δ(i,j·k+(1-j)·i,i·(j·k+(1-j)·i))[r₁,r₂,r₃]))
+}
+// qsym expectation: (1,1,7/3)

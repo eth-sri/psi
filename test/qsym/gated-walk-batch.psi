@@ -1,0 +1,7 @@
+// A conditional loop uses several independent draws per visit.
+def main(){
+    [x,y] := [0,0];
+    if flip(1/3) { while flip(1/2) { x += flip(1/3); y += flip(1/4); } }
+    return [x,y,x*y]; // expected: ∑(i:ℕ). [i≤1]·(1/3)^i·(2/3)^(1-i)·(∑(j:ℕ). (1/2)^(j+1)·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/3)^k·(2/3)^(j-k)·(∑(i3:ℕ). [i3≤j]·choose(j,i3)·(1/4)^i3·(3/4)^(j-i3)·δ(i·k,i·i3,i·k·i3)[r₁,r₂,r₃])))
+}
+// qsym expectation: (1/9,1/12,1/12)

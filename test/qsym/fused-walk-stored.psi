@@ -7,6 +7,6 @@ def main(){
         b := flip(1/2);
         x += u*(a*b);
     }
-    return [u,x,x*x]; // expected: ∑(i:ℕ). [i≤1]·(1/4)^i·(3/4)^(1-i)·(∑(j:ℕ). (1/2)^(j+1)·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/6)^k·(5/6)^(j-k)·δ(i,k·i,k·i·k·i)[r₁,r₂,r₃]))
+    return [u,x,x*x]; // expected: ∑(i:ℕ). [i≤1]·(1/4)^i·(3/4)^(1-i)·(∑(j:ℕ). (1/2)^(j+1)·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/6)^k·(5/6)^(j-k)·δ(i,k·i,i·k·k)[r₁,r₂,r₃]))
 }
 // qsym expectation: (1/4,1/24,1/18)

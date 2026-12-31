@@ -1,0 +1,7 @@
+// Recoding a pair leaves an unrelated decision on a third draw.
+def main(){
+    [x,y] := [0,0];
+    while flip(1/2) { a := flip(1/3); b := flip(1/4); c := flip(2/3); x += a*b; if c+c>1 { y += 1; } }
+    return [x,y,x*y]; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/3)^j·(2/3)^(i-j)·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/4)^k·(3/4)^(j-k)·(∑(i3:ℕ). [i3≤i]·choose(i,i3)·(2/3)^i3·(1/3)^(i-i3)·δ(k,i3,k·i3)[r₁,r₂,r₃])))
+}
+// qsym expectation: (1/12,2/3,1/6)
