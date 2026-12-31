@@ -329,16 +329,44 @@ private struct Reader {
         if(auto a=cast(MulAssignExp)e)
             return assign(a.e1,Register(evaluate(a.e1).scalar.times(evaluate(a.e2).scalar)),false);
         if(auto branch=cast(IteExp)e) { conditional(branch); return; }
-        if(!bodyClock) if(auto w=cast(WhileExp)e) return loop(w);
+        if(!bodyClock) {
+            if(auto w=cast(WhileExp)e) {
+                auto guard=cast(CallExp)withoutForwarding(w.cond);
+                Rational q;
+                if(!guard || !["flip","bernoulli"].canFind(isPreludeCall(guard)) ||
+                        !probability(guard.arg,q)) throw new OutsideWalk;
+                return loop(w.bdy,q);
+            }
+            if(auto r=cast(RepeatExp)e) return loop(r.bdy,Rational.init,evaluate(r.num).scalar);
+            if(auto f=cast(ForExp)e) return ranged(f);
+        }
         throw new OutsideWalk;
+    }
+
+    // Lower a natural range to a counted loop with an ordinary evolving
+    // counter. Capture both bounds before any assignment in the body.
+    void ranged(ForExp f) {
+        auto range=f.aggr.isRange;
+        if(!range || !f.loopVar || range.step) throw new OutsideWalk;
+        auto start=evaluate(range.left).scalar;
+        auto end=evaluate(range.right).scalar;
+        if(start.kind!=K.literal) throw new OutsideWalk;
+        auto first=start.number+(range.leftExclusive?Rational(1):Rational(0));
+        auto offset=first-(range.rightExclusive?Rational(0):Rational(1));
+        Form count;
+        if(offset.zero) count=end;
+        else if(offset<Rational(0)) count=end.plus(Form.lit("1"));
+        else if(end.kind==K.literal)
+            count=Form.lit(end.number<offset?"0":text(end.number-offset));
+        else if(end.kind==K.add && end.l.kind==K.literal && end.l.number==offset) count=end.r;
+        else if(end.kind==K.add && end.r.kind==K.literal && end.r.number==offset) count=end.l;
+        else throw new OutsideWalk;
+        loop(f.bdy,Rational.init,count,f.loopVar,Form.lit(text(first)));
     }
 
     // Only writes cross the back edge. The body is interpreted once with
     // formal slots, using precisely the same straight-line rules as outside.
-    void loop(WhileExp w) {
-        auto guard=cast(CallExp)withoutForwarding(w.cond);
-        Rational q;
-        if(!guard || !["flip","bernoulli"].canFind(isPreludeCall(guard)) || !probability(guard.arg,q)) throw new OutsideWalk;
+    void loop(CompoundExp block,Rational q,Form limit=null,Declaration counter=null,Form first=null) {
         Declaration[] keys;
         Form[] inputs;
         // Temporaries created during a visit are not state variables,
@@ -380,8 +408,9 @@ private struct Reader {
                 else throw new OutsideWalk;
             }
         }
-        scan(w.bdy);
-        auto c=new Clock(plan.clocks.length,q,inputs);
+        scan(block);
+        if(counter) inputs~=first;
+        auto c=new Clock(plan.clocks.length,q,inputs,Clock.Source.loop,limit);
         auto body=this;
         body.env=env.dup;
         body.versions=versions.dup;
@@ -390,14 +419,16 @@ private struct Reader {
         body.scopeTests=null;
         auto slots=c.slots;
         foreach(key;keys) body.env[key]=env[key].rebuild(slots);
-        foreach(s;w.bdy.s) body.statement(s);
+        if(counter) body.env[counter.canonicalSource]=Register(slots[0]);
+        foreach(s;block.s) body.statement(s);
         Form[] step;
         foreach(key;keys) body.env[key].flatten(step);
+        if(counter) step~=slots[0].plus(Form.lit("1"));
         c.solve(step);
         auto result=c.returned;
         foreach(key;keys) env[key]=env[key].rebuild(result);
         plan.clocks~=c;
-        hasLoop=true;
+        if(!limit) hasLoop=true;
     }
 
     Register read(FunctionDef fd) {
@@ -415,9 +446,24 @@ private struct Reader {
         }
         foreach(s;seq[0..$-1]) statement(s);
         auto result=evaluate(ret.e);
-        // Keep the scalar convolution rules for a sum of primitives.
-        if(!hasLoop && (!hasGeometric || (result.value && !hasCoin)))
-            throw new OutsideWalk;
+        // Keep the native point, finite mixture and row representations
+        // for standalone affine iterations. A random clock or a higher
+        // difference in a live field needs the joint trajectory.
+        if(!hasLoop) {
+            bool basis(Form x) {
+                if(x.kind==K.bound) return basis(x.l);
+                return x.kind==K.choose || x.r && (basis(x.l) || basis(x.r));
+            }
+            bool composed(Register v) {
+                if(v.value) return basis(v.value.expand);
+                foreach(ref field;v.fields) if(composed(field)) return true;
+                return false;
+            }
+            bool counted;
+            foreach(c;plan.clocks) if(c.limit) counted=true;
+            if(!hasGeometric && !(counted && composed(result))) throw new OutsideWalk;
+            if(!counted && result.value && !hasCoin) throw new OutsideWalk;
+        }
         return result;
     }
 }
