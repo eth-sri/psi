@@ -1,0 +1,12 @@
+// The deterministic ramp and the random count share one visit index.
+def main(){
+    [x,n] := [0,0];
+    while flip(1/3) {
+        a := flip(1/2);
+        b := flip(2/3);
+        x += n+a*b;
+        n += 1;
+    }
+    return [x,n,x*x]; // expected: ∑(i:ℕ). 2/3·(1/3)^i·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/3)^j·(2/3)^(i-j)·δ(choose(i,2)+j,i,(choose(i,2)+j)·(choose(i,2)+j))[r₁,r₂,r₃])
+}
+// qsym expectation: (5/12,1/2,157/72)

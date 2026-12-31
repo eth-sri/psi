@@ -1,0 +1,15 @@
+// Interleaved pairs of draws share the stopping time.
+def main(){
+    [x,y] := [0,0];
+    while flip(2/3) {
+        a := flip(1/3);
+        b := flip(1/2);
+        c := flip(2/3);
+        d := flip(1/4);
+        x += a*c;
+        y += b*d;
+    }
+    return [x,y,x*y]; // expected: ∑(i:ℕ). 1/3·(2/3)^i·(∑(j:ℕ). [j≤i]·choose(i,j)·(2/9)^j·(7/9)^(i-j)·(∑(k:ℕ). [k≤i]·choose(i,k)·(1/8)^k·(7/8)^(i-k)·δ(j,k,j·k)[r₁,r₂,r₃]))
+}
+// qsym expectation: (4/9,1/4,5/18)
+// qsym raw-error: 0

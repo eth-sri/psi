@@ -1,0 +1,12 @@
+// A fresh selector chooses between two previously sampled values.
+def main(){
+    x := 0;
+    while flip(1/2) {
+        a := flip(1/3);
+        b := flip(1/2);
+        c := flip(1/4);
+        if a { x += b; } else { x += c; }
+    }
+    return [x,x*x]; // expected: ∑(i:ℕ). (1/2)^(i+1)·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/3)^j·(2/3)^(i-j)·δ(j,j·j)[r₁,r₂])
+}
+// qsym expectation: (1/3,5/9)

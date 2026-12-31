@@ -1,0 +1,11 @@
+// Overlapping true outcomes contribute once.
+def main(){
+    x := 0;
+    while flip(1/3) {
+        a := flip(2/3);
+        b := flip(1/4);
+        if a { x += 1; } else { x += b; }
+    }
+    return x; // expected: ∑(i:ℕ). 2/3·(1/3)^i·(∑(j:ℕ). [j≤i]·choose(i,j)·(3/4)^j·(1/4)^(i-j)·δ(j)[x])
+}
+// qsym expectation: 3/8

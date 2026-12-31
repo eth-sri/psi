@@ -5,6 +5,7 @@ module qsymwalks;
 import ast.declaration, ast.expression, ast.type;
 import ast.semantic_ : isPreludeCall, isPreludeSymbol;
 import qsym.walk;
+import qsym.walkmask : Guard;
 import qsym.number : Rational;
 import qsymfresh : number;
 import qsymobserve : unscopedStatement;
@@ -64,6 +65,7 @@ private struct Reader {
     string[] names;
     string params, args;
     Clock bodyClock;
+    Guard[] scopeTests;
     bool hasLoop, hasGeometric, hasCoin, deterministic;
 
     Declaration resolve(Identifier id) {
@@ -162,7 +164,7 @@ private struct Reader {
                 if(deterministic) throw new OutsideWalk;
                 if(bodyClock) {
                     if(!coin) throw new OutsideWalk;
-                    return Register(bodyClock.fresh(p));
+                    return Register(bodyClock.fresh(p,scopeTests));
                 }
                 if(coin) hasCoin=true;
                 else hasGeometric=true;
@@ -220,16 +222,17 @@ private struct Reader {
 
     // A branch may update several coordinates, including individual
     // elements of an aggregate. Keep one control for the whole join.
-    // Branch-local sampling cannot be moved across a guard this way.
+    // A local sampler carries its path of enclosing guards into the loop proof.
     void conditional(IteExp e) {
         auto test=evaluate(e.cond).scalar;
         bool invert=test.kind==K.select && test.l.kind==K.literal && test.l.number.zero &&
             test.r.kind==K.literal && test.r.number.one;
         if(invert) test=test.control;
         if(test.expand.kind!=K.bit) throw new OutsideWalk;
-        Reader fork(CompoundExp arm) {
+        Reader fork(CompoundExp arm,bool yes) {
             auto b=this;
-            b.deterministic=true;
+            b.deterministic=bodyClock is null;
+            if(bodyClock) b.scopeTests=scopeTests ~ Guard(test,yes);
             b.env=env.dup;
             b.versions=versions.dup;
             if(arm) foreach(s;arm.s) b.statement(s);
@@ -245,7 +248,7 @@ private struct Reader {
             foreach(i,v;a.fields) r.append(merge(v,b.fields[i]));
             return r;
         }
-        auto yes=fork(invert?e.othw:e.then), no=fork(invert?e.then:e.othw);
+        auto yes=fork(invert?e.othw:e.then,true), no=fork(invert?e.then:e.othw,false);
         // The merged declaration may descend only from replacement
         // versions inside the two arms. Keep their links to outer slots.
         foreach(k,v;yes.versions) if(v in env) versions[k]=v;
@@ -572,7 +575,13 @@ string walkView(FunctionDef fd,bool raw,bool expectation,bool error,bool success
     try {
         Export work;
         auto value=work.site.read(fd);
-        work.shape=Shape.lower(value,fd.ret);
+        try work.shape=Shape.lower(value,fd.ret);
+        catch(OutsideWalk) {
+            Form[] rawFields;
+            value.flatten(rawFields);
+            work.site.plan.refine(rawFields);
+            work.shape=Shape.lower(value,fd.ret);
+        }
         Form[] fields;
         foreach(field;work.shape.leaves) fields~=field.value;
         work.site.plan.schedule(fields,work.site.names ~ fd.retNames);

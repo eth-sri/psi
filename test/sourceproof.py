@@ -103,9 +103,28 @@ def check_batch(tmp):
            r"cons hitsst0_1", "cons hitsst0", "answer_eq")
 
 
+def check_fused(tmp):
+    result, code = export(tmp / "Product.lean", "test/qsym/fused-walk-product.psi", "--raw")
+    assert result.count("choose(") == 1 and "(1/6)^j" in result
+    assert definition(code, "source").group().count("PSI.flip") == 3
+    assert "Fuse.Codes.pack" in code
+    tamper(tmp / "WrongEvent.lean", code, "source",
+           r"bitst0_1\.toNat", "bitst0.toNat", "translation")
+    tamper(tmp / "WrongEventRate.lean", code, "answer",
+           r"ratio 1 6", "ratio 1 5", "answer_eq")
+
+    # The same printed law can come from a guarded source. Disabling
+    # the conditional sampler changes its semantics.
+    other, code = export(tmp / "Arm.lean", "test/qsym/fused-walk-arm-direct.psi", "--raw")
+    assert result == other and "Mask.lift" in code
+    tamper(tmp / "DisabledSampler.lean", code, "source",
+           r"if \(decide \(\(bitst0\.toNat\) ≠ 0\)\)", "if false", "translation")
+
+
 def check(tmp):
     check_walk(tmp)
     check_batch(tmp)
+    check_fused(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"
