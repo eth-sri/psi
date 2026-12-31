@@ -66,7 +66,7 @@ private struct Reader {
     string params, args;
     Clock bodyClock;
     Guard[] scopeTests;
-    bool hasLoop, hasGeometric, hasCoin, deterministic;
+    bool hasLoop, hasGeometric, hasCoin;
 
     Declaration resolve(Identifier id) {
         if(!id || !id.meaning) throw new OutsideWalk;
@@ -117,10 +117,30 @@ private struct Reader {
             auto row=evaluate(index.e);
             return row.fields[position(index,row)];
         }
+        if(auto a=cast(IteExp)e) return conditional(a,true);
+        if(auto a=cast(AndExp)e) return logical(a,true,false);
+        if(auto a=cast(OrExp)e) return logical(a,false,false);
+        if(auto a=cast(AndThenExp)e) return logical(a,true,true);
+        if(auto a=cast(OrElseExp)e) return logical(a,false,true);
         if(auto a=cast(UNotExp)e) {
             auto test=evaluate(a.e).scalar;
-            if(test.expand.kind!=K.bit) throw new OutsideWalk;
+            if(!test.expand.finiteTest) throw new OutsideWalk;
             return Register(Form.select(test,Form.lit("0"),Form.lit("1")));
+        }
+        if(auto b=cast(ABinaryExp)e) {
+            auto bits=b.e1.type is Bool() && b.e2.type is Bool();
+            if(bits && cast(BitAndExp)b) return logical(b,true,false);
+            if(bits && cast(BitOrExp)b) return logical(b,false,false);
+            auto op=cast(EqExp)b?K.equal:
+                cast(NeqExp)b || cast(XorExp)b || bits && cast(BitXorExp)b?K.ne:
+                cast(LtExp)b || cast(GtExp)b?K.lt:cast(LeExp)b || cast(GeExp)b?K.le:K.literal;
+            if(op!=K.literal) {
+                auto x=evaluate(b.e1).scalar;
+                auto y=evaluate(b.e2).scalar;
+                if(!x.expand.finiteTest || !y.expand.finiteTest) throw new OutsideWalk;
+                return Register(cast(GtExp)b || cast(GeExp)b?
+                    Form.binary(op,y,x):Form.binary(op,x,y));
+            }
         }
         if(auto a=cast(AddExp)e) {
             auto x=evaluate(a.e1).scalar;
@@ -161,7 +181,6 @@ private struct Reader {
             auto primitive=isPreludeCall(call);
             bool coin=primitive=="flip" || primitive=="bernoulli";
             if((coin || primitive=="geometric") && probability(call.arg,p)) {
-                if(deterministic) throw new OutsideWalk;
                 if(bodyClock) {
                     if(!coin) throw new OutsideWalk;
                     return Register(bodyClock.fresh(p,scopeTests));
@@ -170,6 +189,7 @@ private struct Reader {
                 else hasGeometric=true;
                 auto c=new Clock(plan.clocks.length,coin?p:Rational(1)-p,null,
                     coin?Clock.Source.coin:Clock.Source.geometric);
+                enable(c);
                 c.solve(null);
                 plan.clocks~=c;
                 return Register(c.returned[0]);
@@ -220,40 +240,79 @@ private struct Reader {
         }
     }
 
-    // A branch may update several coordinates, including individual
-    // elements of an aggregate. Keep one control for the whole join.
-    // A local sampler carries its path of enclosing guards into the loop proof.
-    void conditional(IteExp e) {
+    // The two arms share incoming captures. A fork extends the same
+    // source schedule, recording the tests that enable its own draws.
+    Reader fork(Form test,bool yes) {
+        auto b=this;
+        b.scopeTests=scopeTests ~ Guard(test,yes);
+        b.env=env.dup;
+        b.versions=versions.dup;
+        return b;
+    }
+
+    void resume(ref Reader b) {
+        plan=b.plan;
+        hasLoop=b.hasLoop;
+        hasCoin=b.hasCoin;
+        hasGeometric=b.hasGeometric;
+        foreach(k,v;b.versions) if(v in env) versions[k]=v;
+    }
+
+    void enable(Clock c) {
+        if(!scopeTests.length) return;
+        auto gate=Form.lit("1"), zero=Form.lit("0");
+        foreach_reverse(g;scopeTests)
+            gate=g.yes?Form.select(g.test,gate,zero):Form.select(g.test,zero,gate);
+        c.guard=gate;
+    }
+
+    Register merge(Form test,Register a,Register b) {
+        if(a.value && b.value)
+            return a.value is b.value?a:Register(Form.select(test,a.value,b.value));
+        if(a.value || b.value || a.constant!=b.constant || a.fields.length!=b.fields.length)
+            throw new OutsideWalk;
+        if(a.constant) return a;
+        Register r;
+        foreach(i,v;a.fields) r.append(merge(test,v,b.fields[i]));
+        return r;
+    }
+
+    // Use one join for statement branches and expression branches.
+    // Evaluate the condition only once, before entering either arm.
+    Register conditional(IteExp e,bool expression=false) {
         auto test=evaluate(e.cond).scalar;
         bool invert=test.kind==K.select && test.l.kind==K.literal && test.l.number.zero &&
             test.r.kind==K.literal && test.r.number.one;
         if(invert) test=test.control;
-        if(test.expand.kind!=K.bit) throw new OutsideWalk;
-        Reader fork(CompoundExp arm,bool yes) {
-            auto b=this;
-            b.deterministic=bodyClock is null;
-            if(bodyClock) b.scopeTests=scopeTests ~ Guard(test,yes);
-            b.env=env.dup;
-            b.versions=versions.dup;
-            if(arm) foreach(s;arm.s) b.statement(s);
+        if(!test.expand.finiteTest) throw new OutsideWalk;
+        Reader branch(CompoundExp arm,bool positive,out Register result) {
+            auto b=fork(test,positive);
+            auto seq=arm?arm.s:null;
+            if(expression && !seq.length) throw new OutsideWalk;
+            foreach(s;seq[0..$-(expression?1:0)]) b.statement(s);
+            if(expression) result=b.evaluate(unscopedStatement(seq[$-1]));
+            resume(b);
             return b;
         }
-        Register merge(Register a,Register b) {
-            if(a.value && b.value)
-                return a.value is b.value?a:Register(Form.select(test,a.value,b.value));
-            if(a.value || b.value || a.constant!=b.constant || a.fields.length!=b.fields.length)
-                throw new OutsideWalk;
-            if(a.constant) return a;
-            Register r;
-            foreach(i,v;a.fields) r.append(merge(v,b.fields[i]));
-            return r;
-        }
-        auto yes=fork(invert?e.othw:e.then,true), no=fork(invert?e.then:e.othw,false);
-        // The merged declaration may descend only from replacement
-        // versions inside the two arms. Keep their links to outer slots.
-        foreach(k,v;yes.versions) if(v in env) versions[k]=v;
-        foreach(k,v;no.versions) if(v in env) versions[k]=v;
-        foreach(key,ref value;env) value=merge(yes.env[key],no.env[key]);
+        Register x,y;
+        auto yes=branch(invert?e.othw:e.then,true,x);
+        auto no=branch(invert?e.then:e.othw,false,y);
+        foreach(key,ref value;env) value=merge(test,yes.env[key],no.env[key]);
+        return expression?merge(test,x,y):Register.init;
+    }
+
+    Register logical(ABinaryExp e,bool conjunction,bool lazyRight) {
+        auto p=evaluate(e.e1).scalar;
+        if(!p.expand.finiteTest) throw new OutsideWalk;
+        auto b=lazyRight?fork(p,conjunction):this;
+        auto q=b.evaluate(e.e2).scalar;
+        if(!q.expand.finiteTest) throw new OutsideWalk;
+        resume(b);
+        if(lazyRight) foreach(key,ref value;env)
+            value=conjunction?merge(p,b.env[key],value):merge(p,value,b.env[key]);
+        auto one=Form.lit("1"), zero=Form.lit("0");
+        if(e.e2.type !is Bool()) q=Form.select(q,one,zero);
+        return Register(conjunction?Form.select(p,q,zero):Form.select(p,one,q));
     }
 
     void statement(Expression s) {
@@ -269,8 +328,8 @@ private struct Reader {
             return assign(a.e1,Register(evaluate(a.e1).scalar.plus(evaluate(a.e2).scalar)),false);
         if(auto a=cast(MulAssignExp)e)
             return assign(a.e1,Register(evaluate(a.e1).scalar.times(evaluate(a.e2).scalar)),false);
-        if(auto branch=cast(IteExp)e) return conditional(branch);
-        if(!bodyClock && !deterministic) if(auto w=cast(WhileExp)e) return loop(w);
+        if(auto branch=cast(IteExp)e) { conditional(branch); return; }
+        if(!bodyClock) if(auto w=cast(WhileExp)e) return loop(w);
         throw new OutsideWalk;
     }
 
@@ -326,7 +385,9 @@ private struct Reader {
         auto body=this;
         body.env=env.dup;
         body.versions=versions.dup;
+        enable(c);
         body.bodyClock=c;
+        body.scopeTests=null;
         auto slots=c.slots;
         foreach(key;keys) body.env[key]=env[key].rebuild(slots);
         foreach(s;w.bdy.s) body.statement(s);
@@ -401,11 +462,15 @@ private struct Shape {
                     z.raw=text("(decide (",z.raw," ≠ 0))");
                     z.simple=f.kind==K.bit?f.name:"(!" ~ f.l.name ~ ")";
                     z.eq=text("(WalkChoice.asBool ",z.simple," ",z.eq,")");
-                } else {
-                    if(f.kind!=K.literal || v.value.kind!=K.literal || f.number>Rational(1))
-                        throw new OutsideWalk;
+                } else if(f.kind==K.literal && v.value.kind==K.literal && f.number<=Rational(1)) {
                     z.raw=z.simple=f.number.one?"true":"false";
                     z.eq=text("(Eq.refl ",z.simple,")");
+                } else {
+                    auto bit=v.value.expand.bitProof;
+                    z.raw=text("(decide (",z.raw," ≠ 0))");
+                    z.simple=text("(decide (",z.simple," ≠ 0))");
+                    h=text("(Eq.trans (WalkSelect.castBool ",bit," ",z.eq,") ",h,")");
+                    z.eq=text("(WalkSelect.boolean ",bit," ",z.eq,")");
                 }
                 read="((Bool.toNat " ~ access ~ " : ℕ) : ℝ)";
                 break;
@@ -517,7 +582,7 @@ private struct Export {
         foreach_reverse(i;0..count+1) {
             string binders=params, use=args, solved=args;
             foreach(c;plan.clocks[0..i]) {
-                binders~=text(" (",c.binder," : ",c.ty,")");
+                binders~=text(" (",c.binder," : ",c.stateType,")");
                 use~=" " ~ c.binder;
                 solved~=" " ~ c.state;
             }
@@ -529,8 +594,9 @@ private struct Export {
             }
             auto c=plan.clocks[i];
             auto next=text("stage",i+1);
-            code~=text("sample ",c.source," (fun ",c.binder," => ",next,use," ",c.binder,")\n");
-            auto k=text("(fun ",c.binder," : ",c.ty," => (",next,solved," ",c.binder,").run)");
+            auto value=c.coin && c.guard?"(" ~ c.binder ~ ".toNat)":c.binder;
+            code~=text("sample ",c.source," (fun ",c.binder," => ",next,use," ",value,")\n");
+            auto k=text("(fun ",c.binder," : ",c.stateType," => (",next,solved," ",c.binder,").run)");
             proof=plan.stepProof(i,k,plan.series(atom,i+1),proof);
         }
         auto d="(source" ~ args ~ ").run";
