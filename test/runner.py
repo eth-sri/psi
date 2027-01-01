@@ -298,6 +298,12 @@ return x; // expected: different legacy spelling
     fair = trials.replace("(1/3)^k·(2/3)^(i-k)", "(1/2)^i")
     misses = trials.replace("δ(k)[x]", "(∑(j:ℕ). [j≤(i-k)]·choose((i-k),j)·(1/2)^(i-k)·δ(j)[x])")
     residuals = misses.replace("δ(j)[x]", "(∑(l:ℕ). [l≤((i-k)-j)]·choose(((i-k)-j),l)·(1/2)^((i-k)-j)·δ(l)[x])")
+    extra = trials.replace("δ(k)[x]",
+        "(∑(j:ℕ). [j≤(i-k)+1]·choose((i-k)+1,j)·(1/2)^((i-k)+1)·δ(j)[x])")
+
+    def counted(expr):
+        return geom + f"(∑(k:ℕ). [k≤{expr}]·choose({expr},k)·(1/2)^({expr})·δ(k)[x])"
+
     shifted = f"// expected: {geom}δ(i+n,)[r]\n"
     case("scanShift.psi", shifted + "def main(\n  t:ℕ, n : ℕ\n) { return [n]; }")
     case("scanCapture.psi", shifted + "def main(n:ℕ, i:ℕ) { return [n]; }")
@@ -318,6 +324,9 @@ return x; // expected: different legacy spelling
         ("expected", geom + "(" + fair_bit + "δ(c·i,i)[y,z])"),
         ("expected", fair_bit + "(" + mixture.replace("δ(i+b,b)", "δ(i+c,b,c)") + ")"),
         ("expected", trials),
+        ("expected", counted("i+1")),
+        ("expected", counted("choose(i,2)·(i+2)")),
+        ("expected", extra),
         ("expected", misses),
         ("expected", residuals),
         ("expected", fair),
@@ -448,6 +457,14 @@ return x; // expected: different legacy spelling
         ("expected", residuals.replace("((i-k)-j)", "(i-j)")),
         ("expected", residuals.replace("((i-k)-j)", "((i-k)-l)")),
         ("expected", trials.replace("k≤i", "k≤k")),
+        ("expected", counted("i+k")),
+        ("expected", counted("i+j")),
+        ("expected", counted("i-1")),
+        ("expected", counted("f(i)+1")),
+        ("expected", counted("choose(i,k)·2")),
+        ("expected", counted("choose(i,2,3)+1")),
+        ("expected", counted("i+1").replace("^(i+1)·δ", "^i+1·δ")),
+        ("expected", counted("i+1").replace("choose(i+1,k)", "choose(i,k)")),
         ("expected", trials.replace("i-k", "i-i")),
         ("expected", trials.replace("choose(i,k)", "choose(k,i)")),
         ("expected", trials.replace("δ(k)", "δ(i)")),

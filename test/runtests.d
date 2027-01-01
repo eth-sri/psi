@@ -299,32 +299,56 @@ private struct ScalarReader {
 		return true;
 	}
 
-	// A finite choice is the count of successes in one or more trials.
-	// The bound must be available before the new count is introduced.
-	// A previous count used as the number of trials need not itself occur
-	// in the final atom.
+	// Counted loops can use natural polynomials in parameters and
+	// earlier results. A subtraction is natural only when the earlier
+	// split established that precise complement. Track top-level
+	// operators to require parentheses around compound exponents.
+	bool trialCount(string[string] complements, uint depth, out bool compound) {
+		if (depth >= 256) return false;
+		do {
+			bool sub;
+			if (take("choose(")) {
+				if (!trialCount(complements, depth+1, sub) || !take(",") ||
+					!trialCount(complements, depth+1, sub) || !take(")")) return false;
+			} else if (input.startsWith("(")) {
+				bool known;
+				foreach (term, parent; complements) {
+					if (!take(term)) continue;
+					binders[parent].used = true;
+					known = true;
+					break;
+				}
+				if (!known && (!take("(") || !trialCount(complements, depth+1, sub) ||
+					!take(")"))) return false;
+			} else {
+				auto id = input.matchFirst(token);
+				if (id.empty) return false;
+				input = id.post;
+				if (auto b = id.hit in binders) b.used = true;
+				else if (!parameters.canFind(id.hit) &&
+					(id.hit[0] < '0' || id.hit[0] > '9')) return false;
+			}
+			if (!take("+") && !take("·")) return true;
+			compound = true;
+		} while (true);
+	}
+
+	// A previous count used as the number of trials need not itself
+	// occur in the final atom. Introduce the new index only afterwards.
 	bool trialFactor(string index, ref string[string] complements) {
 		import std.bigint : BigInt;
 		if (!take("[" ~ index ~ "≤")) return false;
-		auto end = input.indexOf(']');
-		if (end <= 0) return false;
-		auto bound = input[0 .. end];
-		input = input[end .. $];
+		auto start = input;
+		bool compound;
+		if (!trialCount(complements, 0, compound)) return false;
+		auto bound = start[0 .. $-input.length];
 		if (!take("]·")) return false;
-		// A split exposes exactly two available child sizes, its hit
-		// count and its complement. Accept only differences established
-		// by an earlier split, including nested complements.
-		if (auto parent = bound in complements)
-			binders[*parent].used = true;
-		else if (auto b = bound in binders) b.used = true;
-		else if (!parameters.canFind(bound) && bound.matchFirst(regex(`^[1-9][0-9]*$`)).empty)
-			return false;
 		complements["(" ~ bound ~ "-" ~ index ~ ")"] = index;
-		if (bound == "1") {
-			if (take("1/2")) return true;
+		if (take("choose(" ~ bound ~ "," ~ index ~ ")·")) {
+			if (take("(1/2)^" ~ (compound ? "(" ~ bound ~ ")" : bound))) return true;
 		} else {
-			if (!take("choose(" ~ bound ~ "," ~ index ~ ")·")) return false;
-			if (take("(1/2)^" ~ bound)) return true;
+			if (bound != "1") return false;
+			if (take("1/2")) return true;
 		}
 		auto rate = regex(`^\(([1-9][0-9]*)/([1-9][0-9]*)\)\^`);
 		auto p = input.matchFirst(rate);
