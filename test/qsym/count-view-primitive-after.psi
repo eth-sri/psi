@@ -1,0 +1,7 @@
+def main(n:ℕ) {
+    x := 0;
+    repeat n { x += flip(1/3); }
+    y := binomial(x,1/5);
+    return [y,y*y]; // expected: ∑(i:ℕ). [i≤n]·choose(n,i)·(1/15)^i·(14/15)^(n-i)·δ(i,i·i)[r₁,r₂]
+}
+// qsym expectation: (n·1/15,n·1/15+choose(n,2)·2/225)

@@ -1,0 +1,7 @@
+def main(n:ℕ) {
+    a := binomial(n,1/3);
+    x := binomial(0,1/2);
+    y := binomial(x*a,1/4);
+    return [y,y*y]; // expected: δ(0,0)[r₁,r₂]
+}
+// qsym expectation: (0,0)

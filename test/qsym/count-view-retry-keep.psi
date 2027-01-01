@@ -1,0 +1,8 @@
+def main(n:ℕ) {
+    [x,y,z,w] := [0,0,0,0];
+    repeat n { if flip(1/3) { x += 1; } else { y += 1; } }
+    repeat y { z += flip(1/5); }
+    repeat x+1+z { w+=flip(1/4); }
+    return [x,w,w*w]; // expected: ∑(i:ℕ). [i≤n]·choose(n,i)·(1/3)^i·(2/3)^(n-i)·(∑(j:ℕ). [j≤(n-i)]·choose((n-i),j)·(1/5)^j·(4/5)^((n-i)-j)·(∑(k:ℕ). [k≤i+1+j]·choose(i+1+j,k)·(1/4)^k·(3/4)^(i+1+j-k)·δ(i,k,k·k)[r₁,r₂,r₃]))
+}
+// qsym expectation: (n·1/3,1/4·(7/15·n+1),1/4·(7/15·n+1)+1/8·(7/15·n+49/225·choose(n,2)))

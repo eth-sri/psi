@@ -1,0 +1,8 @@
+def main(n:ℕ) {
+    a := flip(1/3);
+    b := flip(1/4);
+    x := binomial(n,1/2);
+    y := binomial(a*x*x,1/5);
+    return [y,a,b,y*y]; // expected: ∑(i:ℕ). [i≤1]·(1/3)^i·(2/3)^(1-i)·(∑(j:ℕ). [j≤1]·(1/4)^j·(3/4)^(1-j)·(∑(k:ℕ). [k≤n]·choose(n,k)·(1/2)^n·(∑(i3:ℕ). [i3≤i·k·k]·choose(i·k·k,i3)·(1/5)^i3·(4/5)^(i·k·k-i3)·δ(i3,i,j,i3·i3)[r₁,r₂,r₃,r₄])))
+}
+// qsym expectation: (1/15·(1/2·n+1/2·choose(n,2)),1/3,1/4,1/15·(1/2·n+1/2·choose(n,2))+2/25·(1/3·(1/2·choose(n,2)+3/8·choose(n,3))+1/3·(choose(n,2)+15/8·choose(n,3)+3/4·choose(n,4))))

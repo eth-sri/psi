@@ -1,0 +1,10 @@
+def main(n:ℕ) {
+    state := array(3,0);
+    repeat n { if flip(1/3) { state[0] += 1; } else { state[1] += 1; } }
+    repeat state[0] { state[2] += flip(1/5); }
+    result := array(2,0);
+    result[0] = state[1]+state[2];
+    result[1] = (state[1]+state[2])*(state[1]+state[2]);
+    return result; // expected: ∑(i:ℕ). [i≤n]·choose(n,i)·(11/15)^i·(4/15)^(n-i)·δ(i,i·i)[result]
+}
+// qsym expectation: (n·11/15,n·11/15+choose(n,2)·242/225)

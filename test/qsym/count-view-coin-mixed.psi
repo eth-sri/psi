@@ -1,0 +1,8 @@
+def main(n:ℕ) {
+    x := 0;
+    repeat n { x += flip(1/3); }
+    b := flip(1/5);
+    a := flip(1/3);
+    return [x+a,b,(a+x)*b]; // expected: ∑(i:ℕ). [i≤1]·(1/5)^i·(4/5)^(1-i)·(∑(j:ℕ). [j≤n+1]·choose(n+1,j)·(1/3)^j·(2/3)^(n+1-j)·δ(j,i,j·i)[r₁,r₂,r₃])
+}
+// qsym expectation: ((n+1)·1/3,1/5,1/15·(n+1))

@@ -184,6 +184,23 @@ def check_binomial(tmp):
            r"ratio 1 24", "ratio 1 23", "answer_eq")
 
 
+def check_count_views(tmp):
+    # Keep both the checked sampler and its conditional size in the source.
+    result, code = export(tmp / "Primitive.lean", "test/qsym/count-view-primitive-thin.psi", "--raw")
+    assert result.count("choose(") == 1 and "(1/15)^" in result
+    tamper(tmp / "ChangedRate.lean", code, "source",
+           r"rate 1 2", "rate 1 3", "translation")
+    tamper(tmp / "ChangedSize.lean", code, "stage1",
+           r"some \(\(st0 : ℕ", "some ((arg0 : ℕ", "translation")
+    tamper(tmp / "ChangedLaw.lean", code, "answer",
+           r"ratio 1 15", "ratio 1 16", "answer_eq")
+    # The pooled count is sufficient only with the correct mixed term.
+    result, code = export(tmp / "Square.lean", "test/qsym/count-view-pool-square.psi", "--raw")
+    assert result.count("choose(") == 1
+    tamper(tmp / "ChangedSquare.lean", code, "stage2",
+           r"2 : ℕ", "3 : ℕ", "translation")
+
+
 def check(tmp):
     check_walk(tmp)
     check_batch(tmp)
@@ -192,6 +209,7 @@ def check(tmp):
     check_gate(tmp)
     check_newton(tmp)
     check_binomial(tmp)
+    check_count_views(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

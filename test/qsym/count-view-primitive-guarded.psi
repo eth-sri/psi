@@ -1,0 +1,7 @@
+def main(n:ℕ) {
+    x := 0;
+    if flip(1/3) { x = binomial(n,1/2); }
+    y := binomial(x,1/4);
+    return [y,y*y]; // expected: ∑(i:ℕ). [i≤1]·(1/3)^i·(2/3)^(1-i)·(∑(j:ℕ). [j≤i·n]·choose(i·n,j)·(1/8)^j·(7/8)^(i·n-j)·δ(j,j·j)[r₁,r₂])
+}
+// qsym expectation: (1/24·n,1/24·n+1/96·choose(n,2))

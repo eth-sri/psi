@@ -1,0 +1,6 @@
+def main(n:ℕ) {
+    [x,y,z,w] := [0,0,0,0];
+    repeat n { if flip(1/3) { if flip(1/2) { x+=1; } else { y+=1; } } else { if flip(1/5) { z+=1; } else { w+=1; } } }
+    return [x+z,y+w]; // expected: ∑(i:ℕ). [i≤n]·choose(n,i)·(3/10)^i·(7/10)^(n-i)·δ(i,(n-i))[r₁,r₂]
+}
+// qsym expectation: (n·3/10,n·7/10)

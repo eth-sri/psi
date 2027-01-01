@@ -1,0 +1,7 @@
+def main(n:ℕ) {
+    [x,y,z,w] := [0,0,0,0];
+    repeat n { if flip(1/3) { x += 1; } else { y += 1; } }
+    repeat 3*x+3*y { if flip(1/2) { z+=1; } else { w+=1; } }
+    return [z,w,z*w]; // expected: ∑(i:ℕ). [i≤3·n]·choose(3·n,i)·(1/2)^(3·n)·δ(i,(3·n-i),i·(3·n-i))[r₁,r₂,r₃]
+}
+// qsym expectation: (3/2·n,3/2·n,choose(3·n,2)·1/2)
