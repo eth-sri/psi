@@ -215,6 +215,25 @@ def check_ranges(tmp):
            r"arg1 - hitsst0", "arg1 - 0", "answer_eq")
 
 
+def check_alignment(tmp):
+    _, code = export(tmp / "Descending.lean", "test/qsym/aligned-co-reverse.psi", "--raw")
+    assert "WalkReverse.reverse" in code
+    # Change the schedule, its use, the visit count and the answer independently.
+    tamper(tmp / "Ascending.lean", code, "source",
+           r"WalkRange.downAt arg0 arg1", "WalkRange.downAt arg1 arg0", "translation")
+    tamper(tmp / "WrongVisit.lean", code, "source",
+           r"\+ visitIndex\)", "+ visitIndex + 1)", "translation")
+    tamper(tmp / "Boundary.lean", code, "source",
+           r"WalkRange.backward arg0 arg1 \(2 : ℕ\) false true",
+           "WalkRange.backward arg0 arg1 (2 : ℕ) true true", "translation")
+    tamper(tmp / "Remainder.lean", code, "answer",
+           r"WalkRange.residue arg0", "WalkRange.residue (arg0 + 1)", "answer_eq")
+    # Reversal would produce 10 instead of 14 in the second component.
+    ordered = tmp / "ordered.psi"
+    ordered.write_text("def main() { [x,y]:=[0,0]; for i in 3..-1..0 { x+=i; y+=x; } return [x,y]; }\n")
+    assert run(PSI, "--raw", ordered) in ("δ(6)[r₁]·δ(14)[r₂]", "δ(6,14)[r₁,r₂]")
+
+
 def check(tmp):
     check_walk(tmp)
     check_batch(tmp)
@@ -225,6 +244,7 @@ def check(tmp):
     check_binomial(tmp)
     check_count_views(tmp)
     check_ranges(tmp)
+    check_alignment(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

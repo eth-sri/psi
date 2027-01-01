@@ -1,0 +1,7 @@
+def main(n:ℕ,m:ℕ) {
+    [x,y,z] := [0,0,0];
+    x = binomial(n,1/5);
+    for i in n+x..(x+1)..n+m+x { z += flip(1/3); x += 1; y += i; }
+    return [x,y,z,x*z]; // expected: ∑(i:ℕ). [i≤n]·choose(n,i)·(1/5)^i·(4/5)^(n-i)·(∑(j:ℕ). [j≤divN(m+i,i+1)]·choose(divN(m+i,i+1),j)·(1/3)^j·(2/3)^(divN(m+i,i+1)-j)·δ(i+divN(m+i,i+1),divN(m+i,i+1)·(n+i)+choose(divN(m+i,i+1),2)·(i+1),j,(i+divN(m+i,i+1))·j)[r₁,r₂,r₃,r₄])
+}
+// qsym expectation: (∑(i:ℕ). [i≤n]·choose(n,i)·(1/5)^i·(4/5)^(n-i)·(i+divN(m+i,i+1)),∑(i:ℕ). [i≤n]·choose(n,i)·(1/5)^i·(4/5)^(n-i)·(divN(m+i,i+1)·(n+i)+choose(divN(m+i,i+1),2)·(i+1)),∑(i:ℕ). [i≤n]·choose(n,i)·(1/5)^i·(4/5)^(n-i)·divN(m+i,i+1)·1/3,∑(i:ℕ). [i≤n]·choose(n,i)·(1/5)^i·(4/5)^(n-i)·(i+divN(m+i,i+1))·divN(m+i,i+1)·1/3)

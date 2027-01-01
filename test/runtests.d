@@ -301,7 +301,7 @@ private struct ScalarReader {
 
 	// Counted loops can use natural polynomials in parameters and
 	// earlier results. Check range clipping and positive divisors here.
-	// Outside a clip only a previously established complement permits
+	// Outside a clip or signed remainder, only a known complement permits
 	// subtraction. Compound exponents still require parentheses.
 	bool trialCount(string[string] complements, uint depth, out bool compound, bool* positive = null) {
 		if (depth >= 256) return false;
@@ -313,8 +313,11 @@ private struct ScalarReader {
 			if (take("max(")) {
 				if (!trialCount(complements, depth+1, sub) || !take("-") ||
 					!trialCount(complements, depth+1, sub) || !take(",0)")) return false;
-			} else if (take("divN(")) {
+			} else if (input.startsWith("divN(") || input.startsWith("modZ(")) {
+				bool remainder = take("modZ(");
+				if (!remainder) take("divN(");
 				if (!trialCount(complements, depth+1, sub)) return false;
+				if (remainder && take("-") && !trialCount(complements, depth+1, sub)) return false;
 				bool nonzero;
 				if (!take(",") || !trialCount(complements, depth+1, sub, &nonzero) ||
 					!nonzero || !take(")")) return false;
@@ -574,7 +577,7 @@ private struct ScalarReader {
 					// An application must be a known scalar operation of
 					// the right arity. Check all arguments for the binder.
 					switch (value.hit) {
-					case "divN", "logN", "choose", "min", "max":
+					case "divN", "modZ", "logN", "choose", "min", "max":
 						if (!expression(depth+1) || !take(",")) return false;
 						break;
 					case "floorN", "floor", "ceil", "abs", "sqrt", "log", "exp", "erf",
