@@ -2,5 +2,6 @@ def main(): ℝ {
     total := 0;
     for i in [4..-2..0) { total += i; }
     repeat 2 { total += flip(1/2); }
-    return total; // expected: 1/4·δ(6)[total]+1/2·δ(7)[total]+1/4·δ(8)[total]
+    return total; // expected: ∑(i:ℕ). [i≤2]·choose(2,i)·(1/2)^2·δ(6+i)[total]
 }
+// qsym expectation: 7

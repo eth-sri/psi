@@ -216,6 +216,9 @@ def check_ranges(tmp):
 
 
 def check_alignment(tmp):
+    # The compact binomial answer still collects to the original three atoms.
+    assert run(PSI, "--outcomes", "test/qsym/range-repeat.psi") == (
+        "1/4·δ(6:ℝ)+1/2·δ(7:ℝ)+1/4·δ(8:ℝ)")
     _, code = export(tmp / "Descending.lean", "test/qsym/aligned-co-reverse.psi", "--raw")
     assert "WalkReverse.reverse" in code
     # Change the schedule, its use, the visit count and the answer independently.

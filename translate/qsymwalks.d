@@ -588,8 +588,10 @@ private struct Shape {
             if(z.ty!="ℕ" && z.ty!="Bool") {
                 auto coerce="(fun x : ℕ => (x : " ~ z.ty ~ "))";
                 z.eq=text("(congrArg ",coerce," ",z.eq,")");
-                z.raw=text("(",z.raw," : ",z.ty,")");
-                z.simple=text("(",z.simple," : ",z.ty,")");
+                // Keep the whole expression in ℕ until after evaluation. An
+                // expected real type can otherwise distribute a cast over +.
+                z.raw=text("((",z.raw," : ℕ) : ",z.ty,")");
+                z.simple=text("((",z.simple," : ℕ) : ",z.ty,")");
                 if(z.ty!="ℝ") h=text("(Eq.trans (",z.ty=="ℤ"?"castInt":"castRat"," ",f.term,") ",h,")");
             }
             z.leaves=[Field(f,h,"(some " ~ read ~ ")")];
