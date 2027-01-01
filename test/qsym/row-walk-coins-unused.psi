@@ -1,0 +1,6 @@
+def main(n:ℕ) {
+    [x,y,z] := [2,0,0];
+    repeat n { x *= x; y += flip(1/2); z += 1; }
+    return (z,z*z); // expected: δ(n,n·n)[z,r]
+}
+// qsym expectation: (n,n·n)

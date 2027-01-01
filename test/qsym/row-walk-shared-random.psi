@@ -1,0 +1,7 @@
+def main() {
+    rlen := geometric(2/5);
+    a := flip(2/5); x := 0;
+    repeat rlen { x += a*flip(1/3); }
+    return [a,x,x*x,a*x]; // expected: ∑(i:ℕ). 2/5·(3/5)^i·(∑(j:ℕ). [j≤1]·(2/5)^j·(3/5)^(1-j)·(∑(k:ℕ). [k≤i]·choose(i,k)·(1/3)^k·(2/3)^(i-k)·δ(j,k·j,j·k·k,j·k)[r₁,r₂,r₃,r₄]))
+}
+// qsym expectation: (2/5,1/5,2/5,1/5)

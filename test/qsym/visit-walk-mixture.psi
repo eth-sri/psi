@@ -10,6 +10,6 @@ def main(){
         y += a;
         z += b;
     }
-    return [u,x,y,z,x*y]; // expected: ∑(i:ℕ). [i≤1]·1/2·(∑(j:ℕ). (1/2)^(j+1)·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/3)^k·(2/3)^(j-k)·(∑(i3:ℕ). [i3≤k]·choose(k,i3)·(1/2)^k·(∑(i4:ℕ). [i4≤i3]·choose(i3,i4)·(1/4)^i4·(3/4)^(i3-i4)·(∑(i5:ℕ). [i5≤(j-k)]·choose((j-k),i5)·(1/2)^(j-k)·(∑(i6:ℕ). [i6≤i5]·choose(i5,i6)·(1/4)^i6·(3/4)^(i5-i6)·δ(i,i·i3+(1-i)·(i4+i6),k,i3+i5,(i·i3+(1-i)·(i4+i6))·k)[r₁,r₂,r₃,r₄,r₅]))))))
+    return [u,x,y,z,x*y]; // expected: ∑(i:ℕ). [i≤1]·1/2·(∑(j:ℕ). (1/2)^(j+1)·(∑(k:ℕ). [k≤j]·choose(j,k)·(1/3)^k·(2/3)^(j-k)·(∑(i3:ℕ). [i3≤k]·choose(k,i3)·(1/2)^k·(∑(i4:ℕ). [i4≤(j-k)]·choose((j-k),i4)·(1/2)^(j-k)·(∑(i5:ℕ). [i5≤i3+i4]·choose(i3+i4,i5)·(1/4)^i5·(3/4)^(i3+i4-i5)·δ(i,i·i3+(1-i)·i5,k,i3+i4,(i·i3+(1-i)·i5)·k)[r₁,r₂,r₃,r₄,r₅])))))
 }
 // qsym expectation: (1/2,7/48,1/3,1/2,29/144)

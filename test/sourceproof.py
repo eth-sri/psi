@@ -171,6 +171,19 @@ def check_newton(tmp):
            r"repeatLoop arg0", "repeatLoop (arg0 + 1)", "translation")
 
 
+def check_binomial(tmp):
+    # Thinning hides two counts. Check that the source still repeats on
+    # the first draw, and that the readout uses the product probability.
+    result, code = export(tmp / "Thinned.lean", "test/qsym/row-walk-thin-down.psi", "--raw")
+    assert result.count("choose(") == 1 and "(1/24)^" in result
+    tamper(tmp / "WrongCount.lean", code, "source",
+           r"repeatLoop arg0", "repeatLoop (arg0 + 1)", "translation")
+    tamper(tmp / "IndependentCount.lean", code, "stage1",
+           r"repeatLoop st0", "repeatLoop arg0", "translation")
+    tamper(tmp / "WrongProduct.lean", code, "answer",
+           r"ratio 1 24", "ratio 1 23", "answer_eq")
+
+
 def check(tmp):
     check_walk(tmp)
     check_batch(tmp)
@@ -178,6 +191,7 @@ def check(tmp):
     check_visit(tmp)
     check_gate(tmp)
     check_newton(tmp)
+    check_binomial(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

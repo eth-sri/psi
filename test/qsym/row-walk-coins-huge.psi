@@ -1,0 +1,6 @@
+def main() {
+    x := 0;
+    repeat 1000000 { x += flip(1/3); }
+    return (x,x*x); // expected: ∑(i:ℕ). [i≤1000000]·choose(1000000,i)·(1/3)^i·(2/3)^(1000000-i)·δ(i,i·i)[x,r]
+}
+// qsym expectation: (1000000/3,333334000000/3)

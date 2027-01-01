@@ -1,0 +1,6 @@
+def main() {
+    [x,y] := [0,0];
+    repeat 1000000 { if flip(1/3) { x += 1; } else { y += 1; } }
+    return [y+x,(x+y)*(y+x)]; // expected: δ(1000000,1000000000000)[r₁,r₂]
+}
+// qsym expectation: (1000000,1000000000000)
