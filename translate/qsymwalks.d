@@ -179,6 +179,16 @@ private struct Reader {
             }
             Rational p;
             auto primitive=isPreludeCall(call);
+            if(primitive=="binomial" && !bodyClock) {
+                auto args=cast(TupleExp)call.arg;
+                if(!args || args.e.length!=2 || !probability(args.e[1],p)) throw new OutsideWalk;
+                auto count=evaluate(args.e[0]).scalar;
+                auto c=new Clock(plan.clocks.length,p,null,Clock.Source.binomial,count);
+                enable(c);
+                c.solve(null);
+                plan.clocks~=c;
+                return Register(c.returned[0]);
+            }
             bool coin=primitive=="flip" || primitive=="bernoulli";
             if((coin || primitive=="geometric") && probability(call.arg,p)) {
                 if(bodyClock) {
@@ -451,6 +461,12 @@ private struct Reader {
         }
         foreach(s;seq[0..$-1]) statement(s);
         auto result=evaluate(ret.e);
+        bool affine(Form f, Form x) {
+            if(f.kind==K.literal || f is x) return true;
+            if(f.kind==K.add) return affine(f.l,x) && affine(f.r,x);
+            return f.kind==K.mul && (f.l.kind==K.literal && affine(f.r,x) ||
+                f.r.kind==K.literal && affine(f.l,x));
+        }
         // A lone affine Bernoulli sum has a direct scalar rule (including
         // finite enumeration and PMFs). Here its whole readout must be the
         // unchanged accumulator. Any transformation or composition needs
@@ -461,14 +477,15 @@ private struct Reader {
                 foreach(j,r;c.returned) if(r is result.value) {
                     string proof;
                     auto d=c.next[j].increment(c.slots[j],proof);
-                    bool affine(Form f) {
-                        if(f.kind==K.literal || f is c.trial.bit) return true;
-                        if(f.kind==K.add) return affine(f.l) && affine(f.r);
-                        return f.kind==K.mul && (f.l.kind==K.literal && affine(f.r) ||
-                            f.r.kind==K.literal && affine(f.l));
-                    }
-                    if(affine(d) && d.uses(c.trial.bit)) throw new OutsideWalk;
+                    if(affine(d,c.trial.bit) && d.uses(c.trial.bit)) throw new OutsideWalk;
                 }
+        }
+        // A single affine image of a primitive already has a scalar
+        // PMF rule. Use the row for joint or nonlinear observations
+        // and wherever another draw or loop composes with the sampler.
+        foreach(c;plan.clocks) if(c.binomial) {
+            if(plan.clocks.length>1 || !result.value || !affine(result.value,c.returned[0]))
+                hasLoop=true;
         }
         // Keep the native point, finite mixture and row representations
         // for standalone affine iterations. A random clock or a higher
@@ -655,6 +672,11 @@ private struct Export {
                 c.param," : ℝ)))).run = some 0 :=\n  GeometricPrimitive.no_error ",c.param,
                 " (valid ",c.checked,") _ rfl\n#qsym_check_axioms samplerSafe",i,"\n");
         }
+        foreach(i,c;source.clocks) if(c.binomial) {
+            code~=text("theorem samplerSafe",i," (n : ℕ) : errorPr (PSI.binomial (some (n : ℝ)) (some (",
+                c.param," : ℝ))).run = some 0 :=\n  WalkBinomialPrimitive.no_error n ",c.param,
+                " (valid ",c.checked,")\n#qsym_check_axioms samplerSafe",i,"\n");
+        }
         string proof="(GeometricScope.point " ~ shape.eq ~ ")";
         foreach_reverse(i;0..count+1) {
             string binders=params, use=args, solved=args;
@@ -737,7 +759,7 @@ string walkView(FunctionDef fd,bool raw,bool expectation,bool error,bool success
         import qsym.walkmarginal : marginal;
         string pointOf(Form[] values) {
             auto outShape=Shape.lower(value,fd.ret,"a",&values);
-            return "(some (.dirac " ~ outShape.simple ~ "))";
+            return "(some (.dirac " ~ outShape.simple ~ ") : C " ~ outShape.ty ~ ")";
         }
         work.report=marginal(work.site.plan,fields,&pointOf,names,work.transfer);
         if(work.transfer) {
