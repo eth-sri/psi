@@ -311,6 +311,13 @@ return x; // expected: different legacy spelling
     run("scanShift.psi")
     report = run("scanCapture.psi", "scanComment.psi", status=1)
     assert report.count("residual operation") == 2, report
+    bounded = "∑(i:ℕ). [i≤n]·choose(n,i)·(1/2)^n·max(i-2,0)"
+    case("scanMeanParts.psi", f"// qsym expectation: ({bounded},({bounded},n))\ndef main(n:ℕ) {{ return [n]; }}")
+    case("scanMeanEscape.psi", f"// qsym expectation: ({bounded},i)\ndef main(n:ℕ) {{ return [n]; }}")
+    case("scanMeanCapture.psi", f"// qsym expectation: (n,{bounded})\ndef main(n:ℕ,i:ℕ) {{ return [n]; }}")
+    run("scanMeanParts.psi")
+    errors = run("scanMeanEscape.psi", "scanMeanCapture.psi", status=1)
+    assert errors.count("residual operation") == 2, errors
     closed = [
         ("expected", "guard(exp(t)<2,δ((-1/2·exp(t)+1)⁻¹·(1/2))[r])"),
         ("expected", "guard(exp(t)<3/2,δ((-2/3·exp(t)+1)⁻¹·(1/3))[r])"),
@@ -325,6 +332,9 @@ return x; // expected: different legacy spelling
         ("expected", fair_bit + "(" + mixture.replace("δ(i+b,b)", "δ(i+c,b,c)") + ")"),
         ("expected", trials),
         ("expected", counted("i+1")),
+        ("expected", counted("max(i-2,0)+1")),
+        ("expected", counted("divN(max(i-(1+2),0)+1,2)·2")),
+        ("expected", counted("divN(2·i+3,(i+1)·2)+1")),
         ("expected", counted("choose(i,2)·(i+2)")),
         ("expected", extra),
         ("expected", misses),
@@ -460,6 +470,13 @@ return x; // expected: different legacy spelling
         ("expected", counted("i+k")),
         ("expected", counted("i+j")),
         ("expected", counted("i-1")),
+        ("expected", counted("max(i-2,1)+1")),
+        ("expected", counted("max(i-k,0)+1")),
+        ("expected", counted("max(i-1-2,0)+1")),
+        ("expected", counted("divN(i+1,0)+2")),
+        ("expected", counted("divN(i+1,k)+2")),
+        ("expected", counted("divN(i+1,2·i)+2")),
+        ("expected", counted("divN(i+1,i+2·0)+2")),
         ("expected", counted("f(i)+1")),
         ("expected", counted("choose(i,k)·2")),
         ("expected", counted("choose(i,2,3)+1")),

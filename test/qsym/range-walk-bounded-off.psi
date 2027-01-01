@@ -1,0 +1,7 @@
+def main(n:ℕ,m:ℕ) {
+    [x,y,z] := [0,0,0];
+    x = binomial(m,1/2);
+    for i in x..2..n+x*x { z+=i; y+=flip(1/4); }
+    return [x,y,z,y*z]; // expected: ∑(i:ℕ). [i≤m]·choose(m,i)·(1/2)^m·(∑(j:ℕ). [j≤divN(max(n+i·i-i,0)+1,2)]·choose(divN(max(n+i·i-i,0)+1,2),j)·(1/4)^j·(3/4)^(divN(max(n+i·i-i,0)+1,2)-j)·δ(i,j,divN(max(n+i·i-i,0)+1,2)·i+choose(divN(max(n+i·i-i,0)+1,2),2)·2,j·(divN(max(n+i·i-i,0)+1,2)·i+choose(divN(max(n+i·i-i,0)+1,2),2)·2))[r₁,r₂,r₃,r₄])
+}
+// qsym expectation: (m·1/2,∑(i:ℕ). [i≤m]·choose(m,i)·(1/2)^m·divN(max(n+i·i-i,0)+1,2)·1/4,∑(i:ℕ). [i≤m]·choose(m,i)·(1/2)^m·(divN(max(n+i·i-i,0)+1,2)·i+choose(divN(max(n+i·i-i,0)+1,2),2)·2),∑(i:ℕ). [i≤m]·choose(m,i)·(1/2)^m·divN(max(n+i·i-i,0)+1,2)·1/4·(divN(max(n+i·i-i,0)+1,2)·i+choose(divN(max(n+i·i-i,0)+1,2),2)·2))

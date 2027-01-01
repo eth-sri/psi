@@ -201,6 +201,20 @@ def check_count_views(tmp):
            r"2 : ℕ", "3 : ℕ", "translation")
 
 
+def check_ranges(tmp):
+    # These edits distinguish the captured start, the stride and the size.
+    _, code = export(tmp / "Strided.lean", "test/qsym/range-walk-variable-divide.psi", "--raw")
+    tamper(tmp / "WrongStride.lean", code, "source",
+           r"\(arg0 \+ \(1 : ℕ\)\) false true", "(arg0 + (2 : ℕ)) false true", "translation")
+    tamper(tmp / "WrongStart.lean", code, "source",
+           r"WalkRange.first arg0", "WalkRange.first (arg0 + 1)", "translation")
+    _, code = export(tmp / "Remaining.lean", "test/qsym/range-walk-miss-shared-plain.psi", "--raw")
+    tamper(tmp / "WrongSize.lean", code, "stage1",
+           r"WalkRange.count st0 arg1", "WalkRange.count arg0 arg1", "translation")
+    tamper(tmp / "WrongRemainder.lean", code, "answer",
+           r"arg1 - hitsst0", "arg1 - 0", "answer_eq")
+
+
 def check(tmp):
     check_walk(tmp)
     check_batch(tmp)
@@ -210,6 +224,7 @@ def check(tmp):
     check_newton(tmp)
     check_binomial(tmp)
     check_count_views(tmp)
+    check_ranges(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

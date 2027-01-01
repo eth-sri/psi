@@ -1,0 +1,11 @@
+def main(n:ℕ,m:ℕ) {
+    state := array(3,0);
+    for i in n..(n+2)..m { state[0] += flip(1/3); state[1] += i; state[2] += 1; }
+    result := array(4,0);
+    result[0] = state[0];
+    result[1] = state[1];
+    result[2] = state[2];
+    result[3] = state[0]*state[1];
+    return result; // expected: ∑(i:ℕ). [i≤divN(max(m-n,0)+1+n,n+2)]·choose(divN(max(m-n,0)+1+n,n+2),i)·(1/3)^i·(2/3)^(divN(max(m-n,0)+1+n,n+2)-i)·δ(i,divN(max(m-n,0)+1+n,n+2)·n+choose(divN(max(m-n,0)+1+n,n+2),2)·(n+2),divN(max(m-n,0)+1+n,n+2),i·(divN(max(m-n,0)+1+n,n+2)·n+choose(divN(max(m-n,0)+1+n,n+2),2)·(n+2)))[result]
+}
+// qsym expectation: (divN(max(m-n,0)+1+n,n+2)·1/3,divN(max(m-n,0)+1+n,n+2)·n+choose(divN(max(m-n,0)+1+n,n+2),2)·(n+2),divN(max(m-n,0)+1+n,n+2),divN(max(m-n,0)+1+n,n+2)·1/3·(divN(max(m-n,0)+1+n,n+2)·n+choose(divN(max(m-n,0)+1+n,n+2),2)·(n+2)))

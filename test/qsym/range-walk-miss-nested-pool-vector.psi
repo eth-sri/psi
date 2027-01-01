@@ -1,0 +1,11 @@
+def main(n:ℕ,m:ℕ) {
+    state := vector(3,0);
+    state[0] = binomial(m,1/5);
+    state[1] = binomial(state[0],1/5);
+    for i in state[1]..state[0] { state[2] += flip(1/3); }
+    result := vector(2,0);
+    result[0] = state[2];
+    result[1] = state[2]*state[2];
+    return result; // expected: ∑(i:ℕ). [i≤m]·choose(m,i)·(4/75)^i·(71/75)^(m-i)·δ(i,i·i)[result₁,result₂]
+}
+// qsym expectation: (m·4/75,m·4/75+choose(m,2)·32/5625)

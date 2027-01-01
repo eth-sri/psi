@@ -1,0 +1,7 @@
+def main(n:ℕ,m:ℕ) {
+    [x,y,z] := [0,0,0];
+    x = binomial(m,1/2);
+    for i in 0..2..x { z+=i; y+=flip(1/4); }
+    return [x,y,z,y*z]; // expected: ∑(i:ℕ). [i≤m]·choose(m,i)·(1/2)^m·(∑(j:ℕ). [j≤divN(i+1,2)]·choose(divN(i+1,2),j)·(1/4)^j·(3/4)^(divN(i+1,2)-j)·δ(i,j,choose(divN(i+1,2),2)·2,j·choose(divN(i+1,2),2)·2)[r₁,r₂,r₃,r₄])
+}
+// qsym expectation: (m·1/2,∑(i:ℕ). [i≤m]·choose(m,i)·(1/2)^m·divN(i+1,2)·1/4,∑(i:ℕ). [i≤m]·choose(m,i)·(1/2)^m·choose(divN(i+1,2),2)·2,∑(i:ℕ). [i≤m]·choose(m,i)·(1/2)^m·divN(i+1,2)·1/4·choose(divN(i+1,2),2)·2)

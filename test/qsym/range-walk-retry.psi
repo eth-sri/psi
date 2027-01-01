@@ -1,0 +1,7 @@
+def main(n:ℕ,m:ℕ) {
+    [x,y,z] := [0,0,0];
+    for i in n..m { if flip(1/3) { x += 1; } else { y += 1; } }
+    z = binomial(y,1/5);
+    return [x+z,(x+z)*(x+z)]; // expected: ∑(i:ℕ). [i≤max(m-n,0)]·choose(max(m-n,0),i)·(7/15)^i·(8/15)^(max(m-n,0)-i)·δ(i,i·i)[r₁,r₂]
+}
+// qsym expectation: (max(m-n,0)·7/15,max(m-n,0)·7/15+choose(max(m-n,0),2)·98/225)

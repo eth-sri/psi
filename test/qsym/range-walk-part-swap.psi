@@ -1,0 +1,8 @@
+def main(n:ℕ,m:ℕ) {
+    [x,y,z] := [0,0,0];
+    x = binomial(m,1/3);
+    for i in x..m { y+=flip(1/5); }
+    for i in n..n+x { z+=flip(1/2); }
+    return [y+z,(y+z)*(y+z)]; // expected: ∑(i:ℕ). [i≤m]·choose(m,i)·(3/10)^i·(7/10)^(m-i)·δ(i,i·i)[r₁,r₂]
+}
+// qsym expectation: (m·3/10,m·3/10+choose(m,2)·9/50)

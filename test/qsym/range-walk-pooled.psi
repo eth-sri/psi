@@ -1,0 +1,7 @@
+def main(n:ℕ,m:ℕ) {
+    [x,y,z] := [0,0,0];
+    for i in n..m { x += flip(1/3); }
+    for i in m..n { y += flip(1/3); }
+    return [x+y,(x+y)*(x+y)]; // expected: ∑(i:ℕ). [i≤max(m-n,0)+max(n-m,0)]·choose(max(m-n,0)+max(n-m,0),i)·(1/3)^i·(2/3)^(max(m-n,0)+max(n-m,0)-i)·δ(i,i·i)[r₁,r₂]
+}
+// qsym expectation: ((max(m-n,0)+max(n-m,0))·1/3,(max(m-n,0)+max(n-m,0))·1/3+choose(max(m-n,0)+max(n-m,0),2)·2/9)

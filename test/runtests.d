@@ -259,7 +259,7 @@ private struct ScalarReader {
 	bool closedScalar(bool factor = false) {
 		closedSums = true;
 		foreach (header; input.matchAll(regex(`∑\((` ~ name ~ `):`))) {
-			if (header[1] in binders) return false;
+			if (header[1] in binders || parameters.canFind(header[1])) return false;
 			binders[header[1]] = Binder.init;
 		}
 		return expression(0, factor) && !input.length;
@@ -300,14 +300,25 @@ private struct ScalarReader {
 	}
 
 	// Counted loops can use natural polynomials in parameters and
-	// earlier results. A subtraction is natural only when the earlier
-	// split established that precise complement. Track top-level
-	// operators to require parentheses around compound exponents.
-	bool trialCount(string[string] complements, uint depth, out bool compound) {
+	// earlier results. Check range clipping and positive divisors here.
+	// Outside a clip only a previously established complement permits
+	// subtraction. Compound exponents still require parentheses.
+	bool trialCount(string[string] complements, uint depth, out bool compound, bool* positive = null) {
 		if (depth >= 256) return false;
+		// A product is positive if all factors are, and a sum if
+		// any summand is. Unknown factors are still natural.
+		bool sum, product = true;
 		do {
-			bool sub;
-			if (take("choose(")) {
+			bool sub, factor;
+			if (take("max(")) {
+				if (!trialCount(complements, depth+1, sub) || !take("-") ||
+					!trialCount(complements, depth+1, sub) || !take(",0)")) return false;
+			} else if (take("divN(")) {
+				if (!trialCount(complements, depth+1, sub)) return false;
+				bool nonzero;
+				if (!take(",") || !trialCount(complements, depth+1, sub, &nonzero) ||
+					!nonzero || !take(")")) return false;
+			} else if (take("choose(")) {
 				if (!trialCount(complements, depth+1, sub) || !take(",") ||
 					!trialCount(complements, depth+1, sub) || !take(")")) return false;
 			} else if (input.startsWith("(")) {
@@ -318,17 +329,25 @@ private struct ScalarReader {
 					known = true;
 					break;
 				}
-				if (!known && (!take("(") || !trialCount(complements, depth+1, sub) ||
+				if (!known && (!take("(") || !trialCount(complements, depth+1, sub, &factor) ||
 					!take(")"))) return false;
 			} else {
 				auto id = input.matchFirst(token);
 				if (id.empty) return false;
 				input = id.post;
+				factor = id.hit[0] >= '1' && id.hit[0] <= '9';
 				if (auto b = id.hit in binders) b.used = true;
 				else if (!parameters.canFind(id.hit) &&
 					(id.hit[0] < '0' || id.hit[0] > '9')) return false;
 			}
-			if (!take("+") && !take("·")) return true;
+			product = product && factor;
+			if (take("+")) {
+				sum = sum || product;
+				product = true;
+			} else if (!take("·")) {
+				if (positive) *positive = sum || product;
+				return true;
+			}
 			compound = true;
 		} while (true);
 	}
@@ -818,6 +837,31 @@ private string checkedFactors(string s, bool pmf) {
 	}
 }
 
+// A tuple of expectations has an independent summation scope per
+// component. Split only at commas outside every nested expression.
+private bool closedMean(string output, string[] parameters, uint depth = 0) {
+	if (depth >= 256 || !output.length) return false;
+	if (output[0] == '(' && output[$-1] == ')') {
+		size_t start = 1, level;
+		foreach (i, c; output[1..$-1]) {
+			if (c == '(' || c == '[') ++level;
+			else if (c == ')' || c == ']') {
+				if (!level) break;
+				--level;
+			} else if (!level && c == ',') {
+				if (!closedMean(output[start..i+1], parameters, depth+1)) return false;
+				start = i+2;
+			}
+		}
+		if (start > 1)
+			return !level && (start == output.length-1 ||
+				closedMean(output[start..$-1], parameters, depth+1));
+	}
+	auto reader = ScalarReader(output);
+	reader.parameters = parameters;
+	return reader.closedScalar();
+}
+
 bool residual(string output, string view, string[] parameters) {
 	output = output.strip;
 	auto product = output.indexOf("∏");
@@ -837,7 +881,7 @@ bool residual(string output, string view, string[] parameters) {
 	else if (sum >= 0 && (view == "expected" || view == "qsym pmf") &&
 		ScalarReader(output).normalizedAtoms(view == "qsym pmf"))
 		output = output.replace("∑","");
-	else if (sum >= 0 && view == "qsym expectation" && ScalarReader(output).closedScalar())
+	else if (sum >= 0 && view == "qsym expectation" && closedMean(output, parameters))
 		output = output.replace("∑","");
 	else if (sum >= 0 && view == "expected" &&
 			(ScalarReader(output).factorialAtoms() || ScalarReader(output).density()))
