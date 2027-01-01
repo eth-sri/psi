@@ -377,12 +377,11 @@ private struct Reader {
         // A unit range from zero is already a visit count.
         if(unit && !left && right && start.kind==K.literal && start.number.zero)
             return loop(f.bdy,Rational.init,end,f.loopVar,start);
-        if(!unit && (left || !right)) throw new OutsideWalk;
         auto count=Form.range(K.span,start,end,stride,left,right,down);
         if(down) {
-            // The number of visits is still natural. Reading a signed
-            // descending index needs a different path representation.
-            loop(f.bdy,Rational.init,count);
+            // Delay choosing a traversal until we know whether the
+            // transition reads the index and whether visits commute.
+            loop(f.bdy,Rational.init,count,f.loopVar);
         } else {
             auto first=Form.range(K.first,start,end,stride,left,right,down);
             loop(f.bdy,Rational.init,count,f.loopVar,first,stride);
@@ -441,7 +440,9 @@ private struct Reader {
         scalarLoop=keys.length==1 && env[keys[0]].value && inputs[0].kind==K.literal &&
             limit && (limit.kind==K.literal || limit.kind==K.parameter ||
                 limit.unitStride && limit.l.kind==K.literal && limit.r.kind==K.literal);
-        if(counter) inputs~=first;
+        Form descending;
+        if(counter && limit.descending) descending=Form.symbol(K.current,"visitIndex");
+        else if(counter) inputs~=first;
         auto c=new Clock(plan.clocks.length,q,inputs,Clock.Source.loop,limit);
         auto body=this;
         body.env=env.dup;
@@ -451,12 +452,12 @@ private struct Reader {
         body.scopeTests=null;
         auto slots=c.slots;
         foreach(key;keys) body.env[key]=env[key].rebuild(slots);
-        if(counter) body.env[counter.canonicalSource]=Register(slots[0]);
+        if(counter) body.env[counter.canonicalSource]=Register(descending?descending:slots[0]);
         foreach(s;block.s) body.statement(s);
         Form[] step;
         foreach(key;keys) body.env[key].flatten(step);
-        if(counter) step~=slots[0].plus(delta?delta:Form.lit("1"));
-        c.solve(step);
+        if(counter && !descending) step~=slots[0].plus(delta?delta:Form.lit("1"));
+        c.solve(step,descending);
         auto result=c.returned;
         foreach(key;keys) env[key]=env[key].rebuild(result);
         plan.clocks~=c;
