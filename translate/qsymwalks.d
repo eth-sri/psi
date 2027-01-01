@@ -357,26 +357,42 @@ private struct Reader {
     // counter. Capture both bounds before any assignment in the body.
     void ranged(ForExp f) {
         auto range=f.aggr.isRange;
-        if(!range || !f.loopVar || range.step) throw new OutsideWalk;
+        if(!range || !f.loopVar) throw new OutsideWalk;
         auto start=evaluate(range.left).scalar;
+        Form stride=Form.lit("1");
+        bool down;
+        if(range.step) {
+            auto step=withoutForwarding(range.step);
+            if(auto neg=cast(UMinusExp)step) {
+                down=true;
+                step=neg.e;
+            }
+            stride=evaluate(step).scalar;
+            import qsym.walkrange : positive;
+            if(!positive(stride)) throw new OutsideWalk;
+        }
+        bool unit=!down && stride.kind==K.literal && stride.number.one;
         auto end=evaluate(range.right).scalar;
-        if(start.kind!=K.literal) throw new OutsideWalk;
-        auto first=start.number+(range.leftExclusive?Rational(1):Rational(0));
-        auto offset=first-(range.rightExclusive?Rational(0):Rational(1));
-        Form count;
-        if(offset.zero) count=end;
-        else if(offset<Rational(0)) count=end.plus(Form.lit("1"));
-        else if(end.kind==K.literal)
-            count=Form.lit(end.number<offset?"0":text(end.number-offset));
-        else if(end.kind==K.add && end.l.kind==K.literal && end.l.number==offset) count=end.r;
-        else if(end.kind==K.add && end.r.kind==K.literal && end.r.number==offset) count=end.l;
-        else throw new OutsideWalk;
-        loop(f.bdy,Rational.init,count,f.loopVar,Form.lit(text(first)));
+        auto left=range.leftExclusive, right=range.rightExclusive;
+        // A unit range from zero is already a visit count.
+        if(unit && !left && right && start.kind==K.literal && start.number.zero)
+            return loop(f.bdy,Rational.init,end,f.loopVar,start);
+        if(!unit && (left || !right)) throw new OutsideWalk;
+        auto count=Form.range(K.span,start,end,stride,left,right,down);
+        if(down) {
+            // The number of visits is still natural. Reading a signed
+            // descending index needs a different path representation.
+            loop(f.bdy,Rational.init,count);
+        } else {
+            auto first=Form.range(K.first,start,end,stride,left,right,down);
+            loop(f.bdy,Rational.init,count,f.loopVar,first,stride);
+        }
+        hasLoop=true;
     }
 
     // Only writes cross the back edge. The body is interpreted once with
     // formal slots, using precisely the same straight-line rules as outside.
-    void loop(CompoundExp block,Rational q,Form limit=null,Declaration counter=null,Form first=null) {
+    void loop(CompoundExp block,Rational q,Form limit=null,Declaration counter=null,Form first=null,Form delta=null) {
         Declaration[] keys;
         Form[] inputs;
         // Temporaries created during a visit are not state variables,
@@ -423,7 +439,8 @@ private struct Reader {
         // with a literal seed and a simple trip count. A projection
         // from a larger state requires the joint trajectory.
         scalarLoop=keys.length==1 && env[keys[0]].value && inputs[0].kind==K.literal &&
-            limit && (limit.kind==K.literal || limit.kind==K.parameter);
+            limit && (limit.kind==K.literal || limit.kind==K.parameter ||
+                limit.unitStride && limit.l.kind==K.literal && limit.r.kind==K.literal);
         if(counter) inputs~=first;
         auto c=new Clock(plan.clocks.length,q,inputs,Clock.Source.loop,limit);
         auto body=this;
@@ -438,7 +455,7 @@ private struct Reader {
         foreach(s;block.s) body.statement(s);
         Form[] step;
         foreach(key;keys) body.env[key].flatten(step);
-        if(counter) step~=slots[0].plus(Form.lit("1"));
+        if(counter) step~=slots[0].plus(delta?delta:Form.lit("1"));
         c.solve(step);
         auto result=c.returned;
         foreach(key;keys) env[key]=env[key].rebuild(result);
