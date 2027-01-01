@@ -231,6 +231,10 @@ def check_alignment(tmp):
            "WalkRange.backward arg0 arg1 (2 : ℕ) true true", "translation")
     tamper(tmp / "Remainder.lean", code, "answer",
            r"WalkRange.residue arg0", "WalkRange.residue (arg0 + 1)", "answer_eq")
+    # When n = 0 the stride is one, so m visits would overcount.
+    _, code = export(tmp / "Clipped.lean", "test/qsym/aligned-co-clip-offset.psi", "--raw")
+    tamper(tmp / "NoCorrection.lean", code, "answer",
+           r"\(Nat\.sub arg1 \(Nat\.div \(1 : ℕ\) \(arg0 \+ \(1 : ℕ\)\)\)\)", "arg1", "answer_eq")
     # Reversal would produce 10 instead of 14 in the second component.
     ordered = tmp / "ordered.psi"
     ordered.write_text("def main() { [x,y]:=[0,0]; for i in 3..-1..0 { x+=i; y+=x; } return [x,y]; }\n")
