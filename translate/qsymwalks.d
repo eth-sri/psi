@@ -66,7 +66,7 @@ private struct Reader {
     string params, args;
     Clock bodyClock;
     Guard[] scopeTests;
-    bool hasLoop, hasGeometric, hasCoin;
+    bool hasLoop, hasGeometric, hasCoin, scalarLoop;
 
     Declaration resolve(Identifier id) {
         if(!id || !id.meaning) throw new OutsideWalk;
@@ -409,6 +409,11 @@ private struct Reader {
             }
         }
         scan(block);
+        // Keep the direct scalar optimizer for a single accumulator
+        // with a literal seed and a simple trip count. A projection
+        // from a larger state requires the joint trajectory.
+        scalarLoop=keys.length==1 && env[keys[0]].value && inputs[0].kind==K.literal &&
+            limit && (limit.kind==K.literal || limit.kind==K.parameter);
         if(counter) inputs~=first;
         auto c=new Clock(plan.clocks.length,q,inputs,Clock.Source.loop,limit);
         auto body=this;
@@ -428,7 +433,7 @@ private struct Reader {
         auto result=c.returned;
         foreach(key;keys) env[key]=env[key].rebuild(result);
         plan.clocks~=c;
-        if(!limit) hasLoop=true;
+        if(!limit || c.trial) hasLoop=true;
     }
 
     Register read(FunctionDef fd) {
@@ -446,6 +451,25 @@ private struct Reader {
         }
         foreach(s;seq[0..$-1]) statement(s);
         auto result=evaluate(ret.e);
+        // A lone affine Bernoulli sum has a direct scalar rule (including
+        // finite enumeration and PMFs). Here its whole readout must be the
+        // unchanged accumulator. Any transformation or composition needs
+        // the full trajectory instead.
+        if(scalarLoop && plan.clocks.length==1 && result.value) {
+            auto c=plan.clocks[0];
+            if(c.limit && c.trial && !c.trial.guards.length && c.trials.length==1)
+                foreach(j,r;c.returned) if(r is result.value) {
+                    string proof;
+                    auto d=c.next[j].increment(c.slots[j],proof);
+                    bool affine(Form f) {
+                        if(f.kind==K.literal || f is c.trial.bit) return true;
+                        if(f.kind==K.add) return affine(f.l) && affine(f.r);
+                        return f.kind==K.mul && (f.l.kind==K.literal && affine(f.r) ||
+                            f.r.kind==K.literal && affine(f.l));
+                    }
+                    if(affine(d) && d.uses(c.trial.bit)) throw new OutsideWalk;
+                }
+        }
         // Keep the native point, finite mixture and row representations
         // for standalone affine iterations. A random clock or a higher
         // difference in a live field needs the joint trajectory.
@@ -488,10 +512,14 @@ private struct Shape {
         return "(" ~ parts.join(",") ~ (parts.length==1?",":"") ~ ")";
     }
 
-    static Shape lower(Register v,Expression t,string access="a") {
+    static Shape lower(Register v,Expression t,string access="a",Form[]* mapped=null) {
         Shape z;
         if(v.value) {
             auto f=v.value.expand.reduce(z.eq);
+            if(mapped) {
+                f=(*mapped)[0];
+                *mapped=(*mapped)[1..$];
+            }
             if(!f.visible) throw new OutsideWalk;
             z.raw=v.value.term;
             z.simple=f.term;
@@ -547,7 +575,7 @@ private struct Shape {
                 p=access ~ ".1";
                 access~=".2";
             } else p=text("(",access," ⟨",i-start,", of_decide_eq_true rfl⟩)");
-            auto child=lower(x,element?element:ts[i],p);
+            auto child=lower(x,element?element:ts[i],p,mapped);
             if(element) foreach(ref field;child.leaves) {
                 field.projection=text("((",access,".2 0 ",i,").bind (fun entry => ",
                     field.projection,"))");
@@ -592,6 +620,8 @@ private struct Shape {
 private struct Export {
     Reader site;
     Shape shape;
+    Plan report;
+    string original, transfer;
     string[] goals, proofs;
 
     void moments() {
@@ -599,7 +629,7 @@ private struct Export {
         string[] means;
         foreach(field;shape.leaves) {
             auto test=text("(fun a : ",shape.ty," => ",field.projection,")");
-            auto m=observe(site.plan,shape.simple,test,field.value,field.castEq);
+            auto m=observe(report,shape.simple,test,field.value,field.castEq);
             means~=m.pretty;
             auto d="(source" ~ site.args ~ ").run";
             goals~=text("(Value.mul (Distribution.Atomic.probe ",d," ",test,") ",
@@ -611,15 +641,16 @@ private struct Export {
     }
 
     string certificate(bool error,bool success) {
-        auto plan=site.plan;
+        auto plan=report;
+        auto source=site.plan;
         auto args=site.args;
         auto params=site.params;
-        auto count=plan.clocks.length;
+        auto count=source.clocks.length;
         auto atom="(some (.dirac " ~ shape.simple ~ "))";
         string code=import("model/PSI.lean") ~ "\n" ~ import("model/PSIRecursion.lean") ~
             "\nnamespace QSym.PSIProof\nopen PSI GeometricScope GeometricBind Distribution\n" ~
             "noncomputable section\nset_option maxRecDepth 8192\nset_option maxHeartbeats 4000000\n";
-        foreach(i,c;plan.clocks) if(c.primitive) {
+        foreach(i,c;source.clocks) if(c.primitive) {
             code~=text("theorem samplerSafe",i," : errorPr (PSI.geometric (some (1 - (",
                 c.param," : ℝ)))).run = some 0 :=\n  GeometricPrimitive.no_error ",c.param,
                 " (valid ",c.checked,") _ rfl\n#qsym_check_axioms samplerSafe",i,"\n");
@@ -627,7 +658,7 @@ private struct Export {
         string proof="(GeometricScope.point " ~ shape.eq ~ ")";
         foreach_reverse(i;0..count+1) {
             string binders=params, use=args, solved=args;
-            foreach(c;plan.clocks[0..i]) {
+            foreach(c;source.clocks[0..i]) {
                 binders~=text(" (",c.binder," : ",c.stateType,")");
                 use~=" " ~ c.binder;
                 solved~=" " ~ c.state;
@@ -638,13 +669,14 @@ private struct Export {
                 code~="ret (some " ~ shape.raw ~ ")\n";
                 continue;
             }
-            auto c=plan.clocks[i];
+            auto c=source.clocks[i];
             auto next=text("stage",i+1);
             auto value=c.coin && c.guard?"(" ~ c.binder ~ ".toNat)":c.binder;
             code~=text("sample ",c.source," (fun ",c.binder," => ",next,use," ",value,")\n");
             auto k=text("(fun ",c.binder," : ",c.stateType," => (",next,solved," ",c.binder,").run)");
-            proof=plan.stepProof(i,k,plan.series(atom,i+1),proof);
+            proof=source.stepProof(i,k,source.series(original,i+1),proof);
         }
+        if(transfer) proof=text("(Same.trans ",proof," ",transfer,")");
         auto d="(source" ~ args ~ ").run";
         auto r="(reduced" ~ args ~ ")";
         auto a="(answer" ~ args ~ ")";
@@ -687,7 +719,10 @@ string walkView(FunctionDef fd,bool raw,bool expectation,bool error,bool success
     try {
         Export work;
         auto value=work.site.read(fd);
-        try work.shape=Shape.lower(value,fd.ret);
+        try {
+            if(work.site.plan.hiddenCount) throw new OutsideWalk;
+            work.shape=Shape.lower(value,fd.ret);
+        }
         catch(OutsideWalk) {
             Form[] rawFields;
             value.flatten(rawFields);
@@ -696,7 +731,21 @@ string walkView(FunctionDef fd,bool raw,bool expectation,bool error,bool success
         }
         Form[] fields;
         foreach(field;work.shape.leaves) fields~=field.value;
-        work.site.plan.schedule(fields,work.site.names ~ fd.retNames);
+        auto names=work.site.names ~ fd.retNames;
+        work.site.plan.schedule(fields,names);
+        work.original="(some (.dirac " ~ work.shape.simple ~ "))";
+        import qsym.walkmarginal : marginal;
+        string pointOf(Form[] values) {
+            auto outShape=Shape.lower(value,fd.ret,"a",&values);
+            return "(some (.dirac " ~ outShape.simple ~ "))";
+        }
+        work.report=marginal(work.site.plan,fields,&pointOf,names,work.transfer);
+        if(work.transfer) {
+            auto projected=Shape.lower(value,fd.ret,"a",&fields);
+            projected.eq=work.shape.eq;
+            projected.raw=work.shape.raw;
+            work.shape=projected;
+        }
         if(expectation && !error) work.moments();
         if(path.length) {
             import qsymlean : checkAndWrite;
@@ -708,7 +757,7 @@ string walkView(FunctionDef fd,bool raw,bool expectation,bool error,bool success
         auto result=work.shape.show(expectation);
         if(expectation) return (raw?"":"𝔼[" ~ label ~ "] = ") ~ result;
         auto point=(value.value?"δ(" ~ result ~ ")":"δ" ~ result);
-        auto law=work.site.plan.law(point ~ (success?"":"[" ~ axis ~ "]"));
+        auto law=work.report.law(point ~ (success?"":"[" ~ axis ~ "]"));
         return (success || raw?"":"p[" ~ label ~ "] = ") ~ law;
     } catch(OutsideWalk) {
         return null;
