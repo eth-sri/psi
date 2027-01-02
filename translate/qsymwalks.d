@@ -260,20 +260,27 @@ private struct Reader {
         return b;
     }
 
-    void resume(ref Reader b) {
+    void scheduleFrom(ref Reader b) {
         plan=b.plan;
         hasLoop=b.hasLoop;
         hasCoin=b.hasCoin;
         hasGeometric=b.hasGeometric;
+    }
+
+    void resume(ref Reader b) {
+        scheduleFrom(b);
         foreach(k,v;b.versions) if(v in env) versions[k]=v;
     }
 
-    void enable(Clock c) {
-        if(!scopeTests.length) return;
+    static Form enabled(Guard[] tests) {
         auto gate=Form.lit("1"), zero=Form.lit("0");
-        foreach_reverse(g;scopeTests)
+        foreach_reverse(g;tests)
             gate=g.yes?Form.select(g.test,gate,zero):Form.select(g.test,zero,gate);
-        c.guard=gate;
+        return gate;
+    }
+
+    void enable(Clock c) {
+        if(scopeTests.length) c.guard=enabled(scopeTests);
     }
 
     Register merge(Form test,Register a,Register b) {
@@ -287,14 +294,20 @@ private struct Reader {
         return r;
     }
 
-    // Use one join for statement branches and expression branches.
-    // Evaluate the condition only once, before entering either arm.
-    Register conditional(IteExp e,bool expression=false) {
+    Form condition(IteExp e,out bool invert) {
         auto test=evaluate(e.cond).scalar;
-        bool invert=test.kind==K.select && test.l.kind==K.literal && test.l.number.zero &&
+        invert=test.kind==K.select && test.l.kind==K.literal && test.l.number.zero &&
             test.r.kind==K.literal && test.r.number.one;
         if(invert) test=test.control;
         if(!test.expand.finiteTest) throw new OutsideWalk;
+        return test;
+    }
+
+    // Use one join for statement branches and expression branches.
+    // Evaluate the condition only once, before entering either arm.
+    Register conditional(IteExp e,bool expression=false) {
+        bool invert;
+        auto test=condition(e,invert);
         Reader branch(CompoundExp arm,bool positive,out Register result) {
             auto b=fork(test,positive);
             auto seq=arm?arm.s:null;
@@ -464,11 +477,57 @@ private struct Reader {
         if(!limit || c.trial) hasLoop=true;
     }
 
+    private struct Exit {
+        Form gate;
+        Register result;
+    }
+
+    // Collect disjoint exits and keep only paths still running at each
+    // join. A common suffix, including its draws, is translated once.
+    // Returns in loop bodies and expression scopes are still rejected.
+    bool exits(Expression[] seq,ref Exit[] results) {
+        foreach(s;seq) {
+            auto e=unscopedStatement(s);
+            if(auto ret=cast(ReturnExp)e) {
+                if(!ret.e) throw new OutsideWalk;
+                auto gate=scopeTests.length==1 && scopeTests[0].yes?
+                    scopeTests[0].test:enabled(scopeTests);
+                results~=Exit(gate,evaluate(ret.e));
+                return true;
+            }
+            auto branch=cast(IteExp)e;
+            if(!branch) { statement(s); continue; }
+            bool invert;
+            auto test=condition(branch,invert);
+            auto a=invert?branch.othw:branch.then, b=invert?branch.then:branch.othw;
+            auto yes=fork(test,true), no=fork(test,false);
+            auto left=yes.exits(a?a.s:null,results);
+            // The arms share a draw schedule but neither can read the
+            // other arm's local declarations or replacement records.
+            no.scheduleFrom(yes);
+            auto right=no.exits(b?b.s:null,results);
+            scheduleFrom(no);
+            if(left && right) return true;
+            if(!left) foreach(k,v;yes.versions) if(v in env) versions[k]=v;
+            if(!right) foreach(k,v;no.versions) if(v in env) versions[k]=v;
+            foreach(key,ref value;env)
+                value=left?no.env[key]:right?yes.env[key]:merge(test,yes.env[key],no.env[key]);
+            auto base=scopeTests.length+1;
+            if(left) scopeTests=no.scopeTests;
+            else if(right) scopeTests=yes.scopeTests;
+            else if(yes.scopeTests.length>base || no.scopeTests.length>base) {
+                // Both arms can fall through, but at least one has an
+                // earlier return. Factor out the shared incoming guards.
+                auto active=Form.select(test,enabled(yes.scopeTests[base..$]),
+                    enabled(no.scopeTests[base..$]));
+                scopeTests~=Guard(active,true);
+            }
+        }
+        return false;
+    }
+
     Register read(FunctionDef fd) {
         if(!fd.body_ || !fd.body_.s.length) throw new OutsideWalk;
-        auto seq=fd.body_.s;
-        auto ret=cast(ReturnExp)unscopedStatement(seq[$-1]);
-        if(!ret || !ret.e) throw new OutsideWalk;
         foreach(i,p;fd.params) {
             if(isNumericTy(p.vtype)!=NumericType.ℕt) throw new OutsideWalk;
             auto name=text("arg",i);
@@ -477,8 +536,10 @@ private struct Reader {
             args~=" " ~ name;
             env[p.canonicalSource]=Register(Form.symbol(K.parameter,name,p.getName));
         }
-        foreach(s;seq[0..$-1]) statement(s);
-        auto result=evaluate(ret.e);
+        Exit[] results;
+        if(!exits(fd.body_.s,results) || !results.length) throw new OutsideWalk;
+        auto result=results[$-1].result;
+        foreach_reverse(r;results[0..$-1]) result=merge(r.gate,r.result,result);
         bool affine(Form f, Form x) {
             if(f.kind==K.literal || f is x) return true;
             if(f.kind==K.add) return affine(f.l,x) && affine(f.r,x);
