@@ -20,6 +20,30 @@ lake env lean -s65536 ../../build/proofs/test/expectationTwoFlips.psi/expected.l
 lake env lean -s65536 ../../build/proofs/test/expectationTwoFlips.psi/qsym-expectation.lean
 ```
 
+## Checking a large individual proof
+
+If Lean runs out of memory keeping command snapshots for a long reduction
+trace, select sequential checking for that invocation.
+
+```sh
+PSI_LEAN_STREAM=1 ./psi --raw --lean /tmp/answer.lean test/qsym/ordered-captured-count.psi
+```
+
+This selects a Lean frontend driver embedded in PSI. It uses the same
+library and proof text, checks each command synchronously and processes
+diagnostics before releasing command metadata. The environment, parser
+state and scopes carry over to the next command. The driver does not
+change the axioms allowed by QSym. As with the ordinary checker, an error
+leaves the requested output file untouched. Allow extra time for large
+traces, especially if a test harness sets a timeout.
+
+To replay the exported file this way independently, run
+
+```sh
+cd qsym/lean
+lake env lean -s65536 -j1 --run ../../model/PSIReplay.lean /tmp/answer.lean
+```
+
 ## Checking a larger suite
 
 Omitting `BENCHMARKS` selects the full suite. This is a coverage check and

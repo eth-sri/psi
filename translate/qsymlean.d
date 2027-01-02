@@ -426,7 +426,18 @@ void checkAndWrite(string path,string code) {
     write(tmp,code);
     auto root=buildPath(dirName(thisExePath),"qsym","lean");
     auto lake=environment.get("LEAN_PATH").length==0 && exists(buildPath(root,"lakefile.toml"));
-    auto args=lake?["lake","env","lean","-s65536",tmp]:["lean","-s65536",tmp];
+    auto args=lake?["lake","env","lean","-s65536"]:["lean","-s65536"];
+    // Large traces can exhaust memory retaining Lean's command snapshots.
+    // Pass the same file to the synchronous driver, with the project and
+    // import path selected exactly as for the standard checker.
+    string driver;
+    scope(exit) if(driver.length && exists(driver)) remove(driver);
+    if(environment.get("PSI_LEAN_STREAM")=="1") {
+        driver=buildPath(dirName(destination),"PsiReplay_" ~ text(randomUUID()) ~ ".lean");
+        write(driver,import("model/PSIReplay.lean"));
+        args~=["-j1","--run",driver];
+    }
+    args~=tmp;
     import std.process : ProcessException;
     typeof(execute(args)) check;
     try check=execute(args,null,Config.none,size_t.max,lake?root:null);

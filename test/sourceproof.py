@@ -262,9 +262,11 @@ def check_ordered(tmp):
            r"rate 1 2\) \(admissible 1 2", "rate 1 3) (admissible 1 3", "translation")
     # The earlier count determines the increment. Substituting the
     # thinned count keeps the support bounds but changes the joint law.
-    _, code = export(tmp / "Captured.lean", "test/qsym/ordered-captured-count.psi", "--raw")
+    program = "test/qsym/ordered-captured-count.psi"
+    output, code = export(tmp / "Captured.lean", program, "--raw")
     tamper(tmp / "WrongCapture.lean", code, "answer",
            r"hitsst1 \* hitsst0_part0", "hitsst1 * hitsst0_part1", "answer_eq")
+    check_stream(tmp, program, output, code)
     # Check ordinary inference independently. A live unsupported back
     # edge or a draw propagated through later visits must stay visible.
     live = tmp / "live.psi"
@@ -276,6 +278,27 @@ def check_ordered(tmp):
         live.write_text("def main(){ [x,y,z]:=[0,0,0]; for i in 3..-1..0 { x+=i; y+=x; "
                         + body + " } return [x,y,z]; }\n", encoding="utf-8")
         assert run(PSI, "--raw", "--expectation", live) == mean
+
+
+def check_stream(tmp, program, output, code):
+    # The low-memory mode must check and install exactly the same proof.
+    path = tmp / "checked result.lean"
+    env = dict(os.environ, PSI_LEAN_STREAM="1")
+    assert run(PSI, "--raw", "--lean", path, program, env=env) == output
+    assert path.read_text(encoding="utf-8") == code
+    assert not list(tmp.glob("PsiReplay_*.lean"))
+    assert not list(tmp.glob("PsiProof_*.lean"))
+
+    command = ["lean"] if os.environ.get("LEAN_PATH") else ["lake", "env", "lean"]
+    command.extend(["-s65536", "-j1", "--run", ROOT / "model/PSIReplay.lean"])
+    def reject(source, expected):
+        result = run(*command, source, cwd=ROOT / "qsym/lean", error=True)
+        assert expected in result, result[-1200:]
+    reject(tmp / "WrongCapture.lean", "type mismatch")
+    extra = tmp / "ExtraAxiom.lean"
+    extra.write_text("import QSym\nnamespace QSym\naxiom stray : False\n"
+                     "#qsym_check_axioms stray\nend QSym\n", encoding="utf-8")
+    reject(extra, "unexpected axioms")
 
 
 def check(tmp):
