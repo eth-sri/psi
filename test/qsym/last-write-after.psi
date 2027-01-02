@@ -1,0 +1,7 @@
+def main(n:ℕ,m:ℕ){
+    [x,y,z]:=[1,2,3];
+    repeat n { z=x+y; y+=x; x+=1; }
+    repeat m { x+=z; }
+    return [x,y,z]; // expected: δ(1+n+m·([n=0]·3+[0<n]·(1+max(n-1,0)+2+max(n-1,0)+choose(max(n-1,0),2))),2+n+choose(n,2),[n=0]·3+[0<n]·(1+max(n-1,0)+2+max(n-1,0)+choose(max(n-1,0),2)))[r₁,r₂,r₃]
+}
+// qsym expectation: (1+n+m·([n=0]·3+[0<n]·(1+max(n-1,0)+2+max(n-1,0)+choose(max(n-1,0),2))),2+n+choose(n,2),[n=0]·3+[0<n]·(1+max(n-1,0)+2+max(n-1,0)+choose(max(n-1,0),2)))

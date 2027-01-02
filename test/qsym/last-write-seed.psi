@@ -1,0 +1,7 @@
+def main(n:ℕ){
+    [x,y,z]:=[0,1,0];
+    t:=binomial(n,1/5);
+    repeat n { z=x+t; x+=t; y+=x; }
+    return [t,x,y,z]; // expected: ∑(i:ℕ). [i≤n]·choose(n,i)·(1/5)^i·(4/5)^(n-i)·δ(i,n·i,1+n·i+choose(n,2)·i,[0<n]·(max(n-1,0)·i+i))[r₁,r₂,r₃,r₄]
+}
+// qsym expectation: (n·1/5,n·n·1/5,1+n·n·1/5+choose(n,2)·n·1/5,[0<n]·(max(n-1,0)·n·1/5+n·1/5))

@@ -1,0 +1,6 @@
+def main(n:ℕ){
+    x:=4;
+    for i in 0..n { x=i; }
+    return x; // expected: δ([n=0]·4+[0<n]·max(n-1,0))[x]
+}
+// qsym expectation: [n=0]·4+[0<n]·max(n-1,0)

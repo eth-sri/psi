@@ -241,6 +241,19 @@ def check_alignment(tmp):
     assert run(PSI, "--raw", ordered) in ("δ(6)[r₁]·δ(14)[r₂]", "δ(6,14)[r₁,r₂]")
 
 
+def check_last_write(tmp):
+    # On an empty range the seed survives. On a nonempty range the
+    # assignment reads the old value, before the current visit.
+    _, code = export(tmp / "Lag.lean", "test/qsym/last-write-previous.psi", "--raw")
+    assert "WalkNewton.lastAdvance " in code
+    tamper(tmp / "WrongTime.lean", code, "answer",
+           r"Nat\.sub arg0 \(1 : ℕ\)", "Nat.sub arg0 (0 : ℕ)", "answer_eq")
+    tamper(tmp / "WrongEmpty.lean", code, "answer",
+           r"decide \(arg0 = \(0 : ℕ\)\)", "decide (arg0 = (1 : ℕ))", "answer_eq")
+    tamper(tmp / "PostUpdate.lean", code, "source",
+           r"again \(st0\.2\.1,", "again (st0.2.2,", "translation")
+
+
 def check_exits(tmp):
     # A hidden weighted sum may be threaded through a second loop,
     # but its final value cannot be replaced by an ordinary count.
@@ -334,6 +347,7 @@ def check(tmp):
     check_alignment(tmp)
     check_ordered(tmp)
     check_exits(tmp)
+    check_last_write(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"
