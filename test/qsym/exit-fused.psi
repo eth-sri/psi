@@ -1,0 +1,15 @@
+def main(n:ℕ){
+    [x,y,z,u,v]:=[0,0,0,0,0];
+    for i in n..-1..0 {
+        a:=flip(1/2);
+        b:=flip(1/3);
+        x+=i;
+        y+=x;
+        u+=a;
+        v+=a*b;
+        z+=i*a;
+    }
+    repeat n { z+=1; y+=v; }
+    return (u,v,y); // expected: ∑(i:ℕ). [i≤n]·choose(n,i)·(1/2)^n·(∑(j:ℕ). [j≤i]·choose(i,j)·(1/3)^j·(2/3)^(i-j)·δ(i,j,n+choose(n,2)·3+choose(n,3)·2+n·j)[u,v,y])
+}
+// qsym expectation: (n·1/2,1/6·n,n+3·choose(n,2)+2·choose(n,3)+1/6·n·n)

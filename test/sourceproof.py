@@ -241,6 +241,26 @@ def check_alignment(tmp):
     assert run(PSI, "--raw", ordered) in ("δ(6)[r₁]·δ(14)[r₂]", "δ(6,14)[r₁,r₂]")
 
 
+def check_exits(tmp):
+    # A hidden weighted sum may be threaded through a second loop,
+    # but its final value cannot be replaced by an ordinary count.
+    _, code = export(tmp / "Carry.lean", "test/qsym/exit-again-dead.psi", "--raw")
+    assert "WalkReverse.orderedWith " in code
+    assert "visitIndex * (bitst0.toNat)" in definition(code, "source").group()
+    tamper(tmp / "ObserveHidden.lean", code, "stage2",
+           r"cons st1\.2\.1 ", "cons st1.2.2.1 ", "translation")
+    tamper(tmp / "WrongInitial.lean", code, "stage1",
+           r"\(st0\.1,\(st0\.2\.1,", "(st0.1,(st0.2.2.1,", "translation")
+    # Both the common continuation and its fresh draws must be gated
+    # by the paths that did not already return.
+    _, code = export(tmp / "Early.lean", "test/qsym/exit-after.psi", "--raw")
+    tamper(tmp / "WrongArm.lean", code, "stage3",
+           r"select \(st0\.toNat\) \(0 : ℕ\)", "select (st0.toNat) (2 : ℕ)", "translation")
+    tamper(tmp / "WrongGate.lean", code, "stage2",
+           r"select \(st0\.toNat\) \(0 : ℕ\) \(1 : ℕ\)",
+           "select (st0.toNat) (1 : ℕ) (0 : ℕ)", "translation")
+
+
 def check_ordered(tmp):
     # An exclusive prefix is a different kernel even though both schedules
     # have the same length, visit the same labels and sum the same x.
@@ -313,6 +333,7 @@ def check(tmp):
     check_ranges(tmp)
     check_alignment(tmp)
     check_ordered(tmp)
+    check_exits(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

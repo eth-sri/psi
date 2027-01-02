@@ -1,0 +1,7 @@
+def main(n:ℕ){
+    [p,q,r]:=[1,2,3];
+    for i in n..-1..0 { p+=i*q; q+=p; r=r*2; }
+    repeat n { r+=p; p+=1; }
+    return [n,n+1]; // expected: δ(n,n+1)[r₁,r₂]
+}
+// qsym expectation: (n,n+1)
