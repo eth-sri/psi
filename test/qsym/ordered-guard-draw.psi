@@ -1,0 +1,7 @@
+def main(n:ℕ,m:ℕ) {
+    [x,y,z] := [0,0,0];
+    t:=flip(1/4);
+    if t { for i in n..-1..0 { x+=i; y+=x; z+=flip(1/2); } }
+    return [x,y,z]; // expected: ∑(i:ℕ). [i≤1]·(1/4)^i·(3/4)^(1-i)·(∑(j:ℕ). [j≤n]·choose(n,j)·(1/2)^n·δ(i·(n+choose(n,2)),i·(n+choose(n,2)·3+choose(n,3)·2),i·j)[r₁,r₂,r₃])
+}
+// qsym expectation: (1/4·(n+choose(n,2)),1/4·(n+choose(n,2)·3+choose(n,3)·2),1/8·n)

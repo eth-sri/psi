@@ -241,6 +241,43 @@ def check_alignment(tmp):
     assert run(PSI, "--raw", ordered) in ("δ(6)[r₁]·δ(14)[r₂]", "δ(6,14)[r₁,r₂]")
 
 
+def check_ordered(tmp):
+    # An exclusive prefix is a different kernel even though both schedules
+    # have the same length, visit the same labels and sum the same x.
+    _, code = export(tmp / "Prefix.lean", "test/qsym/ordered-co-prefix.psi", "--raw")
+    assert "WalkReverse.ordered " in code
+    tamper(tmp / "WrongPrefix.lean", code, "source",
+           r"st0\.2\.1 \+ \(st0\.1 \+ visitIndex\)", "st0.2.1 + st0.1", "translation")
+    tamper(tmp / "WrongWeight.lean", code, "answer",
+           r"Nat\.choose arg0 3", "Nat.choose arg0 2", "answer_eq")
+    # The ignored update must still be present in the original loop.
+    # A continuation that observes it invalidates the projection proof.
+    _, code = export(tmp / "Projection.lean", "test/qsym/ordered-project-weighted.psi", "--raw")
+    assert "visitIndex * (bitst0.toNat)" in definition(code, "source").group()
+    tamper(tmp / "ExtraRead.lean", code, "stage1",
+           r"cons st0\.2\.1 ", "cons st0.2.2.1 ", "translation")
+    _, code = export(tmp / "Masked.lean", "test/qsym/ordered-thin.psi", "--raw")
+    assert "WalkReverse.branch" in code
+    tamper(tmp / "WrongDraw.lean", code, "source",
+           r"rate 1 2\) \(admissible 1 2", "rate 1 3) (admissible 1 3", "translation")
+    # The earlier count determines the increment. Substituting the
+    # thinned count keeps the support bounds but changes the joint law.
+    _, code = export(tmp / "Captured.lean", "test/qsym/ordered-captured-count.psi", "--raw")
+    tamper(tmp / "WrongCapture.lean", code, "answer",
+           r"hitsst1 \* hitsst0_part0", "hitsst1 * hitsst0_part1", "answer_eq")
+    # Check ordinary inference independently. A live unsupported back
+    # edge or a draw propagated through later visits must stay visible.
+    live = tmp / "live.psi"
+    for body, mean in [
+        ("z=2*z+1;", "(6,14,7)"),
+        ("z+=i*flip(1/3);", "(6,14,2)"),
+        ("z+=flip(1/2); x+=z;", "(9,16,3/2)"),
+    ]:
+        live.write_text("def main(){ [x,y,z]:=[0,0,0]; for i in 3..-1..0 { x+=i; y+=x; "
+                        + body + " } return [x,y,z]; }\n", encoding="utf-8")
+        assert run(PSI, "--raw", "--expectation", live) == mean
+
+
 def check(tmp):
     check_walk(tmp)
     check_batch(tmp)
@@ -252,6 +289,7 @@ def check(tmp):
     check_count_views(tmp)
     check_ranges(tmp)
     check_alignment(tmp)
+    check_ordered(tmp)
     two = tmp / "two.psi"
     two.write_text("def main() ⇒ flip(1/2) + flip(1/2);\n", encoding="utf-8")
     proof = tmp / "Two.lean"

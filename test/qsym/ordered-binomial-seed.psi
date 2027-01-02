@@ -1,0 +1,7 @@
+def main(n:ℕ,m:ℕ) {
+    [x,y,z] := [0,0,0];
+    x=binomial(n,1/2);
+    for i in n..-1..0 { x+=i; y+=x; z+=i; }
+    return [x,y,z]; // expected: ∑(i:ℕ). [i≤n]·choose(n,i)·(1/2)^n·δ(i+n+choose(n,2),n·(1+i)+choose(n,2)·3+choose(n,3)·2,n+choose(n,2))[r₁,r₂,r₃]
+}
+// qsym expectation: (3/2·n+choose(n,2),n·(1+n·1/2)+choose(n,2)·3+choose(n,3)·2,n+choose(n,2))

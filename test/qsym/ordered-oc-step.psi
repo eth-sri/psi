@@ -1,0 +1,6 @@
+def main(n:ℕ,m:ℕ) {
+    [x,y,z] := [0,0,0];
+    for i in (n+2..-2..m] { x+=i; y+=x; }
+    return [x,y]; // expected: δ(divN(max(2+n-m,0)+1,2)·m+choose(divN(max(2+n-m,0)+1,2),2)·2,divN(max(2+n-m,0)+1,2)·m+choose(divN(max(2+n-m,0)+1,2),2)·(2+m+2)+choose(divN(max(2+n-m,0)+1,2),3)·4)[r₁,r₂]
+}
+// qsym expectation: (divN(max(2+n-m,0)+1,2)·m+choose(divN(max(2+n-m,0)+1,2),2)·2,divN(max(2+n-m,0)+1,2)·m+choose(divN(max(2+n-m,0)+1,2),2)·(2+m+2)+choose(divN(max(2+n-m,0)+1,2),3)·4)

@@ -1,0 +1,7 @@
+def main(n:ℕ,m:ℕ) {
+    [x,y,z] := [0,0,0];
+    for i in n..-1..0 { x+=i; y+=x; }
+    for j in x..-1..0 { z+=j; y+=z; }
+    return [x,y,z]; // expected: δ(n+choose(n,2),n+choose(n,2)·3+choose(n,3)·2+n+choose(n,2)+choose(n+choose(n,2),2)·3+choose(n+choose(n,2),3)·2,n+choose(n,2)+choose(n+choose(n,2),2))[r₁,r₂,r₃]
+}
+// qsym expectation: (n+choose(n,2),n+choose(n,2)·3+choose(n,3)·2+n+choose(n,2)+choose(n+choose(n,2),2)·3+choose(n+choose(n,2),3)·2,n+choose(n,2)+choose(n+choose(n,2),2))
