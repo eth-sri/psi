@@ -572,7 +572,7 @@ private struct Reader {
         if(!hasLoop) {
             bool basis(Form x) {
                 if(x.kind==K.bound) return basis(x.l);
-                return x.kind==K.choose || x.r && (basis(x.l) || basis(x.r));
+                return x.kind==K.choose || x.kind==K.cut || x.r && (basis(x.l) || basis(x.r));
             }
             bool composed(Register v) {
                 if(v.value) return basis(v.value.expand);

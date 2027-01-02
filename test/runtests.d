@@ -535,7 +535,9 @@ private struct ScalarReader {
 			// Its body must consume the entire remaining expression.
 			if (closedSums && !depth && !factor && take("∑("))
 				return finiteSum(depth+1) && !input.length;
-			if ((coordinate.length || boundExpression) && take("[")) {
+			// A closed atom or moment may distinguish empty ranges.
+			// Check both operands under the current binder scope.
+			if ((coordinate.length || boundExpression || (closedSums && !axis.length)) && take("[")) {
 				if (!comparisons(depth+1) || !take("]")) return false;
 			} else if (coordinate.length && cellReference()) {
 				// The reference was consumed in its binding scope.
